@@ -216,10 +216,11 @@ function surfaceFacing(face: Face, dir: Vector3): ((p: Vector3) => number | null
 
 /**
  * Shift freeform `face` by `by` (any vector off its edges' planes: the
- * caller's facing direction times the distance), a wall along each edge.
+ * caller's facing direction times the distance), a wall along each edge, its
+ * holes' too.
  * Returns the moved face and the walls.
- * @throws {FreeformShiftRejection} when the face is not one this moves, has
- *   holes, or an edge cannot be carried; the mesh is then untouched.
+ * @throws {FreeformShiftRejection} when the face is not one this moves, or
+ *   an edge cannot be carried; the mesh is then untouched.
  * @internal
  */
 export function shiftFreeformFace(mesh: HalfEdgeMesh, face: Face, by: Vector3): { face: Face; walls: readonly Face[] } {
@@ -258,8 +259,7 @@ export function beginFreeformShift(
     dir = shiftDirection(mesh, face, dir);
     if (foldsAlong(mesh, face, dir)) throw new FreeformShiftRejection(say('curved-push.folds-back'));
     const ruled = face.surface.kind === 'ruled';
-    const loop = mesh.getFaceHalfEdges(face, 'outer');
-    if (mesh.getFaceHalfEdges(face, 'all').length !== loop.length) throw new FreeformShiftRejection(say('curved-push.has-holes'));
+    const loop = faceLoops(mesh, face).flat();
     const curves = loop.map((h) => edgeCurveToJSON(h.curve));
     if (curves.some((c) => !translatedCurve(c, dir))) throw new FreeformShiftRejection(say('curved-push.edge-cannot-move'));
     const source = faceSurfaceFromJSON(faceSurfaceToJSON(face.surface), new Map());
@@ -298,17 +298,24 @@ export function beginFreeformShift(
     return { face: top, walls, corners: tops, set };
 }
 
+/** The half-edges of `face`, loop by loop: the outline, then each hole. */
+function faceLoops(mesh: HalfEdgeMesh, face: Face): HalfEdge[][] {
+    return [mesh.getFaceHalfEdges(face, 'outer'), ...face.innerLoops.map((_, k) => mesh.getFaceHalfEdges(face, k))];
+}
+
 /**
- * The topology of a shift of `face` (its outer loop only): a copy of the
- * loop, the face moved onto it, and a wall per edge, built by
+ * The topology of a shift of `face`: a copy of its outline and of each hole,
+ * the face moved onto them, and a wall per edge, built by
  * `extrudeFace` `seed` off the face (where the caller then puts it). Each
  * copy edge carries its source's (u, v) trim and tolerance, each copy
- * corner its source's; `edges[i]` is the copy of the loop's `i`-th edge,
- * ending at `tops[i]`.
+ * corner its source's; `edges[i]` is the copy of the `i`-th edge, the
+ * outline's first and then each hole's, ending at `tops[i]`.
  * @internal
  */
 export function copyLoopUp(mesh: HalfEdgeMesh, face: Face, seed: number): { top: Face; tops: Vertex[]; edges: HalfEdge[]; walls: Face[] } {
-    const loop = mesh.getFaceHalfEdges(face, 'outer');
+    const loops = faceLoops(mesh, face), loop = loops.flat();
+    // The corner each edge starts at, by index: the one before it on its own loop.
+    const from = loops.flatMap((l, k) => { const first = loops.slice(0, k).reduce((n, x) => n + x.length, 0); return l.map((_, i) => first + ((i + l.length - 1) % l.length)); });
     // A trimmed patch's edges carry their (u, v) trims, which a translate keeps,
     // and an imported edge or corner its tolerance (ADR-126), which it keeps too.
     const trims = loop.map((h) => h.paramTrim);
@@ -330,7 +337,7 @@ export function copyLoopUp(mesh: HalfEdgeMesh, face: Face, seed: number): { top:
     }
     const top = made.topFace ?? face;
     if (tops.length !== loop.length) throw new Error('beginFreeformShift: the copy has another number of corners');
-    const topLoop = mesh.getFaceHalfEdges(top, 'outer');
+    const topLoop = faceLoops(mesh, top).flat();
     // Two edges may join the same two corners (a face of two edges): each
     // copy is the one that runs the way its source runs, from `a` to `b`
     // (the copy keeps the face's sense). The copies are still straight here,
@@ -341,7 +348,7 @@ export function copyLoopUp(mesh: HalfEdgeMesh, face: Face, seed: number): { top:
     const mids = loop.map((h) => sampleHalfEdgeUniform(h, 3)[1]);
     const taken = new Set<HalfEdge>();
     const edges = loop.map((_, i) => {
-        const a = tops[(i + loop.length - 1) % loop.length];
+        const a = tops[from[i]];
         const b = tops[i];
         const all = topLoop.filter((x) => !taken.has(x) && ((x.vertex === b && x.twin?.vertex === a) || (x.vertex === a && x.twin?.vertex === b)));
         const along = all.filter((x) => x.vertex === b);
@@ -368,8 +375,10 @@ export function copyLoopUp(mesh: HalfEdgeMesh, face: Face, seed: number): { top:
  * `makeQuadRuledSurface` keeps such a quad flat (the seam of a cut), which
  * a wall swept out of the curve's plane is not: read as a plane, its
  * volume and its mesh disagree (fuzz hunt bucket d288001ffe, sixth cause).
+ * `null` for any other quad, and for a flat one.
+ * @internal
  */
-function carriedWall(hes: readonly HalfEdge[]): FaceSurface | null {
+export function carriedWall(hes: readonly HalfEdge[]): FaceSurface | null {
     if (hes.length !== 4) return null;
     for (const k of [0, 1]) {
         if (!isCarriedCurve(hes[k].curve) || !isCarriedCurve(hes[k + 2].curve)) continue;
@@ -422,7 +431,7 @@ export function freeformSweep(host: HalfEdgeMesh, face: Face, by: Vector3): Half
     const far = copy.surface.kind === 'ruled' ? copy.surface : translatedSurface(copy.surface, by);
     if (!far) return null;
     const seen = new Set<unknown>();
-    for (const h of sheet.getFaceHalfEdges(copy, 'outer')) {
+    for (const h of sheet.getFaceHalfEdges(copy, 'all')) {
         if (seen.has(h.curve)) continue;
         const moved = translatedCurve(edgeCurveToJSON(h.curve), by);
         if (!moved) return null;
@@ -433,18 +442,18 @@ export function freeformSweep(host: HalfEdgeMesh, face: Face, by: Vector3): Half
     copy.surface = far;
     // The far cap runs the face's loop backward on the same vertices: each edge's trim, reversed.
     const capTrims = new Map<string, ReturnType<typeof reverseParamTrim>>();
-    for (const h of sheet.getFaceHalfEdges(copy, 'outer')) {
+    for (const h of sheet.getFaceHalfEdges(copy, 'all')) {
         if (h.paramTrim && h.twin) capTrims.set(`${h.vertex.id}>${h.twin.vertex.id}`, reverseParamTrim(h.paramTrim));
     }
     try {
+        const [open, ...holes] = faceLoops(sheet, copy).map((l) => l[0].twin!);
         shiftFreeformFace(sheet, copy, by.clone().negate());
-        const open = [...sheet.halfEdges.values()].find((h) => !h.face);
-        if (!open) return null;
-        closeBottomFromNullFaceLoop(sheet, open);
-        const cap = open.face;
+        if (open.face) return null;
+        closeBottomFromNullFaceLoop(sheet, open, undefined, holes);
+        const cap = open.face as Face | null; // the loop closed just above
         if (!cap) return null;
         cap.surface = far.kind === 'ruled' ? makeQuadRuledSurface(sheet.getFaceHalfEdges(cap, 'outer')) : flippedSurface(far);
-        for (const h of sheet.getFaceHalfEdges(cap, 'outer')) h.paramTrim = h.twin ? capTrims.get(`${h.twin.vertex.id}>${h.vertex.id}`) : undefined;
+        for (const h of sheet.getFaceHalfEdges(cap, 'all')) h.paramTrim = h.twin ? capTrims.get(`${h.twin.vertex.id}>${h.vertex.id}`) : undefined;
     } catch {
         return null;
     }
@@ -545,7 +554,7 @@ export function loneFace(host: HalfEdgeMesh, face: Face): HalfEdgeMesh | null {
     const kept = sheet.faces.get(face.id);
     if (!kept) return null;
     const keep = new Set<string>();
-    for (const h of sheet.getFaceHalfEdges(kept, 'outer')) {
+    for (const h of sheet.getFaceHalfEdges(kept, 'all')) {
         keep.add(h.id);
         if (h.twin) keep.add(h.twin.id);
         keep.add(h.vertex.id);

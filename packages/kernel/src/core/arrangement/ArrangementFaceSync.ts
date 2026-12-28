@@ -108,6 +108,7 @@ import { activeWeldTolerance } from '../half-edge/Cutter';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { Arrangement2D } from './Arrangement2D';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
+import { arcAtPartedCorner, cornerOnSideEnds } from '../half-edge/PartedCornerEnds';
 import { SKETCH_FRAME } from './CurveFrame';
 import { curvedArrangementReady } from './Curve2D';
 import { makeBezierEdgeWithCrossings } from '../half-edge/BezierCrossings';
@@ -203,6 +204,9 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // Decision 2026-10-14 — and a point split on an edge a sheet
     // shares with a solid goes to the one whose face holds the line.
     [v1, v2] = resolveCoincidentEdgeEndpoints(mesh, v1, v2);
+    // And a corner of one sheet lying inside a side of another, parted
+    // there, goes to a point split on that side when the line is the face's.
+    [v1, v2] = cornerOnSideEnds(mesh, v1, v2);
     const routed = tryArrangementDraw(mesh, v1, v2);
     if (routed !== null) return routed;
     // ADR-080 Phase 2 (first slice): a draw that lands inside a
@@ -693,6 +697,9 @@ export function sketchDrawCurve(
     curve: ArcCurve | BezierKindCurve,
     allowDigon: boolean = true,
 ): HalfEdge[] {
+    // An arc drawn again from another sheet's vertex at its end is the arc.
+    const again = curve.type === 'arc' ? arcAtPartedCorner(mesh, v1, v2, curve) : null;
+    if (again) return [again];
     const drawn = drawCurveRouted(mesh, v1, v2, curve, allowDigon);
     // A piece left a line between two sheets wound against each other (the
     // pieces beside it closed them, one each): one is turned over.

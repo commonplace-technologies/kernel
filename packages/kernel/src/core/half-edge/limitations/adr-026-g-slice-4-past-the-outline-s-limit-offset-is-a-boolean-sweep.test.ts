@@ -153,6 +153,14 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
     // the region, so it is four convex pieces.
     const steppedNotch = (d: number) => apply(meshDifference, notch(d), [box([-1.5, 3, 3.5], [-0.75, 20, 9])]);
     const steppedBoss = (d: number) => apply(meshUnion, boss(d), [box([-1.5, 1.5, 3.5], [-0.75, 7, 10])]);
+    // One plane at two inner corners: a notch shaped as an upside-down T
+    // (a narrow slot rising from a wide one) or a U (two slots rising from
+    // a wide one), and a boss with a narrow leg (a T) or two legs (a U)
+    // under a wide top; no piece leaves out the plane at one corner only.
+    const tNotch = (d: number) => apply(meshDifference, frustum(d), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-0.5, 3, 5], [0.5, 20, 9])]);
+    const uNotch = (d: number) => apply(meshDifference, frustum(d), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-1.5, 3, 5], [-0.5, 20, 9]), box([0.5, 3, 5], [1.5, 20, 9])]);
+    const tBoss = (d: number) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-0.5, 1.5, 5], [0.5, 7, 10])]);
+    const uBoss = (d: number) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-1.5, 1.5, 5], [-0.5, 7, 10]), box([0.5, 1.5, 5], [1.5, 7, 10])]);
     const wallOf = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-rail')!;
 
     it.each([
@@ -164,6 +172,14 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         ['a stepped notch', steppedNotch, 1],
         ['a stepped boss over the rim', steppedBoss, -0.5],
         ['a stepped boss over the rim', steppedBoss, -1.5],
+        ['a T-shaped notch', tNotch, 0.5],
+        ['a T-shaped notch', tNotch, 1],
+        ['a U-shaped notch', uNotch, 0.5],
+        ['a U-shaped notch', uNotch, 1],
+        ['a T-shaped boss over the rim', tBoss, -2],
+        ['a T-shaped boss over the rim', tBoss, -1.5],
+        ['a U-shaped boss over the rim', uBoss, -0.5],
+        ['a U-shaped boss over the rim', uBoss, -1.5],
     ] as const)('%s, pushed %f past the outline: the sweep leaves the same notch or boss on the offset frustum', (_, make, d) => {
         const mesh = make(0);
         const wall = wallOf(mesh);
@@ -173,11 +189,5 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
         const want = computeSignedVolume(make(d));
         expect(Math.abs(computeSignedVolume(r.mesh) - want)).toBeLessThan(1e-6 * want);
-    }, 240_000);
-
-    it('REFUSED: a notch undercut both ways (an upside-down T: one plane at two inner corners), pushed past the outline (boundary-would-change)', () => {
-        const mesh = apply(meshDifference, frustum(0), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-0.5, 3, 5], [0.5, 20, 9])]);
-        const plan = planOffset(mesh, wallOf(mesh), 0.5);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-would-change');
     }, 240_000);
 });

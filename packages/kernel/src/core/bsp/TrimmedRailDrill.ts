@@ -29,7 +29,7 @@ import { toleranceContext } from '../ToleranceContext';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
 import { emptyRefitReport } from './RefitReportStart';
-import { carrySheetsOntoResult } from './SheetImprint';
+import { carrySheetsOntoResult, cutSheets } from './SheetImprint';
 import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
 import { beyondRefit } from './RefitReach';
@@ -105,6 +105,26 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
  */
 export function carveSheetsCutBy(result: HalfEdgeMesh, split: AttachedSheetSplit, cutter: HalfEdgeMesh): HalfEdgeMesh {
     return carrySheetsOntoResult(result, [{ split, cut: { removeInside: [cutter] } }]).mesh;
+}
+
+/**
+ * The sheets of `split` carried onto `result`, its solids after an edit
+ * that took no cutter (a face slid): cut where the result crosses them,
+ * and the pieces in the volume the edit added or took removed. They are
+ * joined to it along the edges they share, none moved farther than
+ * `joinWithin`, but for a join that is no answer: of a sheet that runs
+ * through a wall the solid never had an edge in, joined at one side of the
+ * wall only, the space each side of it is one.
+ * @internal
+ */
+export function sheetsBesideChange(result: HalfEdgeMesh, split: AttachedSheetSplit, joinWithin: number): HalfEdgeMesh {
+    if (!split.sheets) return result;
+    const pieces = cutSheets(split.sheets, { changed: { before: split.shells, after: result } }).mesh, leaveOut = new Set<string>();
+    for (;;) {
+        const { mesh, wrong } = carrySheetsOntoResult(result, [{ split, pieces }], { joinWithin, leaveOut });
+        if (wrong === undefined || leaveOut.has(wrong)) return mesh;
+        leaveOut.add(wrong);
+    }
 }
 
 /**

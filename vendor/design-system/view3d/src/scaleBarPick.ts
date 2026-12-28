@@ -1,24 +1,19 @@
-const SCALE_BAR_WHOLE_REL = 1e-6;
+import type { DisplayUnits as UnitSystem } from './displayUnits';
 const SCALE_BAR_INCH_SLACK = 1e-9;
+const SCALE_BAR_WHOLE_REL = 1e-6;
 const METERS_PER_INCH = 0.0254;
 const METERS_PER_FOOT = 0.3048;
-export type ScaleBarDisplaySystem = "metric" | "imperial";
-export type ScaleBarMetricUnit = "mm" | "cm" | "m";
-const MM_PER_METRIC: Record<ScaleBarMetricUnit, number> = {
-    mm: 1,
-    cm: 10,
-    m: 1000,
-};
+export type ScaleBarDisplaySystem = 'metric' | 'imperial';
+export type ScaleBarMetricUnit = 'mm' | 'cm' | 'm';
+const MM_PER_METRIC: Record<ScaleBarMetricUnit, number> = { mm: 1, cm: 10, m: 1000 };
 function metersPer(u: ScaleBarMetricUnit): number {
     return MM_PER_METRIC[u] / 1000;
 }
-function fromWorldLength(worldMeters: number, system: ScaleBarDisplaySystem, unit: ScaleBarMetricUnit = "m"): number {
-    return system === "imperial"
-        ? worldMeters / METERS_PER_FOOT
-        : worldMeters / metersPer(unit);
+function fromWorldLength(worldMeters: number, system: ScaleBarDisplaySystem, unit: ScaleBarMetricUnit = 'm'): number {
+    return system === 'imperial' ? worldMeters / METERS_PER_FOOT : worldMeters / metersPer(unit);
 }
 function trimZeros(s: string): string {
-    return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
+    return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
 }
 function gcd(a: number, b: number): number {
     while (b) {
@@ -43,19 +38,19 @@ function formatImperial(absMeters: number, denominator: number, zeroFeet: boolea
     const hasInch = inchWhole > 0 || fracNum > 0;
     const showFeet = feet > 0 || zeroFeet;
     const showInch = hasInch || !showFeet;
-    let out = "";
+    let out = '';
     if (showFeet)
         out += `${feet}'`;
     if (showFeet && showInch)
-        out += "-";
+        out += '-';
     if (showInch) {
-        let inch = "";
+        let inch = '';
         if (inchWhole > 0)
             inch += `${inchWhole}`;
         if (fracNum > 0)
-            inch += `${inchWhole > 0 ? " " : showFeet ? "0 " : ""}${fracNum}/${fracDen}`;
-        if (inch === "")
-            inch = "0";
+            inch += `${inchWhole > 0 ? ' ' : (showFeet ? '0 ' : '')}${fracNum}/${fracDen}`;
+        if (inch === '')
+            inch = '0';
         out += `${inch}"`;
     }
     return out;
@@ -118,7 +113,7 @@ export interface ScaleBarReading {
     ticks: ScaleBarTick[];
     unitTag: string;
 }
-type Base = Omit<ScaleBarReading, "ticks"> & {
+type Base = Omit<ScaleBarReading, 'ticks'> & {
     values: string[];
 };
 function decimalsFor(step: number): number {
@@ -133,12 +128,12 @@ const SI: {
     tag: string;
     meters: number;
 }[] = [
-    { tag: "km", meters: 1e3 },
-    { tag: "m", meters: 1 },
-    { tag: "cm", meters: 1e-2 },
-    { tag: "mm", meters: 1e-3 },
-    { tag: "µm", meters: 1e-6 },
-    { tag: "nm", meters: 1e-9 },
+    { tag: 'km', meters: 1e3 },
+    { tag: 'm', meters: 1 },
+    { tag: 'cm', meters: 1e-2 },
+    { tag: 'mm', meters: 1e-3 },
+    { tag: 'µm', meters: 1e-6 },
+    { tag: 'nm', meters: 1e-9 },
 ];
 function metricUnitFor(totalMeters: number, documentUnit: ScaleBarMetricUnit): {
     tag: string;
@@ -153,71 +148,47 @@ function metricUnitFor(totalMeters: number, documentUnit: ScaleBarMetricUnit): {
 }
 const INCH_LENGTHS = [0.25, 0.5, 1, 2, 4, 6, 12];
 function metric(scale: number, documentUnit: ScaleBarMetricUnit): Base {
-    const spec = pickScaleBar(scale, fromWorldLength(1, "metric", documentUnit), TARGET_PX)!;
+    const spec = pickScaleBar(scale, fromWorldLength(1, 'metric', documentUnit), TARGET_PX)!;
     const unit = metricUnitFor(spec.worldLength, documentUnit);
     const stepInUnit = spec.worldLength / spec.segments / unit.meters;
     const d = decimalsFor(stepInUnit);
     const values = spec.ticks.map((t) => trimZeros((t.value / unit.meters).toFixed(d)));
-    return {
-        worldLength: spec.worldLength,
-        pixelLength: spec.pixelLength,
-        segments: spec.segments,
-        unitTag: unit.tag,
-        values,
-    };
+    return { worldLength: spec.worldLength, pixelLength: spec.pixelLength, segments: spec.segments, unitTag: unit.tag, values };
 }
 function imperial(scale: number): Base {
-    const targetInches = TARGET_PX / scale / METERS_PER_INCH;
+    const targetInches = (TARGET_PX / scale) / METERS_PER_INCH;
     if (targetInches >= 10 * 63360) {
         const perWorld = 1 / (63360 * METERS_PER_INCH);
         const spec = pickScaleBar(scale, perWorld, TARGET_PX)!;
         const d = decimalsFor((spec.worldLength / spec.segments) * perWorld);
         return {
-            worldLength: spec.worldLength,
-            pixelLength: spec.pixelLength,
-            segments: spec.segments,
-            unitTag: "mi",
+            worldLength: spec.worldLength, pixelLength: spec.pixelLength, segments: spec.segments, unitTag: 'mi',
             values: spec.ticks.map((t) => trimZeros((t.value * perWorld).toFixed(d))),
         };
     }
     if (targetInches >= 12 * Math.SQRT2) {
-        const spec = pickScaleBar(scale, fromWorldLength(1, "imperial"), TARGET_PX)!;
+        const spec = pickScaleBar(scale, fromWorldLength(1, 'imperial'), TARGET_PX)!;
         return {
-            worldLength: spec.worldLength,
-            pixelLength: spec.pixelLength,
-            segments: spec.segments,
-            unitTag: "",
+            worldLength: spec.worldLength, pixelLength: spec.pixelLength, segments: spec.segments, unitTag: '',
             values: spec.ticks.map((t) => formatImperial(t.value, 16, t.value === 0)),
         };
     }
     if (targetInches >= INCH_LENGTHS[0] / Math.SQRT2) {
-        const totalIn = INCH_LENGTHS.reduce((best, c) => Math.abs(Math.log(c / targetInches)) <
-            Math.abs(Math.log(best / targetInches))
-            ? c
-            : best);
+        const totalIn = INCH_LENGTHS.reduce((best, c) => Math.abs(Math.log(c / targetInches)) < Math.abs(Math.log(best / targetInches)) ? c : best);
         const segments = totalIn === 6 ? 3 : 4;
         const worldLength = totalIn * METERS_PER_INCH;
         const values: string[] = [];
         for (let i = 0; i <= segments; i++) {
             values.push(formatImperial((worldLength * i) / segments, 16, false));
         }
-        return {
-            worldLength,
-            pixelLength: worldLength * scale,
-            segments,
-            unitTag: "",
-            values,
-        };
+        return { worldLength, pixelLength: worldLength * scale, segments, unitTag: '', values };
     }
     if (targetInches < 0.001) {
         const perWorld = 1e6 / METERS_PER_INCH;
         const spec = pickScaleBar(scale, perWorld, TARGET_PX)!;
         const d = decimalsFor((spec.worldLength / spec.segments) * perWorld);
         return {
-            worldLength: spec.worldLength,
-            pixelLength: spec.pixelLength,
-            segments: spec.segments,
-            unitTag: "µin",
+            worldLength: spec.worldLength, pixelLength: spec.pixelLength, segments: spec.segments, unitTag: 'µin',
             values: spec.ticks.map((t) => trimZeros((t.value * perWorld).toFixed(d))),
         };
     }
@@ -225,36 +196,25 @@ function imperial(scale: number): Base {
     const stepIn = spec.worldLength / spec.segments / METERS_PER_INCH;
     const d = decimalsFor(stepIn);
     return {
-        worldLength: spec.worldLength,
-        pixelLength: spec.pixelLength,
-        segments: spec.segments,
-        unitTag: "",
+        worldLength: spec.worldLength, pixelLength: spec.pixelLength, segments: spec.segments, unitTag: '',
         values: spec.ticks.map((t) => `${trimZeros((t.value / METERS_PER_INCH).toFixed(d))}"`),
     };
 }
 function thin(values: string[], pixelLength: number, unitTag: string): ScaleBarTick[] {
     const n = values.length - 1;
-    const width = (i: number) => (values[i].length + (i === n && unitTag ? unitTag.length + 1 : 0)) *
-        CHAR_PX;
-    const fits = (keep: number[]) => keep.every((i, k) => k === 0 ||
-        ((i - keep[k - 1]) / n) * pixelLength >=
-            (width(i) + width(keep[k - 1])) / 2 + LABEL_GAP_PX);
+    const width = (i: number) => (values[i].length + (i === n && unitTag ? unitTag.length + 1 : 0)) * CHAR_PX;
+    const fits = (keep: number[]) => keep.every((i, k) => k === 0 || ((i - keep[k - 1]) / n) * pixelLength >= (width(i) + width(keep[k - 1])) / 2 + LABEL_GAP_PX);
     const all = values.map((_, i) => i);
     const alternate = all.filter((i) => (i % 2 === 0 && i !== n - 1) || i === n);
     const middle = n % 2 === 0 ? [0, n / 2, n] : [0, n];
     const keep = [all, alternate, middle, [0, n]].find(fits) ?? [0, n];
     const kept = new Set(keep);
-    return values.map((v, i) => ({
-        fraction: i / n,
-        label: kept.has(i) ? v : "",
-    }));
+    return values.map((v, i) => ({ fraction: i / n, label: kept.has(i) ? v : '' }));
 }
 export function scaleBarReading(pxPerWorld: number, system: ScaleBarDisplaySystem, documentUnit: ScaleBarMetricUnit): ScaleBarReading | null {
     if (!Number.isFinite(pxPerWorld) || pxPerWorld <= 0)
         return null;
-    const base = system === "imperial"
-        ? imperial(pxPerWorld)
-        : metric(pxPerWorld, documentUnit);
+    const base = system === 'imperial' ? imperial(pxPerWorld) : metric(pxPerWorld, documentUnit);
     return {
         worldLength: base.worldLength,
         pixelLength: base.pixelLength,
@@ -263,17 +223,18 @@ export function scaleBarReading(pxPerWorld: number, system: ScaleBarDisplaySyste
         ticks: thin(base.values, base.pixelLength, base.unitTag),
     };
 }
-export function scaleBarLetter(value: number, reading: Pick<ScaleBarReading, "worldLength" | "unitTag">, system: ScaleBarDisplaySystem): string {
-    if (system === "metric") {
+export function scaleBarLetter(value: number, reading: Pick<ScaleBarReading, 'worldLength' | 'unitTag'>, units: UnitSystem): string {
+    const { system } = scaleBarUnitsFor(units);
+    if (system === 'metric') {
         const unit = SI.find((u) => u.tag === reading.unitTag) ?? SI[1];
         const v = value / unit.meters;
         return trimZeros(v.toFixed(decimalsFor(v)));
     }
-    if (reading.unitTag === "mi") {
+    if (reading.unitTag === 'mi') {
         const v = value / (63360 * METERS_PER_INCH);
         return trimZeros(v.toFixed(decimalsFor(v)));
     }
-    if (reading.unitTag === "µin") {
+    if (reading.unitTag === 'µin') {
         const v = (value * 1e6) / METERS_PER_INCH;
         return trimZeros(v.toFixed(decimalsFor(v)));
     }
@@ -285,4 +246,17 @@ export function scaleBarLetter(value: number, reading: Pick<ScaleBarReading, "wo
     const v = value / METERS_PER_INCH;
     return `${trimZeros(v.toFixed(decimalsFor(v)))}"`;
 }
-export const SCALE_BAR_TARGET_PX = TARGET_PX;
+export function scaleBarUnitsFor(units: UnitSystem): {
+    system: ScaleBarDisplaySystem;
+    documentUnit: ScaleBarMetricUnit;
+} {
+    switch (units) {
+        case 'feet': return { system: 'imperial', documentUnit: 'm' };
+        case 'millimeters': return { system: 'metric', documentUnit: 'mm' };
+        case 'meters': return { system: 'metric', documentUnit: 'm' };
+    }
+}
+export function scaleBarReadingFor(pxPerWorld: number, units: UnitSystem): ScaleBarReading | null {
+    const { system, documentUnit } = scaleBarUnitsFor(units);
+    return scaleBarReading(pxPerWorld, system, documentUnit);
+}

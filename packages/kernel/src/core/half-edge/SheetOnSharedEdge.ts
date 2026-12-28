@@ -661,10 +661,16 @@ function revisitsPoint(loop: readonly HalfEdge[]): boolean {
     return at.some((p, i) => at.some((q, j) => j > i && p.distanceTo(q) <= tol));
 }
 
-/** Whether an arc of `loop` runs through a corner of it other than its ends. */
-function arcMeetsCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
+/**
+ * Whether an edge of `loop` runs through a corner of it other than its
+ * ends: an arc, or a straight side through a corner where another sheet's
+ * edge was parted from it (two sheets crossing at a point keep a vertex
+ * each, ADR-110), which no split marks on the side (fuzz hunt bucket
+ * fb386ba876).
+ */
+function edgeMeetsCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
     const tol = activeWeldTolerance();
-    return loop.some((h) => h.curve.type !== 'line' && loop.some((o) => {
+    return loop.some((h) => loop.some((o) => {
         const p = o.vertex.position;
         return origin(h).position.distanceTo(p) > tol && h.vertex.position.distanceTo(p) > tol && distanceToEdgeCurve(mesh, h, p) <= tol;
     }));
@@ -679,8 +685,8 @@ function arcMeetsCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean 
 export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
     // (An arc of the loop can swing across one of its straight sides: that bounds no face.)
     if (loopSelfCrossing(mesh, loop) || loop.some((h) => isWire(h) && !isDetachedWire(h))) return null;
-    // (Nor one that comes back to a point it passed, at a corner or along an arc: two loops that touch there.)
-    if (revisitsPoint(loop) || arcMeetsCorner(mesh, loop)) return null;
+    // (Nor one that comes back to a point it passed, at a corner or along a side: two loops that touch there.)
+    if (revisitsPoint(loop) || edgeMeetsCorner(mesh, loop)) return null;
     // (Nor an arc with a face across beside another edge of the loop between
     // its two corners: a digon, which no copy of the arc drawn again bounds.)
     if (loop.some((h) => h.curve.type === 'arc' && isOneFaced(h) && loop.some((o) => o !== h && origin(o) === h.vertex && o.vertex === origin(h)))) return null;

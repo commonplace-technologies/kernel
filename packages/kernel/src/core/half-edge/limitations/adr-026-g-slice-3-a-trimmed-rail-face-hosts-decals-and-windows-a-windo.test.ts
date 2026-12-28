@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
-import { validateMesh } from '../MeshValidator';
+import { computeSignedVolume, validateMesh } from '../MeshValidator';
 import { addCuboidShell } from '../CuboidBuilder';
 import { meshDifference } from '../../bsp/MeshBoolean';
 import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
@@ -15,12 +15,16 @@ import { drawWindow } from '../HostedWallCopy';
 import { kernelLine } from '../KernelLine.testutil';
 import { withLinesOnSurface } from '../LinesOnSurface';
 import { drawLineSegment } from '../../controller/LineDraw';
+import { offset } from '@commonplace-technologies/kernel';
+import { meshVerbContext } from '../../kernelApi';
+import { loadKernel } from '../../kernelLoad';
 
 // The limitations list: the same entry, "It hosts decals and windows (slice 3)".
 describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals and windows; a window begun on the cut edge went to the wrong face — CLOSED 2026-10-04', () => {
     beforeAll(async () => {
+        await loadKernel();
         await loadDevelopedArcEvaluator();
-    });
+    }, 120_000);
 
     const R = 5, H = 8;
     const notchedWall = () => {
@@ -197,7 +201,12 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         expect(errs.every((e) => /leaves the face's surface/.test(e))).toBe(true);
     });
 
-    it('REFUSED: Offset of a wall carrying a pane that touches its outline (drawn from the jamb with the Line tool; boundary-unsupported), mesh untouched', () => {
+    // A pane drawn from the jamb divides the wall: the pane is a piece of
+    // the wall's surface between the jamb and the rest of the wall. Pushed,
+    // it steps (as a piece of a flat face does): it moves to the offset
+    // surface, its sides run straight back to the rest of the wall, and the
+    // corners on the jamb slide in the jamb's plane.
+    const paneFromJamb = () => {
         const { mesh, wall } = notchedWall();
         const t1 = Math.acos(0.3), t2 = 0.8;
         const jamb = mesh.getFaceHalfEdges(wall, 'outer').find((h) =>
@@ -212,10 +221,45 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         let at = drawLineSegment(mesh, { position: a.position, vertexId: a.id }, { position: on(t2, 5.2) }, { surfaceHostId: wall.id })!;
         at = drawLineSegment(mesh, { position: at.vertex.position, vertexId: at.vertex.id }, { position: on(t2, 6.5) }, { surfaceHostId: wall.id })!;
         drawLineSegment(mesh, { position: at.vertex.position, vertexId: at.vertex.id }, { position: d.position, vertexId: d.id }, { surfaceHostId: wall.id });
+        return { mesh, wall, t1, t2 };
+    };
+    // The pane's cross-section between the axis and radius r, from its side
+    // (angle t2) to the jamb's plane x = c: the antiderivative of
+    // r (acos(c / r) − t2), times the pane's height 1.3 where it is used.
+    const paneArea = (r: number, t2: number) => {
+        const c = 0.3 * R;
+        return (r * r / 2) * (Math.acos(c / r) - t2) - (c / 2) * Math.sqrt(r * r - c * c);
+    };
+    it.each([0.3, -0.3, 1.5, -1.5])('a pane drawn on the wall from its outline (the Line tool, from the jamb) pushed %s steps: what it sweeps between the jamb and its side, and no more', async (dist) => {
+        const { mesh, wall, t2 } = paneFromJamb();
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        const json = JSON.stringify(mesh.toJSON());
-        const plan = planOffset(mesh, wall, 0.3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
-        expect(JSON.stringify(mesh.toJSON())).toBe(json);
-    });
+        // `wall` is now the pane: the drawn chain, the jamb and the rest.
+        expect(mesh.getFaceHalfEdges(wall, 'all')).toHaveLength(4);
+        expect(planOffset(mesh, wall, dist).kind).toBe('rail-sweep');
+        const before = computeSignedVolume(mesh);
+        const r = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [wall.id], distance: dist });
+        expect(r.ok, JSON.stringify(r.error)).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        const [r0, r1] = dist > 0 ? [R, R + dist] : [R + dist, R];
+        expect(computeSignedVolume(mesh) - before).toBeCloseTo(Math.sign(dist) * (paneArea(r1, t2) - paneArea(r0, t2)) * 1.3, 7);
+    }, 240_000);
+
+    // The rest of the wall around that pane, pushed: the pane stays where
+    // it is (a boss when the wall goes in, a recess when it comes out), as
+    // the rest of a flat face around a piece of it does.
+    it.each([0.3, -0.3, 1.5, -1.5])('the rest of the wall around that pane pushed %s: what the whole wall would sweep, less the pane\'s part', async (dist) => {
+        const plain = notchedWall();
+        const p0 = computeSignedVolume(plain.mesh);
+        expect((await offset(meshVerbContext(plain.mesh), { mode: 'push', faceIds: [plain.wall.id], distance: dist })).ok).toBe(true);
+        const whole = computeSignedVolume(plain.mesh) - p0;
+        const { mesh, wall, t2 } = paneFromJamb();
+        const rest = [...mesh.faces.values()].find((f) => f !== wall && f.surface.kind === 'trimmed-rail')!;
+        expect(planOffset(mesh, rest, dist).kind).toBe('rail-sweep');
+        const before = computeSignedVolume(mesh);
+        const r = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [rest.id], distance: dist });
+        expect(r.ok, JSON.stringify(r.error)).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        const [r0, r1] = dist > 0 ? [R, R + dist] : [R + dist, R];
+        expect(computeSignedVolume(mesh) - before).toBeCloseTo(whole - Math.sign(dist) * (paneArea(r1, t2) - paneArea(r0, t2)) * 1.3, 7);
+    }, 240_000);
 });

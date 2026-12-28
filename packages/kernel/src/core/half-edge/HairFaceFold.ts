@@ -37,6 +37,19 @@ export function hairSides(mesh: HalfEdgeMesh, h: HalfEdge, band: number): [HalfE
 }
 
 /**
+ * Whether the triangle `h` is the short side of stands without it, as a face
+ * of two edges: the middle of each long side is clear of the other by more
+ * than `band` (the lens a flat cut makes of a ridge, ABC 00068761).
+ * @internal
+ */
+export function standsOnTwoSides(mesh: HalfEdgeMesh, h: HalfEdge, band: number): boolean {
+    const p = h.next, q = p?.next;
+    if (!p || !q || p === h || q === h || q.next !== h) return false;
+    const clear = (x: HalfEdge, y: HalfEdge) => !edgeHolds(mesh, y, sampleHalfEdgeUniform(x, 3, mesh)[1], band);
+    return clear(p, q) && clear(q, p);
+}
+
+/**
  * The other side of a face at `h` with two sides only, when the face is a
  * hair one within `band` ({@link hairSides}); `null` where there is none.
  * @internal

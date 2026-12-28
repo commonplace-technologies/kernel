@@ -43,6 +43,7 @@ import { findSolidShells, meshUnionOfParts } from '../half-edge/DisjointShells';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
+import { meshEffectiveHoleCount } from '../half-edge/FaceRegion';
 import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { tessellateMeshForBsp } from './TessellationGateway';
@@ -52,12 +53,14 @@ import { edgeRunsInFace, sheetFacesOnResult } from './SheetFaceOnResult';
 /**
  * What cuts a part's sheets before they are carried: the solids inside
  * which a piece is removed (`removeInside`) and those outside which a
- * piece is removed (`keepInside`).
+ * piece is removed (`keepInside`); or a solid `before` and `after` an edit,
+ * where a piece inside one of the two and outside the other is removed.
  * @internal
  */
 export interface SheetCut {
     removeInside?: readonly HalfEdgeMesh[];
     keepInside?: readonly HalfEdgeMesh[];
+    changed?: { before: HalfEdgeMesh; after: HalfEdgeMesh };
 }
 
 /**
@@ -67,6 +70,8 @@ export interface SheetCut {
 export interface CarriedSheets {
     split: AttachedSheetSplit;
     cut?: SheetCut;
+    /** The sheets already cut ({@link cutSheets}), in place of `cut`. */
+    pieces?: HalfEdgeMesh;
 }
 
 /**
@@ -81,7 +86,16 @@ export interface CarryOptions {
      * the push moved off a sheet's edge is not the edge the sheet stood on.
      */
     joinWithin?: number;
+    /**
+     * The joins to leave out, by their ends ({@link joinKey}). Given, each
+     * join is read once made (validator rule 30), and the first that leaves
+     * the cells not counting is named in the report's `wrong`, the rest unmade.
+     */
+    leaveOut?: ReadonlySet<string>;
 }
+
+/** A join by its ends: the sheet edge's, then the result edge's. */
+const joinKey = (c: HalfEdge, t: HalfEdge): string => [c, t].flatMap((h) => [h.twin!.vertex, h.vertex]).map((v) => v.position.toArray().join()).join('|');
 
 /**
  * What {@link carrySheetsOntoResult} did.
@@ -95,6 +109,8 @@ export interface CarriedSheetReport {
     loose: number;
     /** Sheet faces removed with the volume the Boolean removed. */
     removed: number;
+    /** The join the cells do not count with ({@link CarryOptions.leaveOut}). */
+    wrong?: string;
 }
 
 /** A copy of `mesh` with fresh ids throughout (the caller's ids never collide with it). */
@@ -304,22 +320,26 @@ function classifierOf(solid: HalfEdgeMesh): BspNode | null {
 /**
  * Cut `sheets` (open geometry, ids its own) by the solids of `cut`, and
  * remove the pieces the Boolean removes. Returns how many faces went.
+ * @internal
  */
-function cutSheets(sheets: HalfEdgeMesh, cut: SheetCut): { mesh: HalfEdgeMesh; removed: number } {
+export function cutSheets(sheets: HalfEdgeMesh, cut: SheetCut): { mesh: HalfEdgeMesh; removed: number } {
     // A sheet that cannot be cut is not judged piece by piece either: it is
     // carried whole (the imprint's module has not loaded yet).
     if (!commitImprintImplOrNull()) return { mesh: sheets, removed: 0 };
     let work = sheets;
     let removed = 0;
-    const solids: Array<{ solid: HalfEdgeMesh; keepInside: boolean }> = [
+    const solids: Array<{ solid: HalfEdgeMesh; keepInside: boolean; before?: HalfEdgeMesh }> = [
         ...(cut.removeInside ?? []).map((solid) => ({ solid, keepInside: false })),
         ...(cut.keepInside ?? []).map((solid) => ({ solid, keepInside: true })),
+        ...(cut.changed ? [{ solid: cut.changed.after, keepInside: false, before: cut.changed.before }] : []),
     ];
-    for (const { solid, keepInside } of solids) {
+    for (const { solid, keepInside, before } of solids) {
         if (solid.faces.size === 0) continue;
         const other = freshCopy(solid);
         const otherIds = new Set(other.faces.keys());
-        const own = new Set([...work.halfEdges.keys(), ...work.vertices.keys()]);
+        // The sketch's own points and loose lines stay; a line of a sheet the cut leaves with no face goes.
+        const own = new Set(work.vertices.keys());
+        for (const h of work.halfEdges.values()) if (!h.face && !h.twin?.face) own.add(h.id);
         const both = meshUnionOfParts(work, [other]);
         const sheetFaces = [...both.faces.values()].filter((f) => !otherIds.has(f.id));
         // Every face of the solid, as the imprint divides it (its pieces are
@@ -340,7 +360,7 @@ function cutSheets(sheets: HalfEdgeMesh, cut: SheetCut): { mesh: HalfEdgeMesh; r
         const gone = new Set<string>();
         const keepV = new Set<string>();
         for (const h of both.halfEdges.values()) {
-            if (own.has(h.id) || isSheet(h.face) || isSheet(h.twin?.face ?? null)) {
+            if (own.has(h.id) || (h.twin && own.has(h.twin.id)) || isSheet(h.face) || isSheet(h.twin?.face ?? null)) {
                 keepV.add(h.vertex.id);
                 continue;
             }
@@ -350,15 +370,16 @@ function cutSheets(sheets: HalfEdgeMesh, cut: SheetCut): { mesh: HalfEdgeMesh; r
         for (const v of both.vertices.values()) if (!keepV.has(v.id) && !own.has(v.id)) gone.add(v.id);
         both.deleteEntities(gone);
         work = both;
-        const tree = classifierOf(solid);
-        if (!tree) continue;
+        const tree = classifierOf(solid), was = before ? classifierOf(before) : null;
+        if (!tree || (before && !was)) continue;
         const drop: Face[] = [];
         for (const f of work.faces.values()) {
             const p = pointInside(work, f);
             if (!p) continue;
             const side = classifyPointAgainstBspTree(p, tree);
             if (side === 'on') continue;
-            if ((side === 'in') !== keepInside) drop.push(f);
+            const kept = was ? classifyPointAgainstBspTree(p, was) : keepInside ? 'in' : 'out';
+            if (kept !== 'on' && side !== kept) drop.push(f);
         }
         removed += drop.length;
         removeFaces(work, drop);
@@ -409,7 +430,7 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
     const freeBefore: Segment[] = [];
     const attachedBefore: Segment[] = [];
     const sheetMeshes: HalfEdgeMesh[] = [];
-    for (const { split, cut } of withSheets) {
+    for (const { split, cut, pieces } of withSheets) {
         let sheets = copyOf(split.sheets!);
         for (const h of sheets.halfEdges.values()) {
             if (!h.face || !h.twin || h.twin.face) continue;
@@ -417,11 +438,12 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
             if (split.attached.has(h.id) || split.attached.has(h.twin.id)) attachedBefore.push(seg);
             else freeBefore.push(seg);
         }
-        if (cut && ((cut.removeInside?.length ?? 0) + (cut.keepInside?.length ?? 0)) > 0) {
+        if (cut && (cut.changed || (cut.removeInside?.length ?? 0) + (cut.keepInside?.length ?? 0) > 0)) {
             const c = cutSheets(sheets, cut);
             sheets = c.mesh;
             removed += c.removed;
         }
+        if (pieces) sheets = copyOf(pieces);
         if (sheets.faces.size > 0) sheetMeshes.push(sheets);
     }
     const resultFaceIds = new Set(result.faces.keys());
@@ -457,7 +479,7 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
     // Join each sheet edge with a free side that lies along a result edge.
     let attached = 0;
     for (let guard = 0; guard < 10_000; guard++) {
-        let joined = false;
+        let joined = false, key = '';
         const live = new Set([...sheetSet].filter((f) => mesh.faces.get(f.id) === f));
         const targets = [...mesh.halfEdges.values()].filter((h) => h.face && h.twin?.face
             && !live.has(h.face) && !live.has(h.twin.face));
@@ -477,6 +499,8 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
                 // After a stacked face went, its sheet stays off a result edge lying in another face (the result touches itself there).
                 if (stacked.length > 0 && edgeRunsInFace(mesh, t, live, tol)) continue;
                 const pair = `${c.curve.type}|${t.curve.type}`;
+                key = options.leaveOut ? joinKey(c, t) : '';
+                if (options.leaveOut?.has(key)) continue;
                 if (pair === 'line|line' && movesResultCorner(c, t, corners, tol, TOLERANCES.zeroVectorLength * scaleOf(c))) continue;
                 if (pair === 'line|line' || pair === 'arc|arc') {
                     if (ops.joinOverlap(mesh, t, c, tol)) { joined = true; break; }
@@ -507,6 +531,7 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
             if (joined) { attached++; break; }
         }
         if (!joined) break;
+        if (options.leaveOut && ops.checkRadialCounts(mesh, meshEffectiveHoleCount(mesh), { fans: false }).length > 0) return { mesh, attached, loose: 0, removed, wrong: key };
     }
     // What was attached and is free now.
     let loose = 0;

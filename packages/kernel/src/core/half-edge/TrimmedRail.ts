@@ -475,7 +475,7 @@ function apexEnds(
     }
     const gap = from.map((a, i): [number, number] | null => {
         const p = to[(i + n - 1) % n];
-        return at(i) && (p[0] !== a[0] || p[1] !== a[1]) ? p : null;
+        return at(i) && (Math.abs(p[0] - a[0]) > UV_EPS || p[1] !== a[1]) ? p : null; // the seam read twice differs by rounding: no gap (ABC 00066202)
     });
     return { from, to, gap };
 }

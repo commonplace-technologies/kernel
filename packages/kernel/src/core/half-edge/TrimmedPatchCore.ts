@@ -61,7 +61,7 @@ export interface GridPatchImpl {
     ringArea(g: GridSurfaceValue, pts: readonly Vector3[]): number;
     /** The signed area of `loop` (half-edges in walk order) in the unit domain of `g`, positive counter-clockwise; `null` when it will not place. */
     loopArea(g: GridSurfaceValue, loop: readonly HalfEdge[]): number | null;
-    /** Does the loop `loop` (half-edges in walk order) hold `point` in the unit domain of `g`? `null`: cannot say. */
+    /** Does the loop `loop` (half-edges in walk order) hold the point of `g` nearest `point` in its unit domain? `null`: cannot say. */
     loopHolds(g: GridSurfaceValue, loop: readonly HalfEdge[], point: Vector3): boolean | null;
     /** How far `p` lies from the surface `g` (its nearest point, searched
      * near a pole too, to within `tol`). */

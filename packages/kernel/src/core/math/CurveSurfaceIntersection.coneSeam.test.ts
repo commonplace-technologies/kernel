@@ -129,3 +129,44 @@ describe('a whole cone whose loop reaches its seam from the far side is read', (
         });
     }
 });
+
+/**
+ * A drill point cut off square across it, its loop starting on the seam:
+ * the two readings of the seam's `u` came out 1e-16 apart, which counted
+ * as the apex's own gap and hid the turn the loop makes, so the region read
+ * empty (ABC 00066202, whose coordinates these are).
+ */
+it('a drill point whose seam is read twice, a rounding apart, keeps its turn', () => {
+    const mesh = new HalfEdgeMesh();
+    const z = 0.05224940000000711, r = 0.0030007918205548203;
+    const p = mesh.addVertex(new Vector3(r, 0.053500000000007056, z));
+    const q = mesh.addVertex(new Vector3(-0.0030007918205547973, 0.053500000000009984, z));
+    const a = mesh.addVertex(new Vector3(0, 0.0535, 0.0504463423691329));
+    const arcOf = (start: number, radius: number, center: Vector3, sweepAngle: number): ArcCurve => ({
+        type: 'arc', center, normal: new Vector3(0, 0, 1), radius, startAngle: start, sweepAngle, refAxis: new Vector3(1, 0, 0),
+    });
+    const mid = new Vector3(0, 0.05350000000000706, z);
+    const line: EdgeCurve = { type: 'line' };
+    const upper = arcOf(0, r, mid, Math.PI), lower = arcOf(Math.PI, r, mid, Math.PI);
+    const toApex = half(mesh, a, line), fromApex = half(mesh, p, line);
+    const pq = half(mesh, q, upper), qp0 = half(mesh, p, upper), qp = half(mesh, p, lower), pq0 = half(mesh, q, lower);
+    toApex.twin = fromApex; fromApex.twin = toApex; pq.twin = qp0; qp0.twin = pq; qp.twin = pq0; pq0.twin = qp;
+    const loop = [toApex, fromApex, pq, qp];
+    loop.forEach((x, i) => { x.next = loop[(i + 1) % 4]; x.prev = loop[(i + 3) % 4]; });
+    pq0.next = qp0; qp0.next = pq0; pq0.prev = qp0; qp0.prev = pq0;
+    p.halfEdge = toApex; q.halfEdge = qp; a.halfEdge = fromApex;
+    const face = {
+        id: newEntityId(), outerLoop: toApex, innerLoops: [],
+        surface: {
+            kind: 'trimmed-rail', sourceKind: 'ruled',
+            rails: { railA: arcOf(0, 0.00425000000001, new Vector3(0, 0.05350000000001, 0.05300000000001), 2 * Math.PI), railB: { type: 'segment', a: a.position.clone(), b: a.position.clone() } },
+        },
+    } as unknown as Face;
+    for (const x of loop) x.face = face;
+    mesh.faces.set(face.id, face);
+    writeRingFromThreading([...loop, pq0, qp0]);
+    const at = 0.0513;
+    const res = intersectCurveFace({ type: 'line', start: new Vector3(-0.01, 0.0537, at), end: new Vector3(0.01, 0.0537, at) }, face, { faces: mesh.faces });
+    if (res.kind !== 'intersection') throw new Error(`${res.reason}: ${res.message}`);
+    expect(res.points.map((x) => x.inside)).toEqual([true, true]);
+});

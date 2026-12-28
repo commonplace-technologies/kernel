@@ -76,7 +76,7 @@ import {
 } from '../math/RailPairSurface';
 import { pointOnArc } from '../math/ArcMath';
 import { pointOnEllipse } from '../math/EllipseMath';
-import { sectionEllipseBetween } from './TrimmedRailOffsetSection';
+import { sectionArcTo, sectionEllipseBetween } from './TrimmedRailOffsetSection';
 import type { UvPoint } from '../math/RuledStripTrim';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { loopUV, loopVertexUV, uvInRing, validateTrimmedRailFaces } from './TrimmedRail';
@@ -84,6 +84,7 @@ import {
     CUTTER_MARGIN, TRACK_V_PAD, cutterWallRails, planeCutsOnRows, rowsOutlineUncarried, toCutterWide, trimPoints, trimPointsToWrite, widenAlong,
 } from './TrimmedRailOffsetRails';
 import { capIndexOf, trackNeighbor, tubeCutter } from './TrimmedRailTrackNeighbor';
+import { arcFollowersAt, followArc, type ArcFollower } from './TrimmedRailArcFollow';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import { checkSurfaceIntersectionEdges, forgetSurfaceIntersection } from './SurfaceIntersectionCore';
 import {
@@ -520,7 +521,7 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     if (face.surface.kind !== 'trimmed-rail') {
         return asTrimmedRail(mesh, face, () => planOffset(mesh, face, distance)) ?? reject('boundary-unsupported');
     }
-    if (!hostedFeatures(mesh, face)) return reject('boundary-unsupported');
+    if (!hostedFeatures(mesh, face)) return wallRunsOnPastOutline(mesh, face) ? sweepOr('boundary-unsupported') : reject('boundary-unsupported');
     // ADR-110 phase 3 — an outline edge another face stands on (a fin),
     // or a corner another fan meets: the neighbor across is not one
     // face, and a corner the offset re-seats would leave the other fan.
@@ -662,6 +663,8 @@ interface Rig {
     /** Curves between two curved neighbors that end at a point the cap
      * moves (where all three meet): each end slides along the curve. */
     followers: RigFollower[];
+    /** Arcs a curved neighbor shares with a flat face, ending at a moved corner. */
+    arcFollowers: Array<{ rv: RigVertex; f: ArcFollower }>;
     /** Each curved neighbor across a track, with its rails as they were:
      * where the moved curve runs past them, the neighbor's rails reach
      * along its rulings to cover it (its region grows). */
@@ -984,13 +987,16 @@ function applyRig(rig: Rig, distance: number): boolean {
             const ua = projectToRailPair(rails, pa, { u: a.u0, v: a.v0 });
             let u1 = projectToRailPair(rails, pb, { u: b.u0, v: b.v0 }).u;
             if (arc.closed) u1 = ua.u + (ua.u < 0.5 ? 1 : -1);
-            const c = railSectionCurve(rails, ua.u, u1, ua.v, 10 * tol);
-            if (!c || c === 'line' || c.type !== 'arc') return false;
-            if (!arc.closed && pointOnArc(c, 1).distanceTo(pb) > 100 * tol) return false;
+            const section = railSectionCurve(rails, ua.u, u1, ua.v, 10 * tol);
+            const c = section && section !== 'line' && section.type === 'arc' ? (arc.closed ? section : sectionArcTo(section, arc.curve.normal, pa, pb, tol)) : null;
+            if (!c) return false;
             newArcs.push({ arc, c });
         }
     }
+    const arcsFollowed = rig.arcFollowers.map(({ rv, f }) => ({ f, c: followArc(f, solved.get(rv)!.p, 100 * tol) }));
+    if (arcsFollowed.some((a) => !a.c)) return false;
     // Commit.
+    for (const { f, c } of arcsFollowed) rewriteEdgeCurve<ArcCurve>(f.h, (x) => Object.assign(x, { startAngle: c!.startAngle, sweepAngle: c!.sweepAngle }));
     if (rig.face.surface.kind !== 'trimmed-rail' || !placeRows(rig.rows, lifted)) return false;
     const previous = rig.face.surface.rails;
     rig.face.surface = { ...rig.face.surface, rails };
@@ -1195,7 +1201,7 @@ function offsetCap(
         hosted: { trims: [], rings: [], loops: [] },
         tracks: [],
         cutterWalls: [],
-        followers: [],
+        followers: [], arcFollowers: [],
         grown: [],
         rows: [],
     };
@@ -1528,6 +1534,9 @@ function offsetCap(
             }
         }
     }
+    // Where a curved neighbor and a flat face meet the cap, the arc they
+    // share ends at the moving point (`TrimmedRailArcFollow`).
+    for (const rv of rig.vertices) if (rv.surfaceFace) for (const f of arcFollowersAt(rv.vertex, rv.surfaceFace, face, mesh.loopWalkBound())) rig.arcFollowers.push({ rv, f });
     // Where two curved neighbors meet the cap, the curve they share ends
     // at the moving point: it follows.
     for (const rv of rig.vertices) {

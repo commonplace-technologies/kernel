@@ -10,7 +10,7 @@ import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import { LINE_CURVE, isArc, isBezierKind } from './EdgeCurve';
-import { pointOnEllipse, pointToEllipseAngle, splitEllipseAtParameter } from '../math/EllipseMath';
+import { nearestPointOnEllipse, pointOnEllipse, pointToEllipseAngle, splitEllipseAtParameter } from '../math/EllipseMath';
 import { newHalfEdge } from './KernelJournal';
 import { hasRails } from './FaceSurface';
 import { isAngleInArcSpan, pointOnArc, pointToArcAngle, angleToParameter, splitArcAtParameter } from '../math/ArcMath';
@@ -447,6 +447,12 @@ function conicSplitAt(curve: EdgeCurve, position: Vector3): { t: number; point: 
     if (!isAngleInArcSpan(angle, curve.startAngle, curve.sweepAngle)) {
         throw new Error(`splitEdge: the point is past the ends of the '${curve.type}' edge.`);
     }
-    const t = Math.max(inset, Math.min(1 - inset, angleToParameter(angle, curve.startAngle, curve.sweepAngle)));
+    const read = angleToParameter(angle, curve.startAngle, curve.sweepAngle);
+    // The angle is read through the affine pull-back, which loses the point on a long, nearly straight ellipse (a plane
+    // almost along a cylinder's axis: a 5e6 axis, 1.3e-4 off at a weld of 2.1e-6, fuzz hunt fb9ff3ce53 run 104): the
+    // nearest point of the curve, where it lands nearer the position asked for.
+    const near = curve.type === 'ellipse' ? nearestPointOnEllipse(curve, position) : null;
+    const nearer = near && near.distance < pointAt(read).distanceTo(position) ? near.t : read;
+    const t = Math.max(inset, Math.min(1 - inset, nearer));
     return { t, point: pointAt(t) };
 }

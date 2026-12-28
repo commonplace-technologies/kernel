@@ -10,7 +10,7 @@ import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import type { EdgeCurve } from './EdgeCurve';
 import { dropTipFace } from './HairFaceFold';
 import { validateMesh } from './MeshValidator';
-import { dropPairedCopies, foldHairWalls } from './SeamStubContract';
+import { contractEdge, dropPairedCopies, foldHairWalls } from './SeamStubContract';
 import { foldTwinHairs } from './TwinHairFaces';
 
 const TOL = 1e-6;
@@ -67,6 +67,31 @@ describe('dropPairedCopies', () => {
         expect(dropPairedCopies(mesh, [cut], other.mesh, [other.edge], TOL)).toBe(1);
         expect(mesh.faces.size).toBe(6);
         expect(mesh.halfEdges.get(edge.id)).toBe(edge);
+        expect(valid(mesh)).toEqual([]);
+    });
+});
+
+describe('contractEdge, on the short side of a three-sided face', () => {
+    // The face between a cube's edge and a curve bowing in from it, the edge's first 0.5 TOL an edge of its own.
+    const contracted = (bow: number) => {
+        const { mesh, edge, cut } = cutBesideEdge(bow), from = edge.twin!.vertex;
+        const mid = mesh.splitEdge(edge, from.position.clone().lerp(edge.vertex.position, 0.5 * TOL));
+        const short = [...mesh.halfEdges.values()].find((h) => h.vertex === mid && h.twin!.vertex === from)!;
+        return { mesh, cut, done: contractEdge(mesh, short, from, mid, TOL) };
+    };
+
+    it('leaves a lens where the long sides stand apart (a flat cut across a ridge)', () => {
+        const { mesh, cut, done } = contracted(0.2);
+        expect(done).toBe(true);
+        expect([mesh.faces.size, mesh.vertices.size]).toEqual([7, 8]);
+        expect([cut, cut.twin!].map((h) => mesh.getFaceHalfEdges(h.face!).length)).toContain(2);
+        expect(valid(mesh)).toEqual([]);
+    });
+
+    it('folds the face away where they do not', () => {
+        const { mesh, done } = contracted(0.5 * TOL);
+        expect(done).toBe(true);
+        expect(mesh.faces.size).toBe(6);
         expect(valid(mesh)).toEqual([]);
     });
 });
