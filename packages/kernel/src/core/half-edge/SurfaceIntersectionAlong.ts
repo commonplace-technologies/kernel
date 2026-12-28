@@ -62,6 +62,28 @@ export function onStretch(
     return Math.min(bestD, point(0.5 * (lo + hi)).distanceTo(q)) <= within;
 }
 
+/** Where a span is read beside an end the curve leaves square to its chord: a sixteenth and a sixty-fourth along. */
+const BESIDE_END = [1 / 64, 1 / 16] as const;
+/** The cosine (half: 60 degrees) of the angle to its chord past which a curve's end is read there. */
+const SQUARE_TO_CHORD = 0.5;
+
+/**
+ * Where a span solved in the plane square to its chord is to be checked
+ * besides its quarters: beside an end the curve turns at (`samples`, the
+ * stretch's points, leave it at more than 60 degrees to the chord). The
+ * plane there meets the stretch before the turn as near as this one, and the
+ * solve can land on it (ABC 00062647: a narrow strip cut at a shallow angle).
+ * @internal
+ */
+export function checksBesideEnds(samples: readonly Vector3[]): number[] {
+    const n = samples.length - 1, chord = samples[n].clone().sub(samples[0]).normalize();
+    const square = (from: number, to: number) => {
+        const d = samples[to].clone().sub(samples[from]);
+        return d.dot(chord) < SQUARE_TO_CHORD * d.length();
+    };
+    return [...(square(0, 1) ? BESIDE_END : []), ...(square(n - 1, n) ? BESIDE_END.map((x) => 1 - x) : [])];
+}
+
 /**
  * The fraction of the on-surface band a seam node may lie off both
  * surfaces before the point on the seam ruling is looked for: room for the
