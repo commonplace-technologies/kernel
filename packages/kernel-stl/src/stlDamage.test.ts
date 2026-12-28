@@ -105,7 +105,9 @@ describe('readStl', () => {
         expect(refused.ok).toBe(false);
         if (refused.ok) return;
         expect(refused.error.code).toBe('damaged');
-        expect(refused.error.message).toMatch(/^The file contradicts itself\. It has 1 crack, 0\.000003 wide\. A repair would move corners at most 0\.000003\.$/);
+        // Lengths in the file's unit, as the defects give them, with the unit named.
+        expect(refused.error.message).toBe('The file contradicts itself. It has 1 crack, 0.003 mm wide. A repair would move corners at most 0.003 mm.');
+        expect(refused.defects?.[0].size).toBeCloseTo(0.003, 9);
         expect(refused.defects?.every((x) => x.kind === 'crack' && x.at[2] > 9.9)).toBe(true);
 
         const mended = await readStl(ascii(cracked), { repair: true });
@@ -113,6 +115,14 @@ describe('readStl', () => {
         if (!mended.ok) return;
         expect(mended.bodies.every((b) => !b.open)).toBe(true);
         expect(mended.ledger.some((e) => e.subject === 'corners' && /^Repaired where the file contradicts itself/.test(e.detail))).toBe(true);
+    });
+
+    it('says the crack width in the unit the file is read in, as the defects do', async () => {
+        const refused = await readStl(ascii(cracked), { units: 'in' });
+        expect(refused.ok).toBe(false);
+        if (refused.ok) return;
+        expect(refused.error.message).toBe('The file contradicts itself. It has 1 crack, 0.003 in wide. A repair would move corners at most 0.003 in.');
+        expect(refused.defects?.[0].size).toBeCloseTo(0.003, 9);
     });
 
     it('decides on a crack before fitting: refused without a fit, and repaired with one fit only', async () => {
