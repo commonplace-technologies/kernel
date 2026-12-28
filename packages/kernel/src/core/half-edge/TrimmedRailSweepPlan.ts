@@ -351,23 +351,25 @@ function curvedTurn(mesh: HalfEdgeMesh, h: HalfEdge, normal: Vector3): number | 
 export function wallRunsOnPastOutline(mesh: HalfEdgeMesh, face: Face): boolean {
     const pair = railPairOfFace(face)?.rails;
     if (!pair || pair.railA.type !== 'arc' || pair.railB.type !== 'arc') return false;
-    const tol = TOLERANCES.railSurfaceIncidenceRel * railPairScale(pair);
     // Across a ruling: an island the surface surrounds slides instead.
     return edgesOf(mesh, face).some((h) => {
         const g = h.twin?.face;
-        return h.curve.type === 'line' && !!g && g !== face && !flatPlane(mesh, g) && onSurface(mesh, g, pair, tol);
+        return h.curve.type === 'line' && !!g && g !== face && !flatPlane(mesh, g) && onSurface(mesh, g, pair);
     });
 }
 
 /**
- * Does face `g` lie on the surface of the rail pair `rails` (within `tol`)?
+ * Does face `g` lie on the surface of the rail pair `rails`?
  * Two surfaces of revolution (circles square to one axis) are one when
  * each of `g`'s circles, read whole, is a section of this one; any other
  * pair is read at `g`'s outline.
  */
-function onSurface(mesh: HalfEdgeMesh, g: Face, rails: RailPairValue, tol: number): boolean {
+function onSurface(mesh: HalfEdgeMesh, g: Face, rails: RailPairValue): boolean {
     const other = railPairOfFace(g)?.rails;
     if (!other) return false;
+    // To the band a re-fit holds a neighbor to: two faces of one drawn
+    // cylinder, each fitted on its own, agree to it, not to the last bit.
+    const tol = TOLERANCES.refitNeighborPlaneRel * railPairScale(rails);
     const mine = revolutionOf(railPairAsCircles(rails, tol) ?? rails, tol);
     const theirs = revolutionOf(railPairAsCircles(other, tol) ?? other, tol);
     if (mine && theirs) {
@@ -636,7 +638,7 @@ export function planTrimmedRailSweep(
             // The wall's own surface, carried on by another face (a cylinder
             // drawn as two arcs): that face stays, and the push steps away
             // from it, as from a flat neighbor in the face's own plane.
-            if (h.curve.type === 'line' && onSurface(mesh, g, rails, tol)) {
+            if (h.curve.type === 'line' && onSurface(mesh, g, rails)) {
                 stays.push(...wedgesBeyond(mesh, face, h, frame));
                 continue;
             }

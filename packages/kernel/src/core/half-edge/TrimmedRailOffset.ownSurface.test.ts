@@ -14,6 +14,7 @@ import { kernelQuery } from './KernelQuery';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { findSolidShells } from './DisjointShells';
 import { loadKernel } from '../kernelLoad';
+import { Vector3 } from '../math/linear';
 
 const R = 2, H = 3, B = 0.2, A = 0.3;
 /** `∫ √(R² − x²) dx`. */
@@ -78,5 +79,24 @@ describe('a push of one face of a cylinder drawn as two arcs', () => {
         expect(findSolidShells(mesh).solids).toHaveLength(1);
         const outer = Math.max(R, R + d), inner = Math.min(R, R + d);
         expect(computeMassProperties(mesh).volume).toBeCloseTo(START + Math.sign(d) * (toTab(outer) - toTab(inner)) * H, 9);
+    });
+
+    // Two faces of one drawn cylinder, each fitted on its own, agree to the
+    // band a re-fit holds a neighbor to, not to the last bit (DeepCAD
+    // 0090-00903160: centers 3.7e-9 apart on a part 0.1 across).
+    it.each([0.5, -0.5])('by %s steps there too when the slivers were fitted a hair off', async (d) => {
+        const { mesh, halves, top } = await twoArcCylinder();
+        const off = new Vector3(3e-8, 0, 0);
+        for (const id of halves) {
+            const f = mesh.faces.get(id)!;
+            if (id === top || f.surface.kind !== 'trimmed-rail' || f.surface.rails.railA.type !== 'arc' || f.surface.rails.railB.type !== 'arc') continue;
+            const { railA, railB } = f.surface.rails;
+            f.surface = { ...f.surface, rails: { railA: { ...railA, center: railA.center.clone().add(off) }, railB: { ...railB, center: railB.center.clone().add(off) } } };
+        }
+        const r = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [top], distance: d });
+        expect(r.ok, JSON.stringify(r.error)).toBe(true);
+        expect(validate(mesh, { expectClosed: true }).problems).toEqual([]);
+        const outer = Math.max(R, R + d), inner = Math.min(R, R + d);
+        expect(computeMassProperties(mesh).volume).toBeCloseTo(START + Math.sign(d) * (toTab(outer) - toTab(inner)) * H, 6);
     });
 });
