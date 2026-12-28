@@ -415,7 +415,7 @@ describe('ADR-026 §G slice 4 — a wall standing on a plate, pulled out past th
 
 // ─── What is still refused ──────────────────────────────────────
 
-describe('ADR-026 §G slice 4 — what a sweep does not take', () => {
+describe('ADR-026 §G slice 4 — what a sweep does not take, and a decal it does', () => {
     it('past the focal distance (the wall would pass through its axis)', () => {
         const f = notched(monogonHost('cylinder', { radius: 5, height: 8 }), CYL);
         const plan = planOffset(f.mesh, f.wall, -5.2);
@@ -441,17 +441,21 @@ describe('ADR-026 §G slice 4 — what a sweep does not take', () => {
         }
     }, T);
 
-    it('a wall that carries a decal, pushed past the outline: refused (a sweep would heal the decal away)', () => {
+    it('a wall that carries a decal, pushed past the outline: swept, and the decal drawn again on the moved wall', () => {
         const f = notched(monogonHost('cylinder', { radius: 5, height: 8 }), CYL);
         const rails = (f.wall.surface as TrimmedRailFaceSurface).rails;
         const uv = projectToRailPair(rails, new Vector3(5, 0, 3));
         imprintDevelopedCircle(f.mesh, f.wall, [uv.u, uv.v], 0.8);
         const before = JSON.stringify(f.mesh.toJSON());
-        const plan = planOffset(f.mesh, f.wall, -2.6);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-would-change');
-        // … and the sweep itself has no plan for a wall with a patch across an edge.
+        expect(planOffset(f.mesh, f.wall, -2.6).kind).toBe('rail-sweep');
         const r = sweepTrimmedRailFace(f.mesh, f.wall, -2.6);
-        expect(r.ok ? 'swept' : r.reason).toBe('curved-neighbor');
+        if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        const discs = [...r.mesh.faces.values()].filter((g) => g.surface.kind === 'host-patch');
+        expect(discs).toHaveLength(1);
+        const at = discs[0].outerLoop!.vertex.position;
+        expect(Math.hypot(at.x, at.y)).toBeCloseTo(5 - 2.6, 9);
+        // The sweep works on a copy: the mesh it was given is untouched.
         expect(JSON.stringify(f.mesh.toJSON())).toBe(before);
     }, T);
 });
