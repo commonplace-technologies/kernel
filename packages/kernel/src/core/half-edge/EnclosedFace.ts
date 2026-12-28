@@ -15,7 +15,7 @@
  * on one of its edges: its other edges hold one other face each. A bent
  * face goes too when a line across it closes a face on each side.
  */
-import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { facesAroundEdge } from './RadialRingCore';
 import { flatFaceNormal } from './FaceRegion';
 import { activeWeldTolerance } from './Cutter';
@@ -23,10 +23,11 @@ import { TOLERANCES } from '../math/KernelTolerances';
 
 /**
  * Remove `sheet` (just closed on shared edges) or the faces next to it
- * when a solid now encloses them (see the module note). Returns their ids.
+ * when a solid now encloses them (see the module note). Returns their ids;
+ * their corners are added to `corners`.
  * @internal
  */
-export function removeEnclosedFaces(mesh: HalfEdgeMesh, sheet: Face): string[] {
+export function removeEnclosedFaces(mesh: HalfEdgeMesh, sheet: Face, corners?: Set<Vertex>): string[] {
     // Two that meet along an edge (sections round two corners of an
     // icosahedron) are enclosed together: each is judged without the other.
     const none = new Set<Face>();
@@ -42,7 +43,10 @@ export function removeEnclosedFaces(mesh: HalfEdgeMesh, sheet: Face): string[] {
         out = [...inside].filter((f) => !isEnclosed(mesh, f, inside, false));
         for (const f of out) inside.delete(f);
     }
-    for (const f of inside) mesh.deleteEntities(new Set([f.id]));
+    for (const f of inside) {
+        for (const v of mesh.getFaceVertices(f)) corners?.add(v);
+        mesh.deleteEntities(new Set([f.id]));
+    }
     return [...inside].map((f) => f.id);
 }
 

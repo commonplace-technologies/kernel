@@ -162,8 +162,9 @@ export function sketchDrawSegment(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): H
 export function sketchDrawSegmentReport(
     mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, opts: SheetOptions = {},
 ): { drawn: HalfEdge[]; sheet: SheetOnSharedEdge | null } {
-    const out = closingSheet(mesh, drawSegmentRouted(mesh, v1, v2), opts);
-    if (opts.join !== false) out.sheet = closeWithOwnCorners(mesh, out.drawn, opts) ?? out.sheet;
+    const corners = new Set<Vertex>();
+    const out = closingSheet(mesh, drawSegmentRouted(mesh, v1, v2), opts, corners);
+    if (opts.join !== false) out.sheet = closeWithOwnCorners(mesh, out.drawn, opts, corners) ?? out.sheet;
     fillDividedOpenings(mesh, out.drawn, opts);
     // (A face the draw closed on an edge of several uses can enclose one
     // drawn before, a section through a solid: it goes, as it does beside a
@@ -171,10 +172,24 @@ export function sketchDrawSegmentReport(
     const faces = new Set(out.drawn.filter((h) => mesh.halfEdges.get(h.id) === h).flatMap((h) => facesAroundEdge(h)));
     let removed = 0;
     for (const f of faces) {
-        if (mesh.faces.get(f.id) === f && mesh.getFaceHalfEdges(f).some(edgeStoresRadialRing)) removed += removeEnclosedFaces(mesh, f).length;
+        if (mesh.faces.get(f.id) === f && mesh.getFaceHalfEdges(f).some(edgeStoresRadialRing)) removed += removeEnclosedFaces(mesh, f, corners).length;
     }
     if (removed > 0) out.drawn = out.drawn.filter((h) => mesh.halfEdges.get(h.id) === h);
+    fillLoopsAtFreedCorners(mesh, corners);
     return out;
+}
+
+/**
+ * A loop drawn while a section lay inside a solid stayed lines where it met
+ * the section's corner (a solid's corner then: a loop that touches a solid at
+ * a corner stays lines, ADR-110). Once the section is gone, the loops of the
+ * wires at its corners are filled (an icosahedron drawn face by face).
+ */
+function fillLoopsAtFreedCorners(mesh: HalfEdgeMesh, corners: ReadonlySet<Vertex>): void {
+    if (corners.size === 0) return;
+    const wires = [...mesh.halfEdges.values()].filter((h) => corners.has(h.vertex) && mesh.vertices.get(h.vertex.id) === h.vertex
+        && !h.face && !!h.twin);
+    if (wires.length > 0) withShellClosure(mesh, () => fillDrawnLoops(mesh, wires, false, true));
 }
 
 function drawSegmentRouted(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge[] {
@@ -611,7 +626,7 @@ function vertexOnSegment(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Vertex | n
  * the new face's half of it (the user's segment is that face's edge now).
  */
 function closingSheet(
-    mesh: HalfEdgeMesh, drawn: HalfEdge[], opts: SheetOptions,
+    mesh: HalfEdgeMesh, drawn: HalfEdge[], opts: SheetOptions, corners?: Set<Vertex>,
 ): { drawn: HalfEdge[]; sheet: SheetOnSharedEdge | null } {
     // A segment can close a sheet on each side (the last edge of an
     // octahedron drawn middle square first closes the two lower faces
@@ -628,7 +643,7 @@ function closingSheet(
     const result = second ? afterSheet(mesh, after, second) : after;
     let removed = 0;
     for (const s of second ? [sheet, second] : [sheet]) {
-        if (mesh.faces.get(s.face.id) === s.face) removed += removeEnclosedFaces(mesh, s.face).length;
+        if (mesh.faces.get(s.face.id) === s.face) removed += removeEnclosedFaces(mesh, s.face, corners).length;
     }
     return { sheet, drawn: removed > 0 ? result.filter((h) => mesh.halfEdges.get(h.id) === h) : result };
 }
@@ -639,13 +654,13 @@ function closingSheet(
  * along the edges it shares. One on each side of each piece at most. The
  * first sheet made, or `null`.
  */
-function closeWithOwnCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], opts: SheetOptions): SheetOnSharedEdge | null {
+function closeWithOwnCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], opts: SheetOptions, corners?: Set<Vertex>): SheetOnSharedEdge | null {
     let first: SheetOnSharedEdge | null = null;
     for (let k = 0; k < 2 * drawn.length; k++) {
         const loop = loopNeedingCorners(mesh, drawn.filter((h) => mesh.halfEdges.get(h.id) === h));
         const sheet = loop && sheetOnLoop(mesh, loop, { ...opts, oneFaced: true });
         if (!sheet) break;
-        removeEnclosedFaces(mesh, sheet.face);
+        removeEnclosedFaces(mesh, sheet.face, corners);
         first ??= sheet;
     }
     return first;
