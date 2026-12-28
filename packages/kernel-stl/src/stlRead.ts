@@ -203,6 +203,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     }
     const damage = findMeshDamage(mesh);
     const meters = METERS_PER_UNIT[STEP_UNIT[unit] ?? 'mm'], toUnits = (STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit]);
+    // Lengths in what the read says are given in the file's unit, as `defects` are, with the unit named: a message is
+    // rendered here, where a host's own length format cannot reach it.
+    const inFileUnit = { formatDistance: (m: number) => `${Number((m / METERS_PER_UNIT[unit]).toPrecision(3))} ${unit}` };
     /** The file read repaired, when asked and the repair keeps to its bound; else refused as `damaged`, with the ledger so far. */
     const repairedOrRefused = async (ledger: readonly LedgerEntry[]): Promise<StlReadResult> => {
         // A repair that had to move a corner farther than it said it would is not taken.
@@ -211,7 +214,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         const fixed = fix ? await readMesh(indexStl(fix.corners, read.name ?? options.name, read.roundoff), unit, options, control, ticker) : undefined;
         if (fix && fixed?.ok) {
             const entry: LedgerEntry = { stage: 'build', effect: 'changed', subject: 'corners', count: damage.defects.length, reversible: 'from-source',
-                detail: sentences(say('ledger.read.mesh-repaired', { places: damage.defects.length, move: fix.moved * meters })) };
+                detail: sentences(say('ledger.read.mesh-repaired', { places: damage.defects.length, move: fix.moved * meters }), inFileUnit) };
             return { ...fixed, ledger: [...fixed.ledger, entry] };
         }
         const folds = damage.defects.filter((d) => d.kind === 'fold'), cracks = damage.defects.filter((d) => d.kind === 'crack');
@@ -220,7 +223,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         if (cracks.length) why.push(say('damaged#mesh-cracks', { cracks: cracks.length, width: Math.max(...cracks.map((c) => c.size)) * meters }));
         why.push(say(repairable(damage) ? 'damaged#mesh-repair' : 'damaged#mesh-too-far', { move: damage.farthestMove * meters }));
         const defects = damage.defects.map((d) => ({ kind: d.kind, at: [d.at[0] * toUnits, d.at[1] * toUnits, d.at[2] * toUnits] as const, size: d.size * toUnits }));
-        return { ok: false, ...refusalFields('damaged', why.map((w) => sentences(w)).join(' ')), defects, ledger: [...ledger] };
+        return { ok: false, ...refusalFields('damaged', why.map((w) => sentences(w, inFileUnit)).join(' ')), defects, ledger: [...ledger] };
     };
     // A crack is damage whatever the read makes of it: the file is repaired or refused before it is fitted, so a
     // repaired read is the only fit.

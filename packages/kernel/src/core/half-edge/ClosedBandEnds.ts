@@ -69,8 +69,12 @@ function inSector(band: Pick<BandReading, 'axis'>, sector: Sector, off: Vector3,
     return sector.angle <= Math.PI ? past && short : past || short;
 }
 
-/** @internal */
-export interface BandEnd { readonly rim: HalfEdge | null; readonly at: At }
+/**
+ * An end of a band: its whole circle (`null` where a disc comes to the axis) and where it stands. `square`: it runs on
+ * in a plane square to the axis whatever face holds it (a slanted plane's end, trimmed off afterward by its reader).
+ * @internal
+ */
+export interface BandEnd { readonly rim: HalfEdge | null; readonly at: At; readonly square?: true }
 
 /**
  * What the band sweeps: `whole` less each of `less`; or, where its two ends
@@ -142,6 +146,7 @@ function runOf(mesh: HalfEdgeMesh, end: BandEnd, band: BandReading, gone: (p: At
         if (Math.abs(rate) <= APPROXIMATION_REL * hypot2(p.z - last.z, p.r - last.r)) return null;
         return [...run, { z: last.z + k * (p.z - last.z), r: last.r + k * (p.r - last.r) }];
     };
+    if (end.square) return onto({ z: end.at.z, r: end.at.r + band.size });
     if (!end.rim) return onto({ z: end.at.z + band.size, r: 0 });
     for (let at = end.rim; run.length <= mesh.faces.size;) {
         const face = at.twin?.face, last = run[run.length - 1];
