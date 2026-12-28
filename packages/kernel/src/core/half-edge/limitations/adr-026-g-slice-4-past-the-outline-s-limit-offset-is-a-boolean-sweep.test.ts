@@ -2,20 +2,19 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from '../../math/linear';
 import { computeSignedVolume, validateMesh } from '../MeshValidator';
-import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
 import { projectToRailPair } from '../../math/RailPairSurface';
 import { monogonHost, localBox, refit } from '../../bsp/TrimmedRailRefit.testutil';
 import { sweepTrimmedRailFace } from '../../bsp/TrimmedRailSweep';
-import { loadExactBooleanEngine, meshDifference, meshUnion } from '../../bsp/MeshBoolean';
-import { emptyRefitReport } from '../../bsp/RefitReportStart';
+import { loadExactBooleanEngine } from '../../bsp/MeshBoolean';
 import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
 import { drawWindow } from '../HostedWallCopy';
 import { isSurfaceTrim } from '../EdgeCurve';
 
 // The limitations list: the same entry, "Past the outline's limit a Boolean sweep takes over (slice 4)".
-describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; an L-shaped or stepped void or boss is swept; a decal or window rides; outward collisions stay refused', () => {
+// A void or boss swept as convex pieces: adr-026-g-slice-4-convex-pieces-*.test.ts (one file per shape, for their run time).
+describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; a decal or window rides; outward collisions stay refused', () => {
     beforeAll(async () => {
         await loadDevelopedArcEvaluator();
         await loadExactBooleanEngine();
@@ -127,67 +126,5 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         expect(trims).toHaveLength(2);
         for (const h of trims) expect(isSurfaceTrim(h.curve) && h.curve.hostFaceId).toBe(pane.surface.hostFaceId);
         expect(Math.abs(computeSignedVolume(r.mesh) - computeSignedVolume(bare.mesh))).toBeLessThan(1e-9 * computeSignedVolume(bare.mesh));
-    }, 240_000);
-
-    // A frustum (radius 5 at the foot, 3 at the top, 8 tall) with an
-    // L-shaped notch or boss through its top rim: the void or boss is two
-    // boxes, so its region is two convex pieces, split at the corner of
-    // the L. The result is the same L cut from (or added to) the offset
-    // frustum, built directly.
-    const boolean = { refitCurvedFaces: true, refitReport: emptyRefitReport(), exactFirst: true };
-    const frustum = (d: number) => {
-        // The offset of a cone moves its radius by d / cos of its slope.
-        const k = d * Math.sqrt(1 + (2 / 8) ** 2);
-        return monogonHost('frustum', { radius: R + k, height: H, taper: (3 + k) / (R + k) }).mesh;
-    };
-    const box = (min: [number, number, number], max: [number, number, number]) =>
-        localBox(monogonHost('frame', { radius: R, height: H }), new Vector3(...min), new Vector3(...max));
-    const apply = (op: typeof meshDifference, solid: HalfEdgeMesh, boxes: HalfEdgeMesh[]) => boxes.reduce((m, b) => {
-        const r = op(m, b, boolean);
-        if (!r.ok) throw new Error(r.detail);
-        return r.mesh;
-    }, solid);
-    const notch = (d: number) => apply(meshDifference, frustum(d), [box([-1.5, 3, 6.5], [1.5, 20, 9]), box([-1.5, 3, 5], [0, 20, 9])]);
-    const boss = (d: number) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-1.5, 1.5, 5], [0, 7, 10])]);
-    // Stepped: a third box makes a second inner corner; each corner splits
-    // the region, so it is four convex pieces.
-    const steppedNotch = (d: number) => apply(meshDifference, notch(d), [box([-1.5, 3, 3.5], [-0.75, 20, 9])]);
-    const steppedBoss = (d: number) => apply(meshUnion, boss(d), [box([-1.5, 1.5, 3.5], [-0.75, 7, 10])]);
-    // One plane at two inner corners: a notch shaped as an upside-down T
-    // (a narrow slot rising from a wide one) or a U (two slots rising from
-    // a wide one), and a boss with a narrow leg (a T) or two legs (a U)
-    // under a wide top; no piece leaves out the plane at one corner only.
-    const tNotch = (d: number) => apply(meshDifference, frustum(d), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-0.5, 3, 5], [0.5, 20, 9])]);
-    const uNotch = (d: number) => apply(meshDifference, frustum(d), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-1.5, 3, 5], [-0.5, 20, 9]), box([0.5, 3, 5], [1.5, 20, 9])]);
-    const tBoss = (d: number) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-0.5, 1.5, 5], [0.5, 7, 10])]);
-    const uBoss = (d: number) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-1.5, 1.5, 5], [-0.5, 7, 10]), box([0.5, 1.5, 5], [1.5, 7, 10])]);
-    const wallOf = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-rail')!;
-
-    it.each([
-        ['an L-shaped notch', notch, 0.5],
-        ['an L-shaped notch', notch, 1],
-        ['an L-shaped boss over the rim', boss, -0.5],
-        ['an L-shaped boss over the rim', boss, -1.5],
-        ['a stepped notch', steppedNotch, 0.5],
-        ['a stepped notch', steppedNotch, 1],
-        ['a stepped boss over the rim', steppedBoss, -0.5],
-        ['a stepped boss over the rim', steppedBoss, -1.5],
-        ['a T-shaped notch', tNotch, 0.5],
-        ['a T-shaped notch', tNotch, 1],
-        ['a U-shaped notch', uNotch, 0.5],
-        ['a U-shaped notch', uNotch, 1],
-        ['a T-shaped boss over the rim', tBoss, -2],
-        ['a T-shaped boss over the rim', tBoss, -1.5],
-        ['a U-shaped boss over the rim', uBoss, -0.5],
-        ['a U-shaped boss over the rim', uBoss, -1.5],
-    ] as const)('%s, pushed %f past the outline: the sweep leaves the same notch or boss on the offset frustum', (_, make, d) => {
-        const mesh = make(0);
-        const wall = wallOf(mesh);
-        expect(planOffset(mesh, wall, d).kind).toBe('rail-sweep');
-        const r = sweepTrimmedRailFace(mesh, wall, d);
-        if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
-        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
-        const want = computeSignedVolume(make(d));
-        expect(Math.abs(computeSignedVolume(r.mesh) - want)).toBeLessThan(1e-6 * want);
     }, 240_000);
 });
