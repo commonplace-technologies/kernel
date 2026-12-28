@@ -275,16 +275,15 @@ describe('ExactCarve — never the composer on a part with curved faces (R1)', (
         expect(top(mesh, 1.5).innerLoops.length).toBe(1);
     }, 60_000);
 
-    it('pushed through the block, only the pin would be left: refused as too far', async () => {
+    it.each([['exactly to the back', -2], ['past the back', -2.5]])('pushed %s: the pin is left, with the ground under it', async (_name, distance) => {
         const ctx = verbContext(withBlock(roundPrism(2, 3), 'union'));
         const mesh = activeMesh(ctx);
-        const before = JSON.stringify(mesh.toJSON());
 
-        const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance: -2.5 });
-        expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('too-far');
-        expect(r.error?.message).toBe('Too far: that push would go through the solid.');
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // A round pin 3 tall, from the block's bottom to the pin's top.
+        expect(Math.abs(computeSignedVolume(mesh) / computeSignedVolume(roundPrism(0, 3)) - 1)).toBeLessThan(1e-6);
     }, 60_000);
 
     it('a hole in the face goes into the solid: nothing stands on it', () => {

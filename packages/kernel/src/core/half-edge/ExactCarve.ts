@@ -411,12 +411,6 @@ function carveWithPrism(
     refuse: (code: string, message: string, detail: string) => void,
 ): 'unused' | boolean {
     const islands = standingLoops(host, face);
-    if (islands.length > 0 && throughBehind(host, face, distance, drill)) {
-        if (!strict) return 'unused'; // the composer's own too-far check says it
-        // Plan 101 Q8: the solid behind the face is thinner than the push; only what stands on it would be left.
-        refuse('too-far', ...tooFar('through'));
-        return false;
-    }
     const undercut = moatAround(host, face, islands, prism, distance, drill);
     if (undercut) {
         if (!strict) return 'unused';
@@ -439,7 +433,7 @@ function carveWithPrism(
     if (thirds) why = drill.carveCutterExactly(host, thirds, joinWithin);
     if (why === null) return true;
     if (!strict && !why.emptied) return 'unused';
-    if (why.emptied) refuse('too-far', ...tooFar('emptied', why.detail));
+    if (why.emptied) refuse('too-far', ...tooFar(why.detail));
     else refuse('removes-solid', FACETS, why.detail);
     return false;
 }
@@ -456,9 +450,9 @@ function loadedCarver(carver: () => CarverOrLoading, refuse: (code: string, mess
 }
 
 /** A push past the solid behind the face: the short sentence and the full one, with the carve's own reason after it. */
-function tooFar(what: 'through' | 'emptied', more?: string): [string, string] {
-    const said = offsetSaid('offset/too-far', { what }, String);
-    return [said.message, more ? `${said.detail} ${more}` : said.detail];
+function tooFar(more: string): [string, string] {
+    const said = offsetSaid('offset/too-far', { what: 'emptied' }, String);
+    return [said.message, `${said.detail} ${more}`];
 }
 
 /**
@@ -517,33 +511,6 @@ export function standingLoops(host: HalfEdgeMesh, face: Face): number[] {
     const tol = APPROXIMATION_REL * (box ? box.max.clone().sub(box.min).length() : 1);
     const rises = (beside: Face) => host.getFaceVertices(beside, 'outer').some((v) => v.position.clone().sub(origin).dot(n) > tol);
     return face.innerLoops.flatMap((loop, k) => (loop.twin?.face && rises(loop.twin.face) ? [k] : []));
-}
-
-/**
- * Does the sweep of `face`'s outline go through the solid behind it: carved
- * from a copy, is nothing left behind the face's plane? `false` when that
- * carve cannot be made (the moat's carve then answers).
- */
-function throughBehind(host: HalfEdgeMesh, face: Face, distance: number, drill: ExactCarver): boolean {
-    const n = flatFaceNormal(host, face);
-    const origin = host.getFaceVertices(face, 'outer')[0]?.position.clone();
-    const prism = flatFacePrism(host, face, distance);
-    if (!n || !origin || !prism) return false;
-    const box = host.boundingBox();
-    const tol = APPROXIMATION_REL * (box ? box.max.clone().sub(box.min).length() : 1);
-    // A vertex of the solid deeper behind the face than the prism reaches
-    // (a straight sweep along the normal) is outside the cutter, and the
-    // carve keeps it: something is left behind, with no carve made (ABC
-    // 00060833: the trial carve was as long as the push's own).
-    const depth = (p: Vector3) => -p.clone().sub(origin).dot(n);
-    let reach = -Infinity;
-    for (const v of prism.vertices.values()) reach = Math.max(reach, depth(v.position));
-    for (const v of host.vertices.values()) if (depth(v.position) > reach + tol) return false;
-    const copy = new HalfEdgeMesh();
-    copy.fromJSON(host.toJSON());
-    const why = drill.carveCutterExactly(copy, prism);
-    if (why) return why.emptied;
-    return ![...copy.vertices.values()].some((v) => v.position.clone().sub(origin).dot(n) < -tol);
 }
 
 /**
@@ -891,7 +858,7 @@ export function pushCylinderWallPastReach(
         const why = band.carve ? drill.carveCutterExactly(host, band.cylinder) : drill.fuseSolidExactly(host, band.cylinder);
         if (why === null) return true;
         if (!why.emptied) return 'unused';
-        refuse('too-far', ...tooFar('emptied', why.detail));
+        refuse('too-far', ...tooFar(why.detail));
         return false;
     }
     if (endsOffFlat(host, face)) return 'unused';
@@ -905,7 +872,7 @@ export function pushCylinderWallPastReach(
     const why = distance < 0 ? drill.carveCutterExactly(host, sector) : drill.fuseSolidExactly(host, sector);
     if (why === null) return true;
     if (!why.emptied) return 'unused';
-    refuse('too-far', ...tooFar('emptied', why.detail));
+    refuse('too-far', ...tooFar(why.detail));
     return false;
 }
 
@@ -958,7 +925,7 @@ export function carveCurvedFaceExactly(
     // Pulled out, the sweep is joined on (a cone's tip drawn out along its axis).
     const why = seamed && sweep > 0 ? drill.fuseSolidExactly(host, prism) : drill.carveCutterExactly(host, prism);
     if (why === null) return true;
-    if (why.emptied) refuse('too-far', ...tooFar('emptied', why.detail));
+    if (why.emptied) refuse('too-far', ...tooFar(why.detail));
     else refuse('removes-solid', message, why.detail);
     return false;
 }

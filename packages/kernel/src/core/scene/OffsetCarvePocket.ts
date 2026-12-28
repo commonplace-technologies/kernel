@@ -186,7 +186,7 @@ export function carvePocketIntoSolid(
     }
     const exact = exactFlat ? carveFlatFaceExactly(host, face, Math.sign(distance) * sweep, shear.lengthSq() > 0, carver, said) : 'unused';
     if (exact !== 'unused') return exact;
-    let [sweptMesh, plain] = [new HalfEdgeMesh(), null as HalfEdgeMesh | null]; // a curved face sweeps as its own surface
+    let sweptMesh = new HalfEdgeMesh(); // a curved face sweeps as its own surface
     let leaned: HalfEdgeMesh | null = null; // the prism with its sides in walls that lean under a fold
     try {
         sweptMesh = sweptFaceCutter(host, face, nn, Math.sign(distance) * sweep, span.lift, shear) ?? sweptMesh;
@@ -215,7 +215,7 @@ export function carvePocketIntoSolid(
         }
         if (islands.length > 0) {
             const moat = { nn, sign: Math.sign(distance), length: sweep, lift: span.lift, slantPerUnit };
-            [plain, sweptMesh] = [sweptMesh, moatAroundIslands(sweptMesh, islands, moat, cutterFrame(start))];
+            sweptMesh = moatAroundIslands(sweptMesh, islands, moat, cutterFrame(start));
         }
     } catch (err) {
         if (beforeHeal) host.fromJSON(beforeHeal);
@@ -278,7 +278,7 @@ export function carvePocketIntoSolid(
     // triangles, each wall leaning its own way), then the straight prism with the walls put on its sides
     // (`snapWallsToCutterSides`: a wall's corners a hair off its plane). None valid: the first cutter's answer stands.
     // Where the first cutter's sides miss a wall, the walls' own cutter goes first: the other would leave the wall standing as a thin shell.
-    const straightPush = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && !plain && distance < 0;
+    const straightPush = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && islands.length === 0 && distance < 0;
     let unsnap: (() => void) | null = null;
     let following: HalfEdgeMesh | null = null; // the walls' own cutter, while it has not been tried
     const cutters: (() => HalfEdgeMesh | null)[] = past ? [() => leaned] : [
@@ -322,16 +322,16 @@ export function carvePocketIntoSolid(
         if (!first) throw new Error('no cutter could be built');
         if ('error' in first) throw first.error;
         result = first.result;
-        const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
-        if (distance < 0 && trial && nothingBehind(trial, corners[0], nn, otherSolids)) { // plan 101 Q8: nothing, or only what stands on the face, left
+        // What stands on the face goes on standing, down to the far side of what the push takes (decision 2026-12-24: a push past a back goes on).
+        if (distance < 0 && result?.mesh && nothingBehind(result.mesh, corners[0], nn, otherSolids)) {
             if (beforeHeal) host.fromJSON(beforeHeal);
             // Exactly to the part's far end the push takes the part away, beside leaning walls too; past it, that is as far as it goes (decision 2026-12-21).
-            const part = plain || shear.lengthSq() > 0 ? null : partBehind(host, host.faces.get(face.id)!);
+            const part = shear.lengthSq() > 0 ? null : partBehind(host, host.faces.get(face.id)!);
             if (part && Math.abs(part.far + distance) <= part.tol) {
                 host.deleteEntities(part.ids);
                 return true;
             }
-            const said = offsetSaid('offset/too-far', { what: plain ? 'through' : 'emptied' }, env.formatDistance);
+            const said = offsetSaid('offset/too-far', { what: 'emptied' }, env.formatDistance);
             refuse(env, 'too-far', said.message, said.detail, part ? [-part.far] : undefined);
             return false;
         }
