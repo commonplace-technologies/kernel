@@ -247,4 +247,31 @@ describe('a face between a round wall and a flat one that leans, pulled out', ()
         expect(await pull(mesh, face, 2.95)).toMatchObject({ ok: false, error: { code: 'too-far', stops: [expect.closeTo(meet, 6)] } });
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     });
+
+    /** A top at y = 4 over 1 ≤ x ≤ 3, the round side of a part about the origin, 5 outside, on its right; `left` of it the outline on from (1, 4). */
+    const topped = (left: readonly Vector3[]): { mesh: HalfEdgeMesh; top: Face } => {
+        const mesh = new HalfEdgeMesh(), ps = [at(-6, 0), at(5, 0), at(3, 4), at(1, 4), ...left];
+        addCurvedPolygonPrismShell(mesh, ps, ps.map((p, i) => (i === 1 ? arcJSON(new Vector3(), up, p, ps[2], 1) : LINE)), DEEP);
+        return { mesh, top: faceOn(mesh, ps[3], new Vector3(0, 1, 0)) };
+    };
+    const right = (u: number): number => Math.sqrt(25 - (4 - u) ** 2);
+
+    const fall = 7 * Math.tan(0.05 * Math.PI / 180);
+    it.each([0.5, 0.9])('beside a slope of 0.05 degrees it is made straight (by %s), not refused as past where the two meet', async (d) => {
+        const { mesh, top } = topped([at(-6, 4 - fall)]), start = computeSignedVolume(mesh);
+        expect((await pull(mesh, top, d)).ok).toBe(true);
+        expect((computeSignedVolume(mesh) - start) / DEEP).toBeCloseTo(2 * d, 6);
+    });
+    it('pushed in beside that slope with a slot at its end, the part past the slot stays', async () => {
+        // The slope falls to x = -2; a slot 1 wide and 3 deep, and a post beyond it as high as the slope's end.
+        const low = 4 - fall * 3 / 7, { mesh, top } = topped([at(-2, low), at(-2, 1), at(-3, 1), at(-3, low), at(-6, low)]), start = computeSignedVolume(mesh);
+        expect((await pull(mesh, top, -0.5)).ok).toBe(true);
+        const gone = between(0.5, (u) => right(u) - 1) + 3 * 0.5 - 3 * (4 - low) / 2;
+        expect((start - computeSignedVolume(mesh)) / DEEP).toBeCloseTo(gone, 6);
+    });
+    it('pushed in past the floor a slope falls to, its side goes on in the slope', async () => {
+        const { mesh, top } = topped([at(0, 3), at(-6, 3)]), start = computeSignedVolume(mesh);
+        expect((await pull(mesh, top, -1.5)).ok).toBe(true);
+        expect((start - computeSignedVolume(mesh)) / DEEP).toBeCloseTo(between(1.5, (u) => right(u) - 1 + u), 6);
+    });
 });

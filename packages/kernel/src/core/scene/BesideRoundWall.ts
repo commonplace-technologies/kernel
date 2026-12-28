@@ -9,7 +9,7 @@
  * each of the face's two long sides, and the face before and after.
  * @internal
  */
-import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from '../half-edge/HalfEdgeMesh';
 import { addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
@@ -36,16 +36,31 @@ const roundOf = (b: Beside): Round | null => (b && 'radius' in b ? b : null);
 /** The way of a corner on a flat wall, for each unit of the push along `n`. */
 const rateOf = (b: Lean | null, n: Vector3): Vector3 => b?.rate ?? n;
 
-/** What the corner `at` of the side at `h` runs along as the face, `width` across, moves along `n`; `undefined` where the wall beside is neither flat nor a cylinder about `axis`. */
-function wallBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, axis: Vector3, width: Vector3): Beside | undefined {
+/**
+ * Whether flat `wall` ends on the way of a corner from `at` to `far` along `n`, other than on a level face (a floor, past
+ * which the side goes on in the wall's plane): past there another face bounds the push.
+ */
+function endsBefore(mesh: HalfEdgeMesh, wall: Face, at: Vector3, n: Vector3, far: number): boolean {
+    const up = (v: Vertex): number => v.position.clone().sub(at).dot(n), tol = TOLERANCES.facePlanarity * Math.max(1, at.length());
+    const end = Math.max(...mesh.getFaceVertices(wall, 'outer').map(up));
+    if (end <= tol || end >= far * (1 - APPROXIMATION_REL)) return false;
+    return !mesh.getFaceHalfEdges(wall, 'outer').some((h) => {
+        const beyond = h.twin && Math.min(up(h.vertex), up(h.twin.vertex)) >= end - tol && h.twin.face;
+        return !!beyond && Math.abs(flatFaceNormal(mesh, beyond)?.normalize().dot(n) ?? 0) >= TOLERANCES.coplanarNormalDot;
+    });
+}
+
+/** What the corner `at` of the side at `h` runs along as the face, `width` across, moves `far` along `n`; `undefined` where the wall beside is neither flat nor a cylinder about `axis`. */
+function wallBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, axis: Vector3, width: Vector3, far: number): Beside | undefined {
     const wall = h.twin?.face;
     if (!wall) return undefined;
     if (facesStandSquare(mesh, [wall], n)) return null;
     const flat = flatFaceNormal(mesh, wall)?.normalize();
     if (flat) {
-        // Too near the face's own plane to run up.
-        const across = width.clone().normalize(), run = flat.dot(across);
-        return Math.abs(run) <= TOLERANCES.planeResolveAgreement ? undefined : { rate: across.multiplyScalar(-flat.dot(n) / run).add(n) };
+        // One that reads as going on in the face's plane would cross the face at once (ABC 00067494, a slope of 0.05 degrees).
+        if (Math.abs(flat.dot(n)) >= TOLERANCES.coplanarNormalDot || endsBefore(mesh, wall, at, n, far)) return undefined;
+        const across = width.clone().normalize();
+        return { rate: across.multiplyScalar(-flat.dot(n) / flat.dot(across)).add(n) };
     }
     const cut = faceFrame(mesh, wall);
     if (cut?.kind !== 'cone' || cut.slope !== 0 || cut.axis.clone().cross(axis).length() > TOLERANCES.planeResolveAgreement) return undefined;
@@ -132,7 +147,7 @@ export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: n
     const ends = [start, end].map((h) => h.twin?.face && flatFaceNormal(mesh, h.twin.face)?.normalize());
     if (!ends.every((m) => m && Math.abs(m.dot(axis)) >= TOLERANCES.coplanarNormalDot)) return null;
     const width = b.clone().sub(a);
-    const [ra, rb] = [wallBeside(mesh, side, a, n, axis, width), wallBeside(mesh, other, b, n, axis, width)];
+    const [ra, rb] = [wallBeside(mesh, side, a, n, axis, width, far), wallBeside(mesh, other, b, n, axis, width, far)];
     if (ra === undefined || rb === undefined) return null;
     const [ca, cb] = [roundOf(ra), roundOf(rb)];
     const opens = (r: Round | null, across: Vector3): boolean => !!r && r.out.dot(across) > 0;
