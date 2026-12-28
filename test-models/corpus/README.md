@@ -68,6 +68,12 @@ missed and by how much); `unchecked` (OpenCASCADE's own measures of the
 model are unusable, or set aside as wrong, so only the validator held the step); `refused` (the
 edit refused, with its code); `read-failed`, `threw`, or `timeout`. A step
 recorded `near` that comes out `wrong` counts as regressed.
+A step the record holds that the run does not reach at all (an earlier
+step threw, or the case timed out or ended its process) counts as
+regressed too, whatever the record held, so a case that stops early
+cannot hide its later steps. Where that is expected, the suite's
+`not-run-set-aside.json` lists the case (`"<id>"`) or the step
+(`"<id> <step>"`) with why, and the step is listed apart.
 
 ## Running it
 
