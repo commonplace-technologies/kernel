@@ -219,6 +219,10 @@ function planWall(mesh: HalfEdgeMesh, faces: readonly Face[], beside?: BesideFra
         // A developable sheet: its exact offset slab.
         // Paper pieces take their exact slab first; a sheet that is not
         // paper (its refusal says so) is twisted, and takes its shifted copy.
+        // A whole solid turned from a Bézier or an ellipse: the full turn of
+        // its profile's fitted parallel.
+        const turned = err instanceof PlaneResolveRejection && err.reason === 'unsupported-face' ? planRevolvedHollow(mesh, faces) : null;
+        if (turned) return { faces: [...faces], vertices: [], arcs: [], rings: [], halved: [], splits: [], boundary: [], removed: [], min: turned.min, max: turned.max, revolved: turned };
         const shifted = err instanceof PlaneResolveRejection && err.reason === 'unsupported-face'
             ? developableOrShifted(mesh, faces) : null;
         if (shifted) return shifted;

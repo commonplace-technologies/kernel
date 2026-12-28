@@ -1,4 +1,4 @@
-// Regression for docs/limitations/live/a-revolved-sphere-or-torus-offsets-only-whole-and-only-where-it-meets-its-neighbors-smoothly.md
+// Regression for docs/limitations/retired/a-revolved-sphere-or-torus-offsets-only-whole-and-only-where-it-meets-its-neighbors-smoothly.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
@@ -54,7 +54,7 @@ const reasonOf = (fn: () => unknown): string | null => {
 };
 
 describe('regression: a revolved sphere or torus offsets only as a whole, and only where it meets its neighbors smoothly (ADR-028 R4 slice 6)', () => {
-    it('today: a swept Bézier refuses a wall; nothing changes', () => {
+    it('a swept Bézier takes a wall (the fitted parallel of its profile, closed 2026-12-28); a sphere piece plans a push', () => {
         const mesh = dome();
         const before = JSON.stringify(mesh.toJSON());
         // Since the exactness work one sphere piece is pushed on its own, walled (`PatchPush`).
@@ -66,7 +66,9 @@ describe('regression: a revolved sphere or torus offsets only as a whole, and on
             [new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0.8, 0, 2), new Vector3(0, 0, 2)],
             [null, { type: 'bezier-cubic', controls: [new Vector3(1, 0, 0), new Vector3(2, 0, 0.5), new Vector3(0.2, 0, 1.4), new Vector3(0.8, 0, 2)] }, null],
         );
-        expect(reasonOf(() => offsetWall(vase, [...vase.faces.values()], -0.1))).toBe('unsupported-face');
+        expect(reasonOf(() => offsetWall(vase, [...vase.faces.values()], -0.1))).toBeNull();
+        expect(validateMesh(vase, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(vase).C).toBe(2);
     });
 
     // One piece of a swept Bézier is pushed as a freeform face is:

@@ -891,3 +891,15 @@ export const SEAM_POINT_NOISE_REL = decades(RESOLUTION_REL, -3); // 1e-12
  * @internal
  */
 export const SHARED_RIM_TANGENT_SIN = RENDER_DEVIATION_REL; // 1e-3
+
+/**
+ * How far, relative to the profile's size, the fitted copy of a revolved
+ * solid's Bézier or ellipse profile may stray from its true parallel
+ * (`RevolvedHollow`, `RevolvedProfileCurve`): the parallel to such a curve
+ * is no curve of its kind, so the copy is a chain of cubic Béziers fitted
+ * to it. Dimensionless.
+ * Basis: {@link APPROXIMATION_REL} (1e-6), the approximation quantum: the
+ * band the kernel's tessellation chord and face planarity hold.
+ * @internal
+ */
+export const REVOLVED_OFFSET_FIT_REL = APPROXIMATION_REL; // 1e-6

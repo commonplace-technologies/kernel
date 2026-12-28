@@ -34,8 +34,13 @@
  */
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
-import { isArc, type ArcCurve } from './EdgeCurve';
+import { isArc, type BezierCurve, type EdgeCurve } from './EdgeCurve';
+import { fitParallel, foldsWithin, meetNear, nearestOn, normalAt, parallelOf, profileFnOf, type Param, type ProfileFn } from './RevolvedProfileCurve';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
+import { pointOnEllipse } from '../math/EllipseMath';
+import { pointOnBezier } from '../math/BezierMath';
+import { pointOnRationalBezier } from '../math/RationalBezierMath';
+import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
 import { faceFrame, patchFacesLoop, reversePatchU, type FaceFrame } from './PlaneResolveFrames';
 import type { PlaneMoveLimit } from './PlaneResolve';
 import { revolveOpenProfile, revolveProfileFaceted } from './Revolve';
@@ -44,12 +49,13 @@ import { splitProfileSegments, type ProfileCurve } from './RevolvePatch';
 import { addCuboidShell, reverseFaceWindingByComponent } from './CuboidBuilder';
 // `addCuboidShell` extrudes: the builders must be registered.
 import './CurvedSurfaceBuilders';
-import { makeQuadRuledSurface } from './FaceSurface';
+import { makeQuadRuledSurface, rationalBezierBicubicPatchFaceToMathPatch } from './FaceSurface';
 import { poleFaceSurface } from './RevolvePoleFaces';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { kernelComposerOrNull } from './LiveComposer';
 import { PlaneResolveRejection } from './PlaneResolve';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { REVOLVED_OFFSET_FIT_REL } from '../math/tolerances/halfEdge';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { hypot2 } from '../math/hypot';
 import { meshToJSON } from './HalfEdgeMeshIO';
@@ -63,7 +69,10 @@ const DEGENERATE = TOLERANCES.revolvedHollowDegenerate;
 type V2 = { r: number; z: number };
 type Element =
     | { kind: 'line'; a: V2; b: V2 }
-    | { kind: 'arc'; a: V2; b: V2; m: V2; c: V2; radius: number };
+    | { kind: 'arc'; a: V2; b: V2; m: V2; c: V2; radius: number }
+    // A Bézier or ellipse (`RevolvedProfileCurve`): its parallel at `d`
+    // over `[ta, tb]` of the curve it was drawn as (`d = 0`, `[0, 1]`).
+    | { kind: 'curve'; a: V2; b: V2; m: V2; fn: ProfileFn; side: 1 | -1; d: number; ta: number; tb: number };
 
 /**
  * A solid of revolution read as its profile. Valid for the mesh as it
@@ -107,9 +116,9 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
         }
     }
     // The axis: every curved face's, all one line; every flat face square to it.
-    const frames: FaceFrame[] = [];
+    const frames: (FaceFrame | RevolvedPatchFrame)[] = [];
     for (const f of selected) {
-        const frame = faceFrame(mesh, f);
+        const frame = faceFrame(mesh, f) ?? revolvedPatchFrame(mesh, f);
         if (!frame) return null;
         frames.push(frame);
     }
@@ -188,7 +197,10 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
                 if (1 - Math.abs(he.curve.normal.dot(meridianNormal)) > TOLERANCES.tangentParallelism) continue;
                 if (!inHalfPlane(pointOnArc(he.curve, 0.5))) continue;
             } else if (he.curve.type !== 'line') {
-                return null;
+                // A Bézier or ellipse meridian, in the profile's half-plane all along.
+                const along = pointsAlong(he.curve);
+                if (!along) return null;
+                if (!along.every(inHalfPlane)) continue;
             }
             edges.push(he);
         }
@@ -219,13 +231,23 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
     const elements: Element[] = walk.map(({ from, to, he }) => {
         const a = rz(from.position, rad);
         const b = rz(to.position, rad);
+        if (he.curve.type !== 'line' && !isArc(he.curve)) {
+            const vec = (q: Vector3) => ({ r: q.dot(rad), z: q.dot(ax) });
+            const fn0 = profileFnOf(he.curve, (q) => rz(q, rad), vec, false)!;
+            const reversed = len(sub(fn0.at(0), a)) > len(sub(fn0.at(1), a));
+            const fn = reversed ? profileFnOf(he.curve, (q) => rz(q, rad), vec, true)! : fn0;
+            return { kind: 'curve', a, b, m: fn.at(0.5), fn, side: 1, d: 0, ta: 0, tb: 1 };
+        }
         if (!isArc(he.curve)) return { kind: 'line', a, b };
         const c = rz(he.curve.center, rad);
         return { kind: 'arc', a, b, m: rz(pointOnArc(he.curve, 0.5), rad), c, radius: he.curve.radius };
     });
     // Which side the solid is: the walk's signed area (closed along the axis).
     const pts: V2[] = [];
-    for (const el of elements) pts.push(el.a, ...(el.kind === 'arc' ? [el.m] : []));
+    for (const el of elements) {
+        pts.push(el.a, ...(el.kind === 'arc' ? [el.m] : []));
+        if (el.kind === 'curve') for (let k = 1; k < CURVE_AREA_SAMPLES; k++) pts.push(el.fn.at(k / CURVE_AREA_SAMPLES));
+    }
     pts.push(elements[elements.length - 1].b);
     let area = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -235,6 +257,8 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
     }
     if (Math.abs(area) <= tol) return null;
     const inside: 1 | -1 = area > 0 ? 1 : -1;
+    // Outward is to the right of the walk when the solid is to its left.
+    for (const el of elements) if (el.kind === 'curve') el.side = inside;
     // A part of a turn: in both caps' half-spaces (at most a half turn) or
     // in either (more).
     let capEnds: RevolvedHollowPlan['ends'];
@@ -249,6 +273,71 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
     const scale = Math.max(...pts.map((p) => hypot2(p.r, p.z)), REL);
     const ids = faces.map((f) => f.id);
     return { ...partial, min: limitOf(partial, -1, scale, ids), max: limitOf(partial, 1, scale, ids) };
+}
+
+/** Samples on a curve a profile can hold besides lines and arcs (`null` for any other). */
+const CURVE_AREA_SAMPLES = 8;
+
+/** Points along a Bézier or ellipse edge curve, or `null` for any other curve. */
+function pointsAlong(c: EdgeCurve): Vector3[] | null {
+    const at = c.type === 'ellipse' ? (t: number) => pointOnEllipse(c, t)
+        : c.type === 'bezier-cubic' ? (t: number) => pointOnBezier(c, t)
+            : c.type === 'rational-bezier-cubic' ? (t: number) => pointOnRationalBezier(c, t) : null;
+    if (!at) return null;
+    const out: Vector3[] = [];
+    for (let k = 1; k < CURVE_AREA_SAMPLES; k++) out.push(at(k / CURVE_AREA_SAMPLES));
+    return out;
+}
+
+/** The axis a revolved Bézier or ellipse patch turns about. */
+type RevolvedPatchFrame = { kind: 'revolved'; axis: Vector3; base: Vector3 };
+
+/**
+ * A `rational-bezier-bicubic-patch` face made by turning a Bézier or an
+ * ellipse about an axis (`RevolvePatch`): its circles share one axis, its
+ * other edges are Béziers or ellipses in planes through it, and a point
+ * inside it lies on the turn of one of them. `null` for any other face.
+ */
+function revolvedPatchFrame(mesh: HalfEdgeMesh, face: Face): RevolvedPatchFrame | null {
+    if (face.surface.kind !== 'rational-bezier-bicubic-patch' || face.innerLoops.length > 0) return null;
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
+    const arcs = loop.map((he) => he.curve).filter(isArc);
+    if (arcs.length === 0) return null;
+    const axis = arcs[0].normal.clone().normalize();
+    const base = arcs[0].center.clone();
+    const size = Math.max(...arcs.map((a) => a.radius), REL);
+    const offAxis = (p: Vector3) => { const q = p.clone().sub(base); return q.addScaledVector(axis, -q.dot(axis)); };
+    for (const a of arcs) {
+        if (1 - Math.abs(a.normal.dot(axis)) > TOLERANCES.tangentParallelism) return null;
+        if (offAxis(a.center).length() > REL * 1e3 * size) return null;
+    }
+    const meridians = loop.filter((he) => !isArc(he.curve));
+    if (meridians.length === 0) return null;
+    // The patch's middle, in `(r, z)` about the axis.
+    const q = pointOnRationalBezierBicubic(rationalBezierBicubicPatchFaceToMathPatch(face.surface), 0.5, 0.5).sub(base);
+    const h = q.dot(axis);
+    const m = { r: q.addScaledVector(axis, -h).length(), z: h };
+    let onTurn = false;
+    for (const he of meridians) {
+        const along = pointsAlong(he.curve);
+        if (!along) return null;
+        // In one plane through the axis.
+        const pts = [he.twin?.vertex.position ?? he.vertex.position, he.vertex.position, ...along];
+        const dir = pts.map(offAxis).find((v) => v.length() > REL * 1e3 * size)?.normalize();
+        if (!dir) return null;
+        const n = new Vector3().crossVectors(axis, dir);
+        if (pts.some((p) => Math.abs(p.clone().sub(base).dot(n)) > REL * 1e3 * size)) return null;
+        // The patch is the turn of a meridian: its middle is at one of the
+        // meridian's distances from the axis, at that height.
+        const fn = profileFnOf(he.curve, (p) => { const d = p.clone().sub(base); return { r: d.dot(dir), z: d.dot(axis) }; },
+            (v) => ({ r: v.dot(dir), z: v.dot(axis) }), false);
+        if (!fn) return null;
+        const c: Param = { at: fn.at, der: fn.d1 };
+        let t0 = 0;
+        for (let k = 0; k <= CURVE_AREA_SAMPLES; k++) if (len(sub(fn.at(k / CURVE_AREA_SAMPLES), m)) < len(sub(fn.at(t0), m))) t0 = k / CURVE_AREA_SAMPLES;
+        if (len(sub(fn.at(nearestOn(c, m, t0)), m)) <= REL * 1e3 * size) onTurn = true;
+    }
+    return onTurn ? { kind: 'revolved', axis, base } : null;
 }
 
 /** The first distance (in `sign`'s direction) at which the offset profile breaks, or `null` within `10 × scale`. */
@@ -279,6 +368,7 @@ const unit = (p: V2): V2 => { const l = len(p); return { r: p.r / l, z: p.z / l 
 
 /** The unit outward normal (away from the solid) at `p` on `el`. */
 function outwardAt(plan: Pick<RevolvedHollowPlan, 'inside'>, el: Element, p: V2): V2 {
+    if (el.kind === 'curve') return normalAt(el.fn, el.side, nearestOn({ at: el.fn.at, der: el.fn.d1 }, p, len(sub(p, el.a)) <= len(sub(p, el.b)) ? el.ta : el.tb));
     let t: V2;
     if (el.kind === 'line') {
         t = unit(sub(el.b, el.a));
@@ -292,9 +382,10 @@ function outwardAt(plan: Pick<RevolvedHollowPlan, 'inside'>, el: Element, p: V2)
 }
 
 /** An element's offset carrier: a line (point, direction) or a circle (center, radius). */
-type Carrier = { kind: 'line'; p: V2; d: V2 } | { kind: 'circle'; c: V2; radius: number };
+type Carrier = { kind: 'line'; p: V2; d: V2 } | { kind: 'circle'; c: V2; radius: number } | { kind: 'curve'; o: Param };
 
 function carrierOf(plan: Pick<RevolvedHollowPlan, 'inside'>, el: Element, d: number): Carrier | null {
+    if (el.kind === 'curve') return { kind: 'curve', o: extendedParallel(el.fn, el.side, el.d + d) };
     if (el.kind === 'line') {
         const n = outwardAt(plan, el, el.a);
         return { kind: 'line', p: add(el.a, n, d), d: unit(sub(el.b, el.a)) };
@@ -305,8 +396,27 @@ function carrierOf(plan: Pick<RevolvedHollowPlan, 'inside'>, el: Element, d: num
     return radius > 0 ? { kind: 'circle', c: el.c, radius } : null;
 }
 
-/** The meetings of two carriers. */
-function meet(x: Carrier, y: Carrier): V2[] {
+/** A carrier as a parametric curve, and the parameter of its point nearest `p`. */
+function paramOf(x: Carrier, p: V2): { c: Param; s: number } {
+    if (x.kind === 'curve') return { c: x.o, s: nearestOn(x.o, p, 0.5) };
+    if (x.kind === 'line') return { c: { at: (s) => add(x.p, x.d, s), der: () => x.d }, s: dot(sub(p, x.p), x.d) };
+    const { c, radius } = x;
+    return {
+        c: { at: (s) => ({ r: c.r + radius * libm.cos(s), z: c.z + radius * libm.sin(s) }), der: (s) => ({ r: -radius * libm.sin(s), z: radius * libm.cos(s) }) },
+        s: libm.atan2(p.z - c.z, p.r - c.r),
+    };
+}
+
+/** The meetings of two carriers (near `guess` when either is a curve). */
+function meet(x: Carrier, y: Carrier, guess?: V2, xEnd?: number, yEnd?: number): V2[] {
+    if (x.kind === 'curve' || y.kind === 'curve') {
+        if (!guess) return [];
+        const px = paramOf(x, guess);
+        const py = paramOf(y, guess);
+        const scale = Math.max(1, len(guess));
+        const hit = meetNear(px.c, py.c, x.kind === 'curve' && xEnd !== undefined ? xEnd : px.s, y.kind === 'curve' && yEnd !== undefined ? yEnd : py.s, DEGENERATE * scale);
+        return hit ? [hit.p] : [];
+    }
     if (x.kind === 'line' && y.kind === 'line') {
         const den = cross(x.d, y.d);
         if (Math.abs(den) < DEGENERATE) return [];
@@ -344,6 +454,22 @@ function meet(x: Carrier, y: Carrier): V2[] {
     return [add(base, perp, h), add(base, perp, -h)];
 }
 
+/**
+ * The parallel of a profile curve at `d`, run on straight past the curve's
+ * ends along its end tangents.
+ */
+function extendedParallel(fn: ProfileFn, side: 1 | -1, d: number): Param {
+    const o = parallelOf(fn, side, d);
+    const ends = [0, 1].map((t) => ({ p: o.at(t), v: o.der(t) }));
+    return {
+        at: (s) => (s < 0 ? add(ends[0].p, ends[0].v, s) : s > 1 ? add(ends[1].p, ends[1].v, s - 1) : o.at(s)),
+        der: (s) => (s < 0 ? ends[0].v : s > 1 ? ends[1].v : o.der(s)),
+    };
+}
+
+/** The axis, as a carrier. */
+const AXIS: Carrier = { kind: 'line', p: { r: 0, z: 0 }, d: { r: 0, z: 1 } };
+
 const nearest = (pts: V2[], to: V2): V2 | null =>
     pts.length === 0 ? null : pts.reduce((best, p) => (len(sub(p, to)) < len(sub(best, to)) ? p : best));
 
@@ -362,10 +488,15 @@ function offsetProfile(plan: Pick<RevolvedHollowPlan, 'elements' | 'closed' | 'i
         // The corner at the start of element k.
         const el = els[k];
         const guess = add(el.a, outwardAt(plan, el, el.a), d);
-        if (!plan.closed && k === 0) return nearest(meet(carriers[0]!, { kind: 'line', p: { r: 0, z: 0 }, d: { r: 0, z: 1 } }), guess);
+        if (!plan.closed && k === 0) return nearest(meet(carriers[0]!, AXIS, guess, 0), guess);
         const prev = carriers[(k + n - 1) % n]!;
         const here = carriers[k]!;
-        const pts = meet(prev, here);
+        const before = els[(k + n - 1) % n];
+        // A curve running on smoothly from its neighbor: the corner is no
+        // corner, and moves along their shared normal.
+        if ((el.kind === 'curve' || before.kind === 'curve')
+            && dot(outwardAt(plan, before, el.a), outwardAt(plan, el, el.a)) > 1 - TOLERANCES.tangentParallelism) return guess;
+        const pts = meet(prev, here, guess, 1, 0);
         if (pts.length === 0) {
             // Two pieces of one line or one circle (a corner that is no
             // corner): the point moves along their normal.
@@ -387,7 +518,8 @@ function offsetProfile(plan: Pick<RevolvedHollowPlan, 'elements' | 'closed' | 'i
         last = starts[0];
     } else {
         const el = els[n - 1];
-        last = nearest(meet(carriers[n - 1]!, { kind: 'line', p: { r: 0, z: 0 }, d: { r: 0, z: 1 } }), add(el.b, outwardAt(plan, el, el.b), d));
+        const guess = add(el.b, outwardAt(plan, el, el.b), d);
+        last = nearest(meet(carriers[n - 1]!, AXIS, guess, 1), guess);
     }
     if (!last) return null;
     const size = Math.max(...els.map((el) => Math.max(len(el.a), len(el.b))), 1);
@@ -400,6 +532,26 @@ function offsetProfile(plan: Pick<RevolvedHollowPlan, 'elements' | 'closed' | 'i
         if (el.kind === 'line') {
             if (!(dot(sub(b, a), sub(el.b, el.a)) > REL * size * size)) return null;
             out.push({ kind: 'line', a, b });
+            continue;
+        }
+        if (el.kind === 'curve') {
+            const o = (carriers[k] as Extract<Carrier, { kind: 'curve' }>).o;
+            // Past the curve's ends its parallel runs on straight, along its
+            // end tangent (as a line's does): the copy steps out to meet its
+            // neighbor in a straight piece.
+            const ta = Math.max(nearestOn(o, a, 0), 0);
+            const tb = Math.min(nearestOn(o, b, 1), 1);
+            const pa = o.at(ta);
+            const pb = o.at(tb);
+            // The parallel keeps its direction, does not fold, and stays off the far side of the axis.
+            if (!(tb - ta > REL) || foldsWithin(el.fn, el.side, el.d + d, ta, tb)) return null;
+            for (let i = 1; i < CURVE_AREA_SAMPLES; i++) if (o.at(ta + ((tb - ta) * i) / CURVE_AREA_SAMPLES).r < -REL * size) return null;
+            const runOn = (p: V2, q: V2) => len(sub(p, q)) > REL * size;
+            if (runOn(a, pa)) out.push({ kind: 'line', a, b: pa });
+            const from = runOn(a, pa) ? pa : a;
+            const to = runOn(pb, b) ? pb : b;
+            out.push({ kind: 'curve', a: from, b: to, m: o.at(0.5 * (ta + tb)), fn: el.fn, side: el.side, d: el.d + d, ta, tb });
+            if (runOn(pb, b)) out.push({ kind: 'line', a: pb, b });
             continue;
         }
         const carrier = carriers[k] as Extract<Carrier, { kind: 'circle' }>;
@@ -439,6 +591,14 @@ export function revolvedHollowSegments(plan: RevolvedHollowPlan, d: number): Vec
         const q = (k * Math.PI) / 2;
         for (const el of prof) {
             if (el.kind === 'line') { pairs.push(around(el.a, q), around(el.b, q)); continue; }
+            if (el.kind === 'curve') {
+                const o = parallelOf(el.fn, el.side, el.d);
+                for (let i = 0; i < CURVE_AREA_SAMPLES; i++) {
+                    const t = (j: number) => el.ta + ((el.tb - el.ta) * j) / CURVE_AREA_SAMPLES;
+                    pairs.push(around(o.at(t(i)), q), around(o.at(t(i + 1)), q));
+                }
+                continue;
+            }
             const pts: V2[] = [];
             const a0 = libm.atan2(el.a.z - el.c.z, el.a.r - el.c.r);
             const am = libm.atan2(el.m.z - el.c.z, el.m.r - el.c.r);
@@ -529,12 +689,25 @@ function fullTurnCopy(plan: RevolvedHollowPlan, d: number): HalfEdgeMesh {
     if (!prof) throw new Error('buildRevolvedHollow: the profile does not offset that far');
     const shell = new HalfEdgeMesh();
     const axis = { origin: plan.origin.clone(), direction: plan.axis.clone() };
-    const curveOf = (el: Element): ArcCurve | null =>
-        el.kind === 'arc' ? arcFromThreePoints(toModel(plan, el.a), toModel(plan, el.m), toModel(plan, el.b)) : null;
+    // The profile as pieces: a line, an arc, or a fitted Bézier piece of a curve's parallel.
+    const size = Math.max(...prof.map((el) => Math.max(len(el.a), len(el.b))), REL);
+    const pieces: { a: V2; curve: ProfileCurve | null }[] = [];
+    for (const el of prof) {
+        if (el.kind === 'line') { pieces.push({ a: el.a, curve: null }); continue; }
+        if (el.kind === 'arc') { pieces.push({ a: el.a, curve: arcFromThreePoints(toModel(plan, el.a), toModel(plan, el.m), toModel(plan, el.b)) }); continue; }
+        const fitted = fitParallel(el.fn, el.side, el.d, el.ta, el.tb, REVOLVED_OFFSET_FIT_REL * size);
+        if (!fitted) throw new Error('buildRevolvedHollow: the parallel of a profile curve needs too many pieces');
+        fitted[0][0] = el.a;
+        fitted[fitted.length - 1][3] = el.b;
+        for (const c of fitted) {
+            const curve: BezierCurve = { type: 'bezier-cubic', controls: [toModel(plan, c[0]), toModel(plan, c[1]), toModel(plan, c[2]), toModel(plan, c[3])] };
+            pieces.push({ a: c[0], curve });
+        }
+    }
     const stations = revolveStations(2 * Math.PI);
     const step = (2 * Math.PI) / stations;
     if (plan.closed) {
-        const points = prof.map((el) => toModel(plan, el.a));
+        const points = pieces.map((pc) => toModel(plan, pc.a));
         const v0 = shell.addVertex(points[0].clone());
         let prev = v0;
         for (let i = 1; i < points.length; i++) prev = shell.makeEdgeVertex(prev, points[i].clone()).vertex;
@@ -544,15 +717,15 @@ function fullTurnCopy(plan: RevolvedHollowPlan, d: number): HalfEdgeMesh {
             const k = points.findIndex((p) => p.distanceTo(a) < REL * Math.max(1, p.length()));
             const b = he.vertex.position;
             const forward = points[(k + 1) % points.length].distanceTo(b) < REL * Math.max(1, b.length());
-            const curve = curveOf(prof[forward ? k : (k + points.length - 1) % points.length]);
+            const curve = pieces[forward ? k : (k + points.length - 1) % points.length].curve;
             if (curve) { he.curve = curve; he.twin!.curve = curve; }
         }
         const segs = splitFaceProfile(shell, face, Math.PI / 2);
         const { sideFaces } = revolveProfileFaceted(shell, face, axis, stations, 2 * Math.PI);
         exactRevolutionWalls(shell, sideFaces, axis, step, segs);
     } else {
-        const points = [...prof.map((el) => toModel(plan, el.a)), toModel(plan, prof[prof.length - 1].b)];
-        const curves: (ProfileCurve | null)[] = prof.map(curveOf);
+        const points = [...pieces.map((pc) => toModel(plan, pc.a)), toModel(plan, prof[prof.length - 1].b)];
+        const curves: (ProfileCurve | null)[] = pieces.map((pc) => pc.curve);
         const sp = splitProfileSegments(points, curves, false, Math.PI / 2);
         const verts = sp.points.map((p) => shell.addVertex(p.clone()));
         const { sideFaces } = revolveOpenProfile(shell, verts, axis, stations, 2 * Math.PI);
