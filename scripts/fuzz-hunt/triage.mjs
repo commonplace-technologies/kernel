@@ -334,8 +334,8 @@ function issueBucketIds(issue) {
 /**
  * Closes, as completed, an open bucket issue whose guard is committed on
  * the default branch as a plain `it` (the fix flipped it) and which this
- * run did not hit. Closing is the hunt's own bookkeeping, on what a merged
- * PR proved; if the bucket comes back, the next run reopens the issue.
+ * run did not hit. A fix thread closes its issue when the PR merges; this
+ * closes any left open. If the bucket comes back, the next run reopens it.
  */
 function closeFixed(repo, issues, buckets, runUrl, result) {
     const hit = new Set(buckets.map((b) => b.id));
