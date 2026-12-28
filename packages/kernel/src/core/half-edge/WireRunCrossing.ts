@@ -16,6 +16,13 @@ import { collectVertexRing } from './VertexRing';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { looseVertexOnStraightSide } from './FlatFaceChord';
+import { pointInFaceTrimmedTriState } from './PointLocation';
+
+/** Does the line from `v` (on a side of `face`) to `next` have its middle outside `face`? */
+function leavesFaceFrom(mesh: HalfEdgeMesh, face: Face, v: Vertex, next: Vertex): boolean {
+    const mid = v.position.clone().add(next.position).multiplyScalar(0.5);
+    return pointInFaceTrimmedTriState(mesh, mid, face) === 'outside';
+}
 
 /** The loose lines (no face on either side) out of `v`. */
 function looseLinesFrom(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
@@ -56,12 +63,17 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
         const walked = new Set<Vertex>();
         while (!onLoops.has(v) && !walked.has(v)) {
             walked.add(v);
-            // A corner of the run lying on a side of the face, where the
-            // face has no corner (fuzz hunt bucket 8abc9a9576: a line from
-            // a box side's corner to a point on its bottom edge and back
-            // into the side): the split's loops would touch there.
-            if (v !== end && looseVertexOnStraightSide(mesh, face, v)) return true;
             const next = looseLinesFrom(mesh, v).map((h) => h.vertex).filter((w) => w !== prev && w !== other(v));
+            // A corner of the run lying on a side of the face, where the
+            // face has no corner, the run going on from it along one line
+            // back into the face (fuzz hunt bucket 8abc9a9576: a line from
+            // a box side's corner to a point on its bottom edge and back
+            // into the side): the split's loops would touch there. A run
+            // that goes on out of the face, or forks there, is not refused
+            // here (a rectangle drawn across a triangle's side, where lines
+            // of sheets stacked in the plane run along that side: release
+            // trial drawing 14978).
+            if (v !== end && next.length === 1 && looseVertexOnStraightSide(mesh, face, v) && !leavesFaceFrom(mesh, face, v, next[0])) return true;
             if (next.length !== 1) break;
             if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;
             prev = v;
