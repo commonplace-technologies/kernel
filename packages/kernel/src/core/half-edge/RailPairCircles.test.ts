@@ -101,5 +101,5 @@ describe('the sweep of the wall of a bore cut aslant at its foot', () => {
         expect(validate(r.mesh, { expectClosed: true }).problems).toEqual([]);
         expect(findSolidShells(r.mesh).solids).toHaveLength(1);
         expect(computeMassProperties(r.mesh).volume).toBeCloseTo(PLATE - Math.PI * (R - d) * (R - d) * L, 9);
-    });
+    }, 60_000); // About 12 s for 0.2 and 0.4: past a host's 5 s default.
 });
