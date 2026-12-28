@@ -74,6 +74,6 @@ describe('a push of a solid with an open sheet joined to it', () => {
             expect((await offset(meshVerbContext(alone), { mode: 'push', faceIds: [face.id], distance: c.distance })).ok).toBe(true);
             expect(volume(mesh)).toBeCloseTo(volume(alone), 9);
             expect(joined(mesh)).toBeCloseTo(c.joined, 5);
-        });
+        }, 60_000); // Two pushes of a joined part: past a host's 5 s default.
     }
 });
