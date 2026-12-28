@@ -451,10 +451,22 @@ describe('ADR-028 R4 slice 6 — what has no exact offset of its kind is refused
         expect(save(mesh)).toBe(saved);
     });
 
-    it('a partial torus: its end caps cut the tube square, where the offset corner is no arc', () => {
+    it('a partial torus: its end caps cut the tube square; with the exact Boolean engine loaded it is hollowed', async () => {
+        // Without the engine the wall is refused (`curved-neighbor`): the
+        // offset corner where a cap meets the tube is no arc. The engine
+        // cuts it exactly, so whether a run refuses depended on whether an
+        // earlier test in the same worker had loaded it. Load it here.
+        await loadExactBooleanEngine();
         const { mesh } = revolveFace(AXIS, ...TORUS, Math.PI / 2);
-        expect(reasonOf(() => offsetWall(mesh, [...mesh.faces.values()], -0.2))).toBe('curved-neighbor');
-    });
+        const solid = computeSignedVolume(mesh);
+        expect(reasonOf(() => offsetWall(mesh, [...mesh.faces.values()], -0.2))).toBeNull();
+        expect(validateMesh(mesh, undefined, { checkFacesMeet: true })).toEqual([]);
+        // Less than the solid; more than the tube's annulus alone (Pappus:
+        // pi (1 - 0.8^2) times the quarter ring's length, 3 pi / 2), the caps' own material.
+        const hollow = computeSignedVolume(mesh);
+        expect(hollow).toBeLessThan(solid);
+        expect(hollow).toBeGreaterThan(Math.PI * (1 - 0.64) * (3 * Math.PI / 2));
+    }, 60_000);
 
     it('a Bézier or an ellipse swept round the axis: its offset is no patch of that kind, so the wall is fitted', () => {
         // A vase wall: a Bézier from the base rim to the top rim, flat discs at each end.
@@ -517,7 +529,7 @@ describe('ADR-028 R4 slice 6 — what has no exact offset of its kind is refused
         const cylinder = revolveOpen(AXIS, [0, 0], [{ to: [2, 0] }, { to: [2, 2] }, { to: [0, 2] }]).mesh;
         const wall = [...cylinder.faces.values()].find((f) => f.surface.kind === 'ruled')!;
         expect(planOffset(cylinder, wall, 0.2).kind).toBe('grow');
-    });
+    }, 60_000); // Four pushes and an exact subtract: past a host's 5 s default.
 
     it('a small cone tip validates: the chord check samples finer than the sag it allows', () => {
         // Before slice 6 the boundary check sampled at the render deviation
