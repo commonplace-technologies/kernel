@@ -15,6 +15,7 @@ import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { collectVertexRing } from './VertexRing';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { looseVertexOnStraightSide } from './FlatFaceChord';
 
 /** The loose lines (no face on either side) out of `v`. */
 function looseLinesFrom(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
@@ -55,6 +56,11 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
         const walked = new Set<Vertex>();
         while (!onLoops.has(v) && !walked.has(v)) {
             walked.add(v);
+            // A corner of the run lying on a side of the face, where the
+            // face has no corner (fuzz hunt bucket 8abc9a9576: a line from
+            // a box side's corner to a point on its bottom edge and back
+            // into the side): the split's loops would touch there.
+            if (v !== end && looseVertexOnStraightSide(mesh, face, v)) return true;
             const next = looseLinesFrom(mesh, v).map((h) => h.vertex).filter((w) => w !== prev && w !== other(v));
             if (next.length !== 1) break;
             if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;

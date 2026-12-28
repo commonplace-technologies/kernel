@@ -119,12 +119,31 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
                     }
                     const loop = held.apart![0];
                     if (loop && (!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)
-                        && !closesCrossedPocket(mesh, he, loop)) best = loop;
+                        && !closesCrossedPocket(mesh, he, loop) && !faceRunsThrough(mesh, loop, f, tol)) best = loop;
                 }
             }
         }
     }
     return best;
+}
+
+/**
+ * Whether a face of the mesh runs through the inside of `loop` (in
+ * `frame`'s plane): a sheet there with corners of its own would cross it
+ * with no edge between them (fuzz hunt bucket 8f2232579e: a box whose
+ * corner was dragged in, its twisted side passing through the quad from a
+ * line drawn beside its bottom face to the diagonal of its top).
+ */
+function faceRunsThrough(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
+    const poly = densifiedLoop(mesh, loop);
+    const origin = loop[0].vertex.position;
+    // (One that only stands on the plane, or lies in it, does not run through it.)
+    const through: Face[] = [];
+    for (const f of mesh.faces.values()) {
+        const off = loopPolygon(mesh.getFaceHalfEdges(f, 'outer')).map((p) => frame.normal.dot(p.sub(origin)));
+        if (Math.min(...off) < -tol && Math.max(...off) > tol) through.push(f);
+    }
+    return through.length > 0 && faceMeetsSheetInside(mesh, poly, origin, frame.normal, tol, TOLERANCES.sheetInsideProbeRel * scaleFor(poly), through);
 }
 
 /**

@@ -161,6 +161,18 @@ export function chordEndOnStraightSide(mesh: HalfEdgeMesh, face: Face, v1: Verte
 }
 
 /**
+ * Whether a vertex `v` that is not on `face`'s loops lies on one of its
+ * straight sides (read as {@link chordEndOnStraightSide} reads a chord's
+ * ends): a corner of a loose-line run there is no corner the face has, and
+ * a split taking the run into its loops would touch its own side there.
+ * @internal
+ */
+export function looseVertexOnStraightSide(mesh: HalfEdgeMesh, face: Face, v: Vertex): boolean {
+    const extent = scaleFor([...mesh.getFaceVertices(face, 'outer'), v].map((x) => x.position));
+    return onStraightSide(mesh, face, v, extent);
+}
+
+/**
  * Whether `v` lies on a straight side of `face`, corners included. An end
  * on a side is not a corner the split can start from, and the
  * point-in-face test cannot say which side of the boundary it is on: its
