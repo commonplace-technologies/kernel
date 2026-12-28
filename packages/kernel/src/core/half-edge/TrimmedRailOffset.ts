@@ -95,7 +95,7 @@ import {
     solveRuledIntersectionHeld,
 } from '../math/RuledRuledIntersection';
 import { followRuledIntersectionNode, ruledIntersectionChart } from '../math/RuledIntersectionChart';
-import { flatPlane, planTrimmedRailSweep, wallRunsOnPastOutline, type Plane } from './TrimmedRailSweepPlan';
+import { flatPlane, planTrimmedRailSweep, wallRunsOnPastOutline, curveEndsAtOutline, type Plane } from './TrimmedRailSweepPlan';
 import { capLoopsStayInNeighbor, lineWallsStayFlat, outerLoopStaysSimple } from './TrimmedRailNeighborLoops';
 import { newFace } from './KernelJournal';
 import { sliceRowEdge } from './RowEdge';
@@ -569,7 +569,7 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     if (!offsetRailPair(rails, probe, tol) && !offsetRailPair(rails, -probe, tol)) {
         return reject('surface-cannot-offset');
     }
-    if (rowsOutlineUncarried(mesh, face, rails, probe, tol) || wallRunsOnPastOutline(mesh, face)) return sweepOr('boundary-unsupported'); // swept at any distance
+    if (rowsOutlineUncarried(mesh, face, rails, probe, tol) || wallRunsOnPastOutline(mesh, face) || curveEndsAtOutline(mesh, face)) return sweepOr('boundary-unsupported'); // swept at any distance
     const limits = dragLimits(mesh, face);
     // Another solid in the way is joined after the push (`joinSolidsThePushMet`), not run into.
     const room = distance > 0 ? limits.ownFront : limits.ownBack;

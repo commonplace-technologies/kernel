@@ -47,6 +47,7 @@
  * @internal
  */
 import { faceHasSharedEdge } from './RadialRingCore';
+import { collectVertexRing } from './VertexRing';
 import { railPairOfFace } from './RailPairOfFace';
 import { railPairAsCircles } from './RailPairCircles';
 import { Vector3 } from '../math/linear';
@@ -356,6 +357,28 @@ export function wallRunsOnPastOutline(mesh: HalfEdgeMesh, face: Face): boolean {
         const g = h.twin?.face;
         return h.curve.type === 'line' && !!g && g !== face && !flatPlane(mesh, g) && onSurface(mesh, g, pair);
     });
+}
+
+/**
+ * Does a curve between two flat faces end at a corner of `face`? The
+ * direct op moves the corner but re-reads only the face's own curves
+ * and the curves it shares with curved neighbors: an arc in the flat
+ * face around it (a hole's entry cut by a second circle) would keep
+ * its place while its end moved. The sweep re-derives that outline.
+ *
+ * @internal
+ */
+export function curveEndsAtOutline(mesh: HalfEdgeMesh, face: Face): boolean {
+    const bound = mesh.loopWalkBound();
+    const corners = new Set(edgesOf(mesh, face).map((h) => h.vertex));
+    for (const v of corners) {
+        for (const m of collectVertexRing(v, bound, 'curveEndsAtOutline')) {
+            const a = m.face, b = m.twin?.face;
+            if (a === face || b === face || m.curve.type === 'line' || !a || !b) continue;
+            if (flatPlane(mesh, a) && flatPlane(mesh, b)) return true;
+        }
+    }
+    return false;
 }
 
 /**
