@@ -51,12 +51,13 @@ function offSurface(mesh: HalfEdgeMesh, f: Face): ((p: Vector3) => number | null
  * tolerance `band`: every point between the sides lies on both faces. The
  * strip's width does not tell: two surfaces that part at a shallow angle
  * are within a tolerance of each other for many (`ImprintRimSlivers.ts`).
- * But where the two faces are one surface to the weld `tol` (two flat faces
- * in one plane), a strip wider than the bands of both its sides is a piece
- * both solids have (ABC 00063715: a disc's rim cut in beside a letter's outline).
+ * But where both faces are flat and in one plane to the weld `tol`, a strip
+ * wider than the bands of both its sides is a piece both solids have (ABC
+ * 00063715: a disc's rim cut in beside a letter's outline).
  */
 function areOneStrip(a: HalfEdgeMesh, f: Hair, b: HalfEdgeMesh, g: Hair, band: number, tol: number): boolean {
     const offA = offSurface(a, f.drop.face!), offB = offSurface(b, g.drop.face!);
+    const flat = f.drop.face!.surface.kind === 'planar' && g.drop.face!.surface.kind === 'planar';
     let width = 0, apart = 0;
     return !!offA && !!offB && sampleHalfEdgeUniform(f.drop, SIDE_SAMPLES, a).every((p) => {
         const foot = nearestOnEdge(a, f.keep, p);
@@ -69,7 +70,7 @@ function areOneStrip(a: HalfEdgeMesh, f: Hair, b: HalfEdgeMesh, g: Hair, band: n
             apart = Math.max(apart, off);
         }
         return true;
-    }) && (width <= 2 * band || apart > tol);
+    }) && (!flat || width <= 2 * band || apart > tol);
 }
 
 /** Fold `f` away in its mesh, its short side to the end the kept side has. */
