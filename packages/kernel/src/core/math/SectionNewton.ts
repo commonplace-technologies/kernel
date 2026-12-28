@@ -88,3 +88,33 @@ export function sectionNewtonSquare(
     }
     return [u, v];
 }
+
+/** Probes between two nodes of a chain where {@link leastStepMisses} tries the step least in `(u, v)`. */
+const PROBES = 8;
+/** The same where that step moves a point by more than the spacing of those. */
+const SLIDE_PROBES = 128;
+
+/**
+ * Whether {@link sectionNewtonLeast} misses the plane by more than `tol`
+ * from anywhere between two nodes of a chain, `length` apart (`between(t)`
+ * for `t` from 0 to 1): on an imported patch whose parameters run at very
+ * different rates (ABC 00068334). Probed at eighths: at quarters, ABC 0007
+ * 00078866's steps missed by 6.8e-7 (a band of 8e-11) between the probes,
+ * and its section left the plane. Finer where the steps are long: ABC
+ * 00062121's missed over a crease of the surface, for a fortieth of the way.
+ * @internal
+ */
+export function leastStepMisses(
+    surf: SurfaceEval, f: (u: number, v: number) => number, grad: (u: number, v: number) => [number, number],
+    W: (u: number) => number, between: (t: number) => [number, number], length: number, stop: number, tol: number,
+): boolean {
+    const least = (t: number) => sectionNewtonLeast(surf, f, grad, ...between(t), stop);
+    let slides = false;
+    for (let k = 1; k < PROBES; k++) {
+        const [u, v] = between(k / PROBES), r = least(k / PROBES);
+        if (r.miss > tol) return true;
+        slides ||= surf.point(W(u), v).distanceTo(surf.point(W(r.u), r.v)) * PROBES > length;
+    }
+    for (let k = 1; k < SLIDE_PROBES && slides; k++) if (least(k / SLIDE_PROBES).miss > tol) return true;
+    return false;
+}

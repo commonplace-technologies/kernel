@@ -21,7 +21,7 @@
 import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { foldTwoSided, hairSides, keptSide, twoSidedAcross } from './HairFaceFold';
+import { foldTwoSided, hairSides, keptSide, standsOnTwoSides, twoSidedAcross } from './HairFaceFold';
 import { arcOntoVertices } from './ArcOntoEnds';
 import { pointOnArc } from '../math/ArcMath';
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
@@ -252,9 +252,10 @@ function keptEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, o
  * ended at `drop` is put on `keep` (an end control moved, an arc through
  * both ends) when it is within `cap`. Declines (changing nothing) for a
  * wire, an edge with other uses, an edge whose two sides are one face, or
- * a face left with fewer than three edges, unless that face is a hair one:
- * it is folded away (`HairFaceFold.ts`), a side among `lone` (seams with no
- * partner) into one that is not.
+ * a face left with fewer than three edges, unless its two sides stand apart
+ * (a lens), or that face is a hair one: it is folded away
+ * (`HairFaceFold.ts`), a side among `lone` (seams with no partner) into one
+ * that is not.
  * @internal
  */
 export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number, lone?: ReadonlySet<HalfEdge>): boolean {
@@ -265,8 +266,8 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     for (const x of [h, t]) {
         if (mesh.getFaceHalfEdges(x.face!).length >= 4) continue;
         const sides = hairSides(mesh, x, cap);
-        if (!sides) return false;
-        hairs.push(sides);
+        if (sides) hairs.push(sides);
+        else if (!standsOnTwoSides(mesh, x, cap)) return false;
     }
     const bound = mesh.halfEdges.size + 1;
     const keepFans = collectVertexFans(keep, bound, 'contractSeamStub');

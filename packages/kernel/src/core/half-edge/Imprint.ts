@@ -67,7 +67,7 @@
  */
 import { stretchAlongEdges, stretchCrossesFace } from './StretchAlongEdges';
 import {
-    CHART_REFINE_DEPTH, CHART_SAMPLES, onStretch, stretchSamples, surfaceIntersectionAlong,
+    CHART_REFINE_DEPTH, CHART_SAMPLES, checksBesideEnds, onStretch, stretchSamples, surfaceIntersectionAlong,
 } from './SurfaceIntersectionAlong';
 import { halfEdgesOfEdge } from './RadialRingCore';
 import { newEntityId } from './EntityId';
@@ -1670,7 +1670,7 @@ function patchSurfaceEval(s: PatchIntersectionSurface): SurfaceEval {
  * points as {@link surfaceIntersectionAlong} builds a rail pair's: each
  * node is the point's parameters on both surfaces (each read on from the
  * node before it), and every span is checked against the curve at three
- * points by the edge's own evaluator (Newton on both surfaces in the plane
+ * points (more beside a turn) by the edge's own evaluator (Newton on both surfaces in the plane
  * square to the span's chord), and halved until it agrees. A closed
  * band's `u` is read on continuously across its seam (past 1, or below 0:
  * its rails are whole loops, so they evaluate there), as the face × face
@@ -1711,17 +1711,16 @@ export function patchIntersectionAlong(
         if (ua === null || ub === null) return null;
         return { s, p, x: [ua, a.v, ub, b.v] };
     };
-    const spanAgrees = (from: Sample, to: Sample): boolean => {
+    const spanAgrees = (from: Sample, to: Sample, ends: boolean): boolean => {
         const span: PatchIntersectionCurve = { type: 'patch-intersection', surfaces, nodes: [from.x, to.x], points: [from.p, to.p] };
         // The solved point must be on the curve, on this stretch of it.
-        const qs = impl.pointsAt(span, [0.25, 0.5, 0.75]);
-        if (qs.length === 0) return true;
         const samples = stretchSamples(point, from.s, to.s);
+        const qs = impl.pointsAt(span, [0.25, 0.5, 0.75, ...(ends ? checksBesideEnds(samples) : [])]);
         return qs.every((q) => onStretch(point, from.s, to.s, samples, q, follow));
     };
     const nodes: Node[] = [], points: Vector3[] = [];
     const addSpan = (from: Sample, to: Sample, depth: number): boolean => {
-        if (spanAgrees(from, to)) {
+        if (spanAgrees(from, to, depth < CHART_REFINE_DEPTH)) {
             nodes.push(to.x);
             points.push(to.p.clone());
             return true;

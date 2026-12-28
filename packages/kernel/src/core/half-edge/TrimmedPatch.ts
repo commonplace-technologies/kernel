@@ -951,15 +951,14 @@ function loopRing(g: GridSurfaceValue, loop: readonly HalfEdge[], deviation: (h:
 }
 
 /**
- * Does `loop` (half-edges in walk order, on `g`) hold `point` in the unit
- * domain of `g`? `null` when the point is off the surface or the loop
- * will not place. A curved face's outline read in its own `(u, v)`: a
+ * Does `loop` (half-edges in walk order, on `g`) hold the point of `g`
+ * nearest `point` in its unit domain? `null` when the loop will not place.
+ * The point is one of another loop of the face, as far off `g` as an
+ * imported edge may stand (ABC 00069950). A curved face's outline read in its own `(u, v)`: a
  * projection along one normal folds a wall that turns (ABC 00069950).
  */
 function loopHolds(g: GridSurfaceValue, loop: readonly HalfEdge[], point: Vector3): boolean | null {
-    const scale = gridScale(g);
-    const q = projectNearPole(g, point, RESIDUAL_REL * scale);
-    if (q.dist > RESIDUAL_REL * scale) return null;
+    const q = projectNearPole(g, point, RESIDUAL_REL * gridScale(g));
     const ring = loopRing(g, loop);
     if (!ring) return null;
     const s = gridSurfaceEval(g);

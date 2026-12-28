@@ -105,7 +105,7 @@ import { absorbAlong, keptBoundaryNear, settledAlong } from './BoundaryAlong';
 import { pointLike, spanOf } from './CurveExtent';
 import { FLOAT64_EPSILON, TINY } from './tolerances/basis';
 import { ellipseRecord, sphereTorusSection } from './SphereTorusSection';
-import { sectionNewtonLeast, sectionNewtonSquare } from './SectionNewton';
+import { leastStepMisses, sectionNewtonLeast, sectionNewtonSquare } from './SectionNewton';
 import { chainCuts, keptLoopPlaneCrossings } from './MarchLoopCuts';
 import { bisect, sampledRoots, type Root } from './SampledRoots';
 import { criticalPoint, splitAtCrossing } from './PlaneSectionCrossing';
@@ -1017,9 +1017,6 @@ function surfaceBoundaryNear(m: FaceModel, cx: Ctx): (P: Vector3) => boolean {
     return keptBoundaryNear(m, m.region, (q) => surf.point(surf.closedU ? wrap01(q[0]) : q[0], q[1]), cx.tol);
 }
 
-/** Probes per step between two nodes of a chain where {@link marchRecords} tries the step least in (u, v). */
-const SQUARE_PROBES = 8;
-
 /** The traced records of one chain: its exact evaluator, clipped to the region. */
 function marchRecords(
     m: FaceModel, cx: Ctx, chain: Chain, f: (u: number, v: number) => number,
@@ -1035,16 +1032,10 @@ function marchRecords(
     const between = (i: number, t: number): [number, number] =>
         [nodes[i - 1][0] + t * (nodes[i][0] - nodes[i - 1][0]), nodes[i - 1][1] + t * (nodes[i][1] - nodes[i - 1][1])];
     // A point between two nodes goes back on the plane by the step least in
-    // (u, v); where that misses it anywhere along the chain (an imported
-    // patch whose parameters run at very different rates, ABC 00068334),
-    // the whole chain takes the step square to the curve instead, so that
-    // its points keep their order along it. Probed at eighths: at quarters,
-    // ABC 0007 00078866's least steps missed it by 6.8e-7 (a band of 8e-11)
-    // between the probes, and its section left the plane.
-    let square = false;
-    for (let i = 1; i < nodes.length && !square; i++) {
-        for (let k = 1; k < SQUARE_PROBES; k++) square ||= sectionNewtonLeast(surf, f, grad, ...between(i, k / SQUARE_PROBES), stop).miss > cx.tol;
-    }
+    // (u, v); where that misses it anywhere along the chain
+    // (`leastStepMisses`), the whole chain takes the step square to the
+    // curve instead, so that its points keep their order along it.
+    const square = nodes.some((_, i) => i > 0 && leastStepMisses(surf, f, grad, W, (t) => between(i, t), cum[i] - cum[i - 1], stop, cx.tol));
     const uvOn = (s: number): [number, number] => {
         const x = Math.min(1, Math.max(0, s)) * total;
         let i = 1;

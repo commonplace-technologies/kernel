@@ -6,6 +6,8 @@
 import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from './DisjointShells';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { meshStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
+import { isShiftableFreeform } from './FreeformShift';
+import { offsetFaceNormal } from './OffsetFaceBoundary';
 import type { OffsetPlan } from './OffsetPlan';
 import type { AttachedSheetSplit } from './RadialEdgeOps';
 
@@ -92,12 +94,16 @@ export function onOpenSheet(mesh: HalfEdgeMesh, face: Face): boolean {
  * is no solid behind the face to carve, and the composer takes closed
  * shells only (it refused the sheet as non-manifold). The push grows a
  * segment behind the face instead, as an outward push grows one in front;
- * a sliding move (`translate`) is kept as planned. Flat faces only: a
+ * a sliding move (`translate`) is kept as planned. A freeform face grows
+ * its segment by the shift that moves it out, run the other way; any other
  * curved face's carve keeps its own refusal (a grown segment of a NURBS
  * band is not built: problem model 2026-10-31-periodic-band).
  * @internal
  */
 export function carveOnOpenSheetGrows(mesh: HalfEdgeMesh, face: Face, plan: OffsetPlan): OffsetPlan {
-    const carve = (plan.kind === 'composer-carve' || plan.kind === 'through-cut') && face.surface.kind === 'planar';
-    return carve && plan.distance < 0 && onOpenSheet(mesh, face) ? { kind: 'grow', distance: plan.distance } : plan;
+    if ((plan.kind !== 'composer-carve' && plan.kind !== 'through-cut') || !(plan.distance < 0)) return plan;
+    const flat = face.surface.kind === 'planar';
+    if ((!flat && !isShiftableFreeform(face)) || !onOpenSheet(mesh, face)) return plan;
+    if (flat) return { kind: 'grow', distance: plan.distance };
+    return { kind: 'patch-push', distance: plan.distance, by: offsetFaceNormal(mesh, face).normalize().multiplyScalar(plan.distance) };
 }
