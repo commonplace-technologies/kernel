@@ -104,6 +104,7 @@ import { conicCylinderRecord } from './ConicCylinderSection';
 import { absorbAlong, keptBoundaryNear, settledAlong } from './BoundaryAlong';
 import { pointLike, spanOf } from './CurveExtent';
 import { FLOAT64_EPSILON, TINY } from './tolerances/basis';
+import { isoLineRecord } from './PlaneIsoLine';
 import { ellipseRecord, sphereTorusSection } from './SphereTorusSection';
 import { leastStepMisses, sectionNewtonLeast, sectionNewtonSquare } from './SectionNewton';
 import { chainCuts, keptLoopPlaneCrossings } from './MarchLoopCuts';
@@ -538,10 +539,9 @@ function solveRailPair(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
         const { pieces, certified: clipCertified } = clipRun(m, cx, run, sec);
         certified &&= clipCertified;
         for (const piece of pieces) {
-            const rec = closedFormRecord(m, cx, piece.a, piece.b, piece.closed)
+            curves.push(closedFormRecord(m, cx, piece.a, piece.b, piece.closed)
                 ?? conicCylinderRecord(m, cx, piece.a, piece.b, piece.closed, sec, touchesAlong)
-                ?? perURecord(m, cx, piece.a, piece.b, piece.closed, sec);
-            curves.push(rec);
+                ?? isoLineRecord(m.railValue, piece, sec, (uv) => touchesAlong(m.surf!, cx.n, uv)) ?? perURecord(m, cx, piece.a, piece.b, piece.closed, sec));
         }
     }
     return {
