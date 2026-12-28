@@ -184,7 +184,14 @@ export function carvePocketIntoSolid(
         if (!carved && beforeHeal) host.fromJSON(beforeHeal);
         return carved;
     }
-    const exact = exactFlat ? carveFlatFaceExactly(host, face, Math.sign(distance) * sweep, shear.lengthSq() > 0, carver, said) : 'unused';
+    const whole: Set<string>[] = [];
+    const exact = exactFlat ? carveFlatFaceExactly(host, face, Math.sign(distance) * sweep, shear.lengthSq() > 0, carver, (code, message, detail) => {
+        // Exactly to the part's far end the push takes the part away; past it, that is as far as it goes (decision 2026-12-21).
+        const part = code === 'too-far' && shear.lengthSq() === 0 ? partBehind(host, face) : null;
+        if (part && Math.abs(part.far + distance) <= part.tol) whole.push(part.ids);
+        else refuse(env, code, message, detail, part ? [-part.far] : undefined);
+    }) : 'unused';
+    if (whole.length > 0) { host.deleteEntities(whole[0]); return true; }
     if (exact !== 'unused') return exact;
     let sweptMesh = new HalfEdgeMesh(); // a curved face sweeps as its own surface
     let leaned: HalfEdgeMesh | null = null; // the prism with its sides in walls that lean under a fold
