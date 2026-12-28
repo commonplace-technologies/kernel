@@ -256,7 +256,7 @@ const INV_PHI = (Math.sqrt(5) - 1) / 2;
  * walks onto it whichever side the least point is on. The bracket runs
  * from the sample before the best to the one after the last sample that
  * reads the same. Where there are such samples, or the search finds
- * nothing below the best sample, the stretch on each side of them is
+ * nothing below an inner best sample, the stretch on each side of them is
  * searched again, a tie there moving away from them, as `projectOnto`
  * does.
  */
@@ -283,9 +283,11 @@ function minimizeOnCurve(
     let point = at(t);
     let least = cost(point);
     const tries = [lo, hi];
-    // Samples that read the same, or a search that found nothing nearer than the best sample: the curve may stand still
-    // there, and the least point lie off either end of that span. Each side is searched once more, away from it.
-    if (last > first || !(least < f[first])) {
+    // Samples that read the same, or a search from an inner sample that found nothing nearer than it: the curve may stand
+    // still there, and the least point lie off either end of that span. Each side is searched once more, away from it.
+    // (At an end of the range the search's bracket is already that one side: a point beyond the curve's end, the
+    // commonest search, is not searched twice.)
+    if (last > first || (first > 0 && first < n && !(least < f[first]))) {
         tries.push(goldenSection(at, cost, tAt(first - 1), tAt(first), true));
         tries.push(goldenSection(at, cost, tAt(last), tAt(last + 1), false));
     }
