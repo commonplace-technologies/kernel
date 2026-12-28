@@ -871,7 +871,11 @@ function solveThrough(cx: MarchCtx, { point: P, band }: NonNullable<FaceFaceCurv
     if (end !== 'free') n[last] = end.from;
     const cum = [0];
     for (let i = 1; i <= last; i++) cum.push(cum[i - 1] + n[i].P.distanceTo(n[i - 1].P));
-    const size = cum[last], src = marchedSource(cx, br, true), s0 = cum[Math.max(0, n.indexOf(seed))] / size;
+    // A branch that stays within the tolerance of its seed (its nodes all one point) has no run: and its
+    // parameters, read per unit of its length, would be NaN, on which `runFrom` never reaches its end.
+    const size = cum[last];
+    if (!(size > cx.tol)) return none;
+    const src = marchedSource(cx, br, true), s0 = cum[Math.max(0, n.indexOf(seed))] / size;
     const lo = runFrom(cx, src, s0, 0, size, band), hi = runFrom(cx, src, s0, 1, size, band);
     const all = (x: Source) => emit(cx.A, cx.B, x, [], cx.tol);
     const curves = (hi - lo) * size > cx.tol ? emit(cx.A, cx.B, src, [], cx.tol, () => ({ a: lo, b: hi })) : [];
