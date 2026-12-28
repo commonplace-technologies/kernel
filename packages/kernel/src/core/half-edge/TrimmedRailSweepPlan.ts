@@ -652,6 +652,12 @@ export function planTrimmedRailSweep(
             if (t === wanted && !seeds.has(g)) seeds.set(g, { at: mid, normal: n });
             continue;
         }
+        // A flat neighbor tangent to the wall along a ruling (the side of a
+        // rounded corner): pushed in, the smaller round never reaches its
+        // plane, and the push steps there, as beside the wall's own surface.
+        if (distance < 0 && h.curve.type === 'line' && Math.abs(flat(g)!.normal.dot(n)) > 1 - SAME_PLANE) {
+            stays.push(...wedgesBeyond(mesh, face, h, frame));
+        }
         if (turn(h, n) === wanted && !seeds.has(g)) seeds.set(g, { at: mid, normal: n });
         across.add(g);
     }
