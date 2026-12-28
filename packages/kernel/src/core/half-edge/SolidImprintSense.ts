@@ -87,7 +87,9 @@ const TOUCH_DIRECTIONS = 8;
  * point on it, so one that `other` reads in or out, with none read
  * otherwise, is a piece wholly on that side (the imprint cut it wherever
  * it crosses `other`'s boundary). `null` when no point reads, or two read
- * apart. A disc cap whose center is a box's corner (the box standing on
+ * apart, or when points read on in two directions that are not one line
+ * (an area of the piece on a face of `other`, its sample near that face's
+ * edge: the piece is on it, for its sense to decide). A disc cap whose center is a box's corner (the box standing on
  * the cap's plane, one corner edge lying across the cap): the cap's best
  * sample is that center, on the box's corner, and the box lies beside the
  * cap, not on it. A cylinder's wall tangent to a box's side along a line
@@ -118,12 +120,22 @@ export function touchSide(
         at2 = (a, b) => surf.point(at[0] + a / lu, at[1] + b / lv);
     }
     let side: SolidSide | null = null;
+    let along = -1;
     for (let k = 0; k < TOUCH_DIRECTIONS; k++) {
         const a = (2 * Math.PI * k) / TOUCH_DIRECTIONS;
         const x = 0.5 * clearance * libm.cos(a), y = 0.5 * clearance * libm.sin(a);
         const q = at2 ? at2(x, y) : point.clone().addScaledVector(du, x).addScaledVector(dv, y);
         const c = classify(other, q);
-        if (c.kind !== 'classified' || c.side === 'on') continue;
+        if (c.kind !== 'classified') continue;
+        if (c.side === 'on') {
+            // A touch is on `other` along one line through the sample at most: points on it in two directions
+            // that are not one line are the piece lying on a face of `other` (Thingi10K 129908: a facet on the
+            // other's face beside that face's edge, five of the eight on).
+            const line = k % (TOUCH_DIRECTIONS / 2);
+            if (along >= 0 && along !== line) return null;
+            along = line;
+            continue;
+        }
         if (side && side !== c.side) return null;
         side = c.side;
     }
