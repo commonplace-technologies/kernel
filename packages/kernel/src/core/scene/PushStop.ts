@@ -5,10 +5,12 @@
  * push has a stop: pushed exactly to it, the push removes what it swept;
  * pushed past it, the push is refused `too-far` and names the stop
  * (decisions 2026-12-21, 2026-12-23 and 2026-12-24, "stop at the back,
- * consistently"). Two parts run out that way today:
+ * consistently"). These parts run out that way today:
  *
  * - a rod's round side pushed in to its axis (`PushPastAxis`): the stop is
  *   the radius, and the push removes the wedge between the wall and the axis;
+ * - a hole's wall of more than half a turn (not all the way round) pushed past its axis: the stop is
+ *   the radius (a push to it is left to the plan, which fills the hole);
  * - the whole lone part behind a flat face (`PushToBackFace`): the stop is
  *   the part's far end, and the push removes the part.
  *
@@ -23,7 +25,7 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { OffsetSaid } from './OffsetNotice';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { pushAtLonePartBack } from './PushToBackFace';
-import { rodPushedToAxis, rodSweepToAxis, type RodWall } from './PushPastAxis';
+import { holePushedPastAxis, rodPushedToAxis, rodSweepToAxis, type RodWall } from './PushPastAxis';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
 /**
@@ -70,6 +72,9 @@ export function pushStop(
         if (removed !== 'past') return { kind: removed };
         return { kind: 'too-far', said: offsetSaid('offset/past-axis', { limit: rod.radius }, formatDistance), stops: [-rod.radius] };
     }
+    // A hole's wall closes up at its axis: past it, too far.
+    const hole = holePushedPastAxis(mesh, face, push.distance, push.shear);
+    if (hole !== null) return { kind: 'too-far', said: offsetSaid('offset/hole-past-axis', { limit: hole }, formatDistance), stops: [hole] };
     // The whole lone part behind the face: pushed exactly onto its back it is deleted; past its far end, too far.
     const back = pushAtLonePartBack(mesh, face, push.distance, push.shear, read, push.operandSign() !== '-1');
     if (!back) return null;

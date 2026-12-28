@@ -56,6 +56,28 @@ export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number
 }
 
 /**
+ * A hole's wall pushed past its axis (decision 2026-12-24, the hole's
+ * sentence): `face` is a right circular cylinder's wall facing its axis that
+ * runs more than half a turn but not all the way round (a groove round a
+ * pin, a keyhole), and the push, square to it, goes farther toward the axis
+ * than the radius. No shift moves such a wall: it is pushed by its
+ * concentric offset, which closes up at the radius and goes no farther, so
+ * the radius is the push's stop: the radius (positive, as such a push is),
+ * else `null`. A wall of half a turn or less is shifted whole, and its push
+ * has no end at the axis. A wall all the way round is read by
+ * `closedBandAxisLimit`, and a push of the radius or less is left to the plan.
+ * @internal
+ */
+export function holePushedPastAxis(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): number | null {
+    if (!(distance > 0) || (shear && shear.lengthSq() > 0)) return null;
+    const hole = holeWall(mesh, face);
+    if (!hole) return null;
+    if (!mesh.getFaceHalfEdges(face, 'outer').some((h) => h.curve.type === 'line')) return null;
+    if (!pastHalfTurn(mesh, face, hole)) return null;
+    return distance > hole.radius * (1 + APPROXIMATION_REL) ? hole.radius : null;
+}
+
+/**
  * Is `face` a rod's round side: its sides (straight edges along the axis)
  * lie on flat faces through the axis (a boss cut along its axis) or on
  * walls of the same cylinder (a rod's wall in several pieces), or it has
@@ -98,6 +120,13 @@ function pastHalfTurn(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
     }
     // Both rims were counted.
     return turned / 2 > Math.PI + ANGULAR_RESOLUTION;
+}
+
+/** The cylinder `face` lies on when it faces its axis (a hole's wall), else `null`. */
+function holeWall(mesh: HalfEdgeMesh, face: Face): RodWall | null {
+    const frame = faceFrame(mesh, face);
+    if (!frame || frame.kind !== 'cone' || Math.abs(frame.slope) > APPROXIMATION_REL || frame.front !== -1 || !(frame.radius > 0)) return null;
+    return { axis: frame.axis.clone().normalize(), origin: frame.base.clone(), radius: frame.radius };
 }
 
 /** The cylinder `face` lies on when it faces away from its axis, else `null`. */
