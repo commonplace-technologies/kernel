@@ -28,6 +28,7 @@ import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
 import { edgesStandSquare, facesAlike, facesStandSquare, wallsStandSquare } from './OffsetFaceWalls';
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
 import { growWithHoles } from './HoledGrowth';
+import { partBehind } from './PushToBackFace';
 import { roundPartSolid } from './RoundPart';
 import { sliceBeneath } from './SliceBeneath';
 import { type OffsetNoticeEnv, type OffsetSaid, refuse, refuseSaid } from './OffsetStepEnv';
@@ -45,7 +46,9 @@ export function slidePastEvent(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePl
     const met = slideFrustum(mesh, face, plan, distance * (1 + 2 * APPROXIMATION_REL), true);
     // On an open sheet there is no solid for the sides to close.
     const line = met && onClosedSolid(mesh, face.id) ? met : null;
-    if (line && Math.abs(distance) > Math.abs(line.reach) * (1 + APPROXIMATION_REL)) {
+    // Pushed in, a part standing alone may end before that line: past its far end there is only air, and the carve says what is left.
+    const inAir = !!line && distance < 0 && (partBehind(mesh, face)?.far ?? Infinity) < -line.reach;
+    if (line && !inAir && Math.abs(distance) > Math.abs(line.reach) * (1 + APPROXIMATION_REL)) {
         refuseSaid(env, 'too-far', offsetSaid('offset/past-line', { limit: Math.abs(line.reach) }, env.formatDistance), [line.reach]);
         return 'refused';
     }
