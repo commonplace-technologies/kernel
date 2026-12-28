@@ -99,4 +99,13 @@ describe('a push of one face of a cylinder drawn as two arcs', () => {
         const outer = Math.max(R, R + d), inner = Math.min(R, R + d);
         expect(computeMassProperties(mesh).volume).toBeCloseTo(START + Math.sign(d) * (toTab(outer) - toTab(inner)) * H, 6);
     });
+
+    // Past the axis the sweep has no wall to make: the refusal says so,
+    // not that the outline holds something an offset cannot carry.
+    it('past its axis is refused as past the curve', async () => {
+        const { mesh, top } = await twoArcCylinder();
+        const r = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [top], distance: -2.5 });
+        expect(r.ok).toBe(false);
+        expect(r.error?.message).toMatch(/deeper than the curve of this wall allows/);
+    });
 });
