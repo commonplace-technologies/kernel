@@ -596,10 +596,12 @@ function fillCellBeside(
     // can have corners of its own.)
     if (holes.length === 0 && !nest
         && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line' || (h.curve.type === 'arc' && h.twin!.face !== null))) {
-        // (One cycle through each of its corners once: not an outline and an island a foot joins.)
+        // (One cycle, not an outline and an island a foot joins. It may come
+        // back to a corner, round an island that meets its outline there, as
+        // face detection's loops do, but not to another vertex at that point.)
         const at = loop.map((h) => ctx.vertexToVid.get(h.vertex.id));
         const from = loop.map((h) => ctx.vertexToVid.get(h.twin!.vertex.id));
-        if (new Set(at).size === loop.length && at.every((v, i) => v === from[(i + 1) % loop.length])) held?.apart?.push(loopFrom(loop, free));
+        if (new Set(at).size === new Set(loop.map((h) => h.vertex)).size && at.every((v, i) => v === from[(i + 1) % loop.length])) held?.apart?.push(loopFrom(loop, free));
     }
     if (held?.apart) return null;
     // (Not an edge of a face off the plane standing on it: a fin. One that
