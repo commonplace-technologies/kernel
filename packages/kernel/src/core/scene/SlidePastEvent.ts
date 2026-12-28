@@ -10,13 +10,13 @@
  * (`PushPastAxis`).
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { turnedEndSweep } from '../half-edge/ClosedBandPastReach';
+import { coneShaft, turnedEndSweep } from '../half-edge/ClosedBandPastReach';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { PlaneResolveRejection, planeMoveLimitAt, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
 import { findSolidShells } from '../half-edge/DisjointShells';
-import { hasCurvedFace, hasCurvedOutline, innerLoopShaft, standingLoops } from '../half-edge/ExactCarve';
-import { fuseGrownPrism } from '../half-edge/GrownFaceOverlap';
+import { hasCurvedFace, hasCurvedOutline, innerLoopShaft, loopsLeftOpen, standingLoops } from '../half-edge/ExactCarve';
+import { fuseGrownPrism, fuseGrownPrismExactly } from '../half-edge/GrownFaceOverlap';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
 import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
 import { Vector3 } from '../math/linear';
@@ -25,7 +25,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { sweptBesideRoundWall } from './BesideRoundWall';
 import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
-import { edgesStandSquare, facesAlike, facesStandSquare } from './OffsetFaceWalls';
+import { edgesStandSquare, facesAlike, facesStandSquare, wallsStandSquare } from './OffsetFaceWalls';
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
 import { growWithHoles } from './HoledGrowth';
 import { roundPartSolid } from './RoundPart';
@@ -98,6 +98,17 @@ export function pushBesideRoundWallPast(mesh: HalfEdgeMesh, face: Face, distance
     return drill && (distance < 0 ? drill.carveCutterExactly(mesh, swept.solid) : drill.fuseSolidExactly(mesh, swept.solid)) === null ? 'done' : null;
 }
 
+/**
+ * Flat `face` pulled out by `distance`, past the first event of its slide, where round walls and flat ones stand square to it (a round
+ * plate past the top of a boss on it): the prism it sweeps, less a shaft over each of its inner loops (decision 2026-12-28), joined on
+ * exactly. `false`, the mesh untouched, for any other face or push.
+ * @internal
+ */
+export function pullRoundPast(mesh: HalfEdgeMesh, face: Face, distance: number): boolean {
+    return distance > 0 && !!flatFaceNormal(mesh, face) && wallsStandSquare(mesh, face, true) && onClosedSolid(mesh, face.id)
+        && fuseGrownPrismExactly(mesh, face.id, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'));
+}
+
 const onClosedSolid = (mesh: HalfEdgeMesh, faceId: string): boolean => findSolidShells(mesh).solids.some((s) => s.has(faceId));
 
 /**
@@ -139,10 +150,11 @@ function moveByFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | nul
     if (holed !== null) return holed;
     const standing = standingLoops(mesh, face), past = slidePastEvent(mesh, face, plan, distance, env, said);
     if (past === 'refused') return false;
-    // Pulled out, every hole goes on up; pushed in, what stands in the face keeps its ground.
-    const kept = face.innerLoops.filter((_, i) => standing.includes(i) === distance < 0);
-    if (!past || !kept.every((loop) => square[face.innerLoops.indexOf(loop)])) return refused();
-    const event = { ...past, refuse: () => { refused(); }, solid: (travel: number) => frustumBeside(past.frustum, travel, kept) };
+    // Pulled out, every hole goes on up, and a pit stays over what the pull passes; pushed in, what stands in the face keeps its ground.
+    const kept = (distance < 0 ? standing : loopsLeftOpen(mesh, face, distance)).map((i) => face.innerLoops[i]);
+    const shaftFor = (loop: HalfEdge) => square[face.innerLoops.indexOf(loop)] || (distance > 0 && coneShaft(mesh, loop, flatFaceNormal(mesh, face)!.normalize(), distance));
+    if (!past || !kept.every(shaftFor)) return refused();
+    const event = { ...past, refuse: () => { refused(); }, solid: (travel: number) => frustumBeside(mesh, past.frustum, travel, kept) };
     if (distance < 0) return carvePocketIntoSolid(mesh, face, distance, new Vector3(), env, event);
     const before = mesh.toJSON();
     if (fuseFrustum(mesh, face.id, event.frustum, distance) && frustumCarveKeepsGoneFacesGone(event.frustum, mesh)) return true;
@@ -193,20 +205,13 @@ function roundWallsCloseIn(mesh: HalfEdgeMesh, face: Face): boolean {
     });
 }
 
-/** The inner loops of a face that are holes, not the foot of something standing in it. */
-function holesOf(mesh: HalfEdgeMesh, faceId: string): HalfEdge[] {
-    const face = mesh.faces.get(faceId);
-    const standing = face ? standingLoops(mesh, face) : [];
-    return face?.innerLoops.filter((_, i) => !standing.includes(i)) ?? [];
-}
-
 /** The frustums `travel` on as one solid, less a shaft through each of `loops`, inner loops of the face; `null` where it cannot be built. */
-function frustumBeside(frustum: SlideFrustum, travel: number, loops: readonly HalfEdge[]): HalfEdgeMesh | null {
+function frustumBeside(mesh: HalfEdgeMesh, frustum: SlideFrustum, travel: number, loops: readonly HalfEdge[]): HalfEdgeMesh | null {
     const solid = frustumSolid(frustum, travel);
     if (!solid || loops.length === 0) return solid;
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
     const clear = drill && loops.every((loop) => {
-        const shaft = innerLoopShaft(loop, frustum.normal, travel);
+        const shaft = (travel > 0 ? coneShaft(mesh, loop, frustum.normal, travel) : null) ?? innerLoopShaft(loop, frustum.normal, travel);
         return !!shaft && drill.carveCutterExactly(solid, shaft) === null;
     });
     return clear ? solid : null;
@@ -214,7 +219,7 @@ function frustumBeside(frustum: SlideFrustum, travel: number, loops: readonly Ha
 
 /**
  * The frustums fused whole onto the face `faceId` of `mesh`, less a shaft up
- * through each hole in it and whole round what stands in it, where they end in a ridge or the face has inner loops:
+ * through each inner loop the pull leaves open ({@link loopsLeftOpen}), where they end in a ridge or the face has inner loops:
  * composed on a solid of flat faces, by the exact Boolean on one with a
  * curved face. `false` where neither builds it, or the face is on no
  * closed solid (an open sheet: the frustums would stand beside it).
@@ -224,6 +229,7 @@ export function fuseFrustum(mesh: HalfEdgeMesh, faceId: string, frustum: SlideFr
     if (!onClosedSolid(mesh, faceId)) return false;
     if (!hasCurvedFace(mesh)) return fuseGrownPrism(mesh, faceId, distance, () => frustumSolid(frustum, distance));
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
-    const solid = drill && frustumBeside(frustum, distance, holesOf(mesh, faceId));
+    const face = mesh.faces.get(faceId), open = face ? loopsLeftOpen(mesh, face, distance).map((i) => face.innerLoops[i]) : [];
+    const solid = drill && frustumBeside(mesh, frustum, distance, open);
     return !!solid && drill.fuseSolidExactly(mesh, solid) === null;
 }

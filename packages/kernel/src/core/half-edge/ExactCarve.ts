@@ -514,6 +514,24 @@ export function standingLoops(host: HalfEdgeMesh, face: Face): number[] {
 }
 
 /**
+ * The inner loops of flat `face` a pull of `distance` leaves open, by index: a hole, and what stands in the face where it is
+ * passed on the way, which keeps a pit over it (decision 2026-12-28). Left out is what stands taller than the pull: it fills its loop.
+ * @internal
+ */
+export function loopsLeftOpen(host: HalfEdgeMesh, face: Face, distance: number): number[] {
+    const n = flatFaceNormal(host, face);
+    const origin = host.getFaceVertices(face, 'outer')[0]?.position;
+    const standing = new Set(standingLoops(host, face));
+    return face.innerLoops.flatMap((_, k) => {
+        if (!standing.has(k) || !n || !origin) return [k];
+        const foot = new Set(host.getFaceVertices(face, k));
+        const fills = host.getFaceHalfEdges(face, k).every((h) => !!h.twin?.face && host.getFaceVertices(h.twin.face, 'outer')
+            .every((v) => foot.has(v) || v.position.clone().sub(origin).dot(n) >= distance));
+        return fills ? [] : [k];
+    });
+}
+
+/**
  * How far past the face and the push's end an island's prism reaches, as a fraction of the push.
  * @internal
  */

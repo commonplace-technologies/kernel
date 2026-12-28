@@ -43,7 +43,7 @@ import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWo
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumFusedWhole, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { pushRoundEndPast } from './RoundEndPast';
-import { pushBesideRoundWallPast, fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
+import { pushBesideRoundWallPast, fuseFrustum, pullRoundPast, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
 import { runsIntoRounding, sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -874,7 +874,7 @@ function slideFace(
         const event = past && flatFaceNormal(mesh, face) ? slidePastEvent(mesh, face, plan, distance, env, said) : null;
         if (event === 'refused') return 'refused';
         if (event) { past!.event = event; return 'carve-instead'; }
-        if (sliceBeneath(mesh, face, distance)) return 'done';
+        if (sliceBeneath(mesh, face, distance) || pullRoundPast(mesh, face, distance)) return 'done';
         return pastSlideReach(mesh, face, distance, said, env);
     }
     // Past where a flat face's outline runs into itself beside a leaning wall: it goes on in parts, or no further.

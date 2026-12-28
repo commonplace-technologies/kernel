@@ -262,13 +262,29 @@ function sectorOf(rims: readonly HalfEdge[], axis: Vector3, base: Vector3, size:
     return a.from.distanceTo(same) <= APPROXIMATION_REL ? a : null;
 }
 
-/** The closed cylinder of `radius` on `axis` from `at`, `length` long, its seam toward `seam`; `null` when it cannot be built. */
-function solidCylinder(at: Vector3, radius: number, axis: Vector3, seam: Vector3, length: number): HalfEdgeMesh | null {
+/**
+ * The shaft over an inner loop of a flat face (unit normal `normal`) pulled out by `travel`, where the loop is one whole circle
+ * and a cone stands on it: the cone goes on in its own slope through all the pull. `null` for any other loop, and where the cone comes to its tip on the way.
+ * @internal
+ */
+export function coneShaft(host: HalfEdgeMesh, loop: HalfEdge, normal: Vector3, travel: number): HalfEdgeMesh | null {
+    const { curve } = loop, frame = loop.twin?.face ? faceFrame(host, loop.twin.face) : null;
+    if (loop.next !== loop || curve.type !== 'arc' || frame?.kind !== 'cone' || frame.slope === 0) return null;
+    if (frame.axis.clone().normalize().cross(normal).length() > ANGULAR_RESOLUTION) return null;
+    // From a little behind the face to a little past the pull, so no cap of it lies in a cap of what is grown.
+    const slope = frame.slope * Math.sign(frame.axis.dot(normal)), over = travel / 4;
+    const from = curve.radius - slope * over, to = curve.radius + slope * (travel + over);
+    if (!(Math.min(from, to) > APPROXIMATION_REL * curve.radius)) return null;
+    return solidCylinder(curve.center.clone().addScaledVector(normal, -over), from, normal, loop.vertex.position.clone().sub(curve.center), travel + 2 * over, to / from);
+}
+
+/** The closed cylinder of `radius` on `axis` from `at`, `length` long, its seam toward `seam`, or the cone that ends `scale` times as wide; `null` when it cannot be built. */
+function solidCylinder(at: Vector3, radius: number, axis: Vector3, seam: Vector3, length: number, scale = 1): HalfEdgeMesh | null {
     const cylinder = new HalfEdgeMesh();
     try {
         const { face: disc } = cylinder.makeCircleEdge(at.clone(), radius, axis.clone(), seam.clone());
         const back = disc.outerLoop!.twin!;
-        cylinder.extrudeFace(disc, length);
+        cylinder.extrudeFace(disc, length, undefined, scale);
         closeBottomFromNullFaceLoop(cylinder, back);
     } catch {
         return null;
