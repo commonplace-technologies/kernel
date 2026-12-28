@@ -492,8 +492,9 @@ function findLoop(mesh: HalfEdgeMesh, seed: HalfEdge, opts: SheetOptions): HalfE
 
 /**
  * Move the origin of the detached wire `h` from its vertex to `to`.
+ * @internal
  */
-function moveWireOrigin(mesh: HalfEdgeMesh, h: HalfEdge, to: Vertex): void {
+export function moveWireOrigin(mesh: HalfEdgeMesh, h: HalfEdge, to: Vertex): void {
     const from = origin(h);
     if (from.halfEdge === h) {
         // (Alone in its ring, it may stand beside other fans of the corner.)

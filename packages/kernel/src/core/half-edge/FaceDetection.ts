@@ -68,7 +68,7 @@ import { FACE_PLANARITY_REL, planarityBand, scaleFor } from '../math/ScaleRelati
 import { degenerateLoopAreaFloorSq } from './DegenerateLoopFloor';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { isDetachedWire, threadedSuccessor } from './VertexRing';
-import { loopThreadsIntoOtherFaces, threadLoopFromRing } from './LoopThreading';
+import { loopThreadsIntoOtherFaces, takeLoop } from './LoopThreading';
 import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption, edgeStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
@@ -937,10 +937,8 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // Assign face to all edges.
         // ADR-109 phase 4: a loop the ring walk found through detached
         // wires (in no `.next` chain) is threaded now that it bounds a
-        // face. Recorded before the labels change what is detached.
-        const wasDetached = faceLoop.some(isDetachedWire);
-        for (const e of faceLoop) e.face = newFace;
-        if (wasDetached) threadLoopFromRing(mesh, faceLoop);
+        // face.
+        takeLoop(mesh, faceLoop, newFace);
         // An edge other uses share takes the new face into its ring.
         for (const e of faceLoop) if (edgeStoresRadialRing(e)) requireRadialEdgeOps('detectFace').resortAndPair(mesh, e);
         // Indexed once the loop is threaded: before, a loop found through

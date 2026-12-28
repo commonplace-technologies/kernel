@@ -17,11 +17,12 @@ import { edgeChainOffsetArcs, edgeChainOffsetCrosses, edgeChainOffsetFeasible, e
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { faceHoldingWire, vertexTouchesFace } from '../half-edge/FaceRegion';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
-import { bringPostsTogether } from '../half-edge/WiresTogether';
+import { verticesAt } from '../half-edge/CoincidentVertices';
+import { faceOnSweptCurve, sheetOnSweptLine } from '../half-edge/SweptQuad';
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
 import { isPlaneResolveRejection } from '../half-edge/PlaneResolve';
-import { edgeStoresRadialRing, facesAroundEdge } from '../half-edge/RadialRingCore';
+import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge } from '../half-edge/RadialRingCore';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { orientRailB } from '../verbs/skinVerb';
@@ -77,8 +78,11 @@ export function makeMovedCurveEdge(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vec
     const moved = carryCurve(he.curve, new Matrix4().makeTranslation(offset.x, offset.y, offset.z)) as ProfileCurve;
     const t0 = pointOnProfileCurve(moved, 0);
     const [v1, v2] = t0.distanceTo(aCopy.position) <= t0.distanceTo(bCopy.position) ? [aCopy, bCopy] : [bCopy, aCopy];
+    // (A corner the curve only passes near carries how far off it is; so does its copy.)
+    const { a, b } = edgeEndpoints(he);
+    for (const [from, to] of [[a, aCopy], [b, bCopy]]) if (from.tol !== undefined) to.tol = Math.max(from.tol, to.tol ?? 0);
     return skipFaceDetection
-        ? mesh.makeArcEdge(v1, v2, moved, true)
+        ? mesh.makeArcEdge(v1, v2, moved, true, true)
         : drawFilledFromArrangement(mesh, () => [mesh.makeArcEdge(v1, v2, moved)], true)[0];
 }
 
@@ -619,6 +623,77 @@ function existingFin(mesh: HalfEdgeMesh, rail: HalfEdge, delta: Vector3): Face |
 }
 
 /**
+ * Draw the moved copy of `rail`, whose posts `start` and `end` are drawn,
+ * and return the face it sweeps; `null` when none can be told. A curved
+ * edge's face goes on its known outline as the copy is drawn, a straight
+ * edge's is filled as drawn lines are, and set there when nothing filled it.
+ */
+function sweptFace(
+    mesh: HalfEdgeMesh, rail: HalfEdge, delta: Vector3, start: HalfEdge | undefined, end: HalfEdge | undefined, aCopy: Vertex, bCopy: Vertex,
+): Face | null {
+    // (Filling the plane can draw the edge again, so its place is read first.)
+    const { a, b } = edgeEndpoints(rail);
+    const foot: Foot = { a: a.position.clone(), b: b.position.clone(), middle: sampleHalfEdgeUniform(rail, 3, mesh)[1], type: rail.curve.type };
+    const named = (copy: readonly HalfEdge[]): Face | null => {
+        const id = mesh.halfEdges.get(rail.id) === rail ? faceBetweenEdgeAndCopy(mesh, rail, copy) : null;
+        return (id && mesh.faces.get(id)) || finStandingAt(mesh, foot, delta);
+    };
+    if (rail.curve.type === 'line') {
+        const copy = sketchDrawSegment(mesh, aCopy, bCopy);
+        return named(copy) ?? (start && end && [rail, start, end, ...copy].every((h) => mesh.halfEdges.get(h.id) === h) ? sheetOnSweptLine(mesh, rail, start, end, copy) : null);
+    }
+    const there = edgeLyingAt(mesh, { ...foot, a: aCopy.position, b: bCopy.position, middle: foot.middle.clone().add(delta) });
+    if (there && start && end) return faceOnSweptCurve(mesh, rail, start, end, there);
+    // (A copy that divides a face is drawn as any curve is.)
+    if (!start || !end || mesh.findCommonFace(aCopy, bCopy)) {
+        const copy = makeMovedCurveEdge(mesh, rail, delta, aCopy, bCopy);
+        return named([copy]) ?? (start && end ? faceOnSweptCurve(mesh, rail, start, end, copy) : null);
+    }
+    let face: Face | null = null;
+    drawFilledFromArrangement(mesh, () => {
+        const copy = makeMovedCurveEdge(mesh, rail, delta, aCopy, bCopy, true);
+        // (A straight edge there, so near the curve that it stands for it, is not its copy.)
+        if (copy.curve.type === rail.curve.type) face = faceOnSweptCurve(mesh, rail, start, end, copy);
+        return [copy];
+    }, true);
+    return face;
+}
+
+/** Where an edge to sweep lies: its ends, its middle and its kind of curve. */
+interface Foot { a: Vector3; b: Vector3; middle: Vector3; type: HalfEdge['curve']['type'] }
+
+/** The edges lying at `foot`, one half of each: corners parted at one point have an edge each. */
+function* edgesLyingAt(mesh: HalfEdgeMesh, foot: Foot): Generator<HalfEdge> {
+    const ends = new Set(verticesAt(mesh, foot.b));
+    for (const v of verticesAt(mesh, foot.a)) {
+        for (const h of collectVertexFans(v, mesh.loopWalkBound(), 'edgesLyingAt').flat()) {
+            // (Two arcs between the same corners are two edges.)
+            if (ends.has(h.vertex) && h.curve.type === foot.type
+                && sampleHalfEdgeUniform(h, 3, mesh)[1].distanceTo(foot.middle) <= activeWeldTolerance()) yield h;
+        }
+    }
+}
+
+/** The first of {@link edgesLyingAt}. */
+function edgeLyingAt(mesh: HalfEdgeMesh, foot: Foot): HalfEdge | null {
+    for (const h of edgesLyingAt(mesh, foot)) return h;
+    return null;
+}
+
+/**
+ * The fin under `delta` on any edge lying at `foot`: raised from a face's
+ * corner, a sheet can take a vertex of its own at the same point, and it
+ * then stands on an edge beside the one swept.
+ */
+function finStandingAt(mesh: HalfEdgeMesh, foot: Foot, delta: Vector3): Face | null {
+    for (const h of edgesLyingAt(mesh, foot)) {
+        const fin = existingFin(mesh, h, delta);
+        if (fin) return fin;
+    }
+    return null;
+}
+
+/**
  * The edge rung leaving the plane, and every free edge: the fin —
  * the ruled quad between the edge and its translated copy. Two
  * recipes, by whether the edge already bounds a face:
@@ -632,8 +707,10 @@ function existingFin(mesh: HalfEdgeMesh, rail: HalfEdge, delta: Vector3): Face |
  *  - **A face-bound edge** — drawn, as the Line tool would draw it:
  *    the two rulings from the edge's endpoints through
  *    `sketchDrawSegment`, then the copy edge closing the 4-cycle (a
- *    line through the same op; an arc via `makeArcEdge`, whose face
- *    detection closes it). Measured 2026-09-23: `loftBetweenEdges`
+ *    line through the same op, whose face the plane's fill makes; an arc
+ *    via `makeArcEdge`, whose face goes on the known outline, `SweptQuad`).
+ *    When that leaves no face, the face is set on corners of its own, and
+ *    when that cannot be either, the sweep is refused. Measured 2026-09-23: `loftBetweenEdges`
  *    splices its rulings into the endpoint rotations with
  *    `linkEdgePairAtVertex`, and at a vertex that already carries a
  *    face fan that splice threads the host's loop through the fin
@@ -648,11 +725,8 @@ function existingFin(mesh: HalfEdgeMesh, rail: HalfEdge, delta: Vector3): Face |
  *    face-less: `FaceRegion.faceHoldingWire`) is drawn the same way:
  *    the face's region runs along both its sides, so it is not a free
  *    rail, and the loose-edge loft would thread the face's loop through
- *    the fin (the tool fuzzer's `offset-overlap-null-label`). The
- *    result is what the Line tool draws there: the fin's face is not
- *    made while its base lies in a face (the live limitation "A wall
- *    closed only along edges that already have two faces is not
- *    made"), and where a ruling cannot be placed (a post from a slit's
+ *    the fin (the tool fuzzer's `offset-overlap-null-label`).
+ *    Where a ruling cannot be placed (a post from a slit's
  *    tip at a junction of wires) the sketch path refuses with its
  *    typed `NonManifoldRejection`.
  *
@@ -679,21 +753,27 @@ export function ladderFin(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vector3): st
     const there = existingFin(mesh, rail, delta);
     if (there) return there.id;
 
-    if (faceBound) {
+    // (The loft draws its own sides; where one is there already, swept from
+    // the next edge, the fin is drawn, and shares it.)
+    const topThere = [a, b].some((v) => mesh.findVertexAt(v.position.clone().add(delta)));
+    if (faceBound || (fullUse && topThere)) {
         const aCopy = vertexAt(mesh, a.position.clone().add(delta));
         const bCopy = vertexAt(mesh, b.position.clone().add(delta));
         if (aCopy === a || bCopy === b || aCopy === bCopy) {
             throw new Error('the offset copy lands on the edge itself.');
         }
-        const leaving = (v: Vertex, drawn: readonly HalfEdge[]): HalfEdge | undefined =>
-            drawn.flatMap((h) => (h.twin ? [h, h.twin] : [])).find((h) => h.twin!.vertex === v);
+        // (The post may be drawn from another corner at the same point.)
+        const leaving = (v: Vertex, drawn: readonly HalfEdge[]): HalfEdge | undefined => {
+            const out = drawn.flatMap((h) => (h.twin ? [h, h.twin] : []));
+            const beside = new Set(verticesAt(mesh, v.position, v));
+            return out.find((h) => h.twin!.vertex === v) ?? out.find((h) => beside.has(h.twin!.vertex));
+        };
         const [postA, postB] = [leaving(a, sketchDrawSegment(mesh, a, aCopy)), leaving(b, sketchDrawSegment(mesh, b, bCopy))];
-        // (Another wire at an end, between the rail and its post there, would keep the fin's loop open.)
-        if (rail.curve.type !== 'line' && rail.twin?.vertex === a && rail.vertex === b && postA && postB) bringPostsTogether(rail, postA, postB, mesh.loopWalkBound());
-        const copyEdges = rail.curve.type === 'line'
-            ? sketchDrawSegment(mesh, aCopy, bCopy)
-            : [makeMovedCurveEdge(mesh, rail, delta, aCopy, bCopy)];
-        return faceBetweenEdgeAndCopy(mesh, rail, copyEdges);
+        const faces = new Set(mesh.faces.keys());
+        const fin = sweptFace(mesh, rail, delta, postA, postB, aCopy, bCopy);
+        // (Faces a line across the fin divides it into are not named; no face at all is said.)
+        if (!fin && [...mesh.faces.keys()].every((id) => faces.has(id))) throw new Error('the kernel could not skin the edge to its offset copy.');
+        return fin?.id ?? null;
     }
 
     // A copy's end that lands on a vertex there already (the top corner

@@ -10,7 +10,7 @@
  * that face: both loops are broken (fuzz hunt bucket fbecf17b68, a loop of
  * lines and a Bézier closed through a box's top corner).
  */
-import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing } from './VertexRingWalk';
 import { isDetachedWire, threadVertexFromRing } from './VertexRing';
 
@@ -33,7 +33,7 @@ export function loopThreadsIntoOtherFaces(loop: readonly HalfEdge[], bound: numb
         const v = e.vertex;
         if (seen.has(v)) continue;
         seen.add(v);
-        const ring = collectVertexRing(v, bound, 'loopThreadsIntoOtherFaces').filter(live);
+        const ring = collectVertexRing(v, bound, 'loopThreadsIntoOtherFaces', e.twin).filter(live);
         if (ring.length < 2) continue;
         for (let i = 0; i < ring.length; i++) {
             const x = ring[i];
@@ -63,4 +63,17 @@ export function threadLoopFromRing(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]
         seen.add(e.vertex);
         threadVertexFromRing(e.vertex, bound, 'detectFace', e.twin);
     }
+}
+
+/**
+ * Give the half-edges of `loop` to `face`, and thread the loop when it was
+ * found through detached wires, which are in no `.next` chain
+ * ({@link threadLoopFromRing}). What is detached is read before the labels
+ * change it.
+ * @internal
+ */
+export function takeLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], face: Face): void {
+    const wasDetached = loop.some(isDetachedWire);
+    for (const e of loop) e.face = face;
+    if (wasDetached) threadLoopFromRing(mesh, loop);
 }
