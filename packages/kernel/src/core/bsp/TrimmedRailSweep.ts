@@ -37,7 +37,7 @@ import { imprintDevelopedCircle } from '../half-edge/DevelopedCircleImprint';
 import { railPairOfFace } from '../half-edge/RailPairOfFace';
 import { offsetRailPair, projectToRailPair, railPairScale } from '../math/RailPairSurface';
 import { railPairPoint } from '../math/RailPairEval';
-import { sweepableDecals } from '../half-edge/SweptDecals';
+import { sweepableDecals, withoutDecals } from '../half-edge/SweptDecals';
 import {
     planTrimmedRailSweep,
     type SweepPlan,
@@ -295,26 +295,6 @@ export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: n
         }
     }
     return swept;
-}
-
-/**
- * A copy of `mesh` with each decal disc in `discs` gone: its rim, its one
- * vertex, and the hole it left in its host.
- */
-function withoutDecals(mesh: HalfEdgeMesh, discs: readonly Face[]): HalfEdgeMesh {
-    type Rec = { id: string };
-    const json = mesh.toJSON() as { vertices: Rec[]; halfEdges: Rec[]; faces: Array<Rec & { innerLoops: string[] }> };
-    const faces = new Set(discs.map((f) => f.id));
-    const edges = new Set(discs.flatMap((f) => [f.outerLoop!.id, f.outerLoop!.twin!.id]));
-    const vertices = new Set(discs.map((f) => f.outerLoop!.vertex.id));
-    const out = new HalfEdgeMesh();
-    out.fromJSON({
-        ...json,
-        vertices: json.vertices.filter((v) => !vertices.has(v.id)),
-        halfEdges: json.halfEdges.filter((h) => !edges.has(h.id)),
-        faces: json.faces.filter((f) => !faces.has(f.id)).map((f) => ({ ...f, innerLoops: f.innerLoops.filter((id) => !edges.has(id)) })),
-    });
-    return out;
 }
 
 function sweepBare(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailSweepResult {

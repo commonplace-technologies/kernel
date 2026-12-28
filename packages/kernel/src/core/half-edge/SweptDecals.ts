@@ -4,7 +4,7 @@
  * (`sweepTrimmedRailFace`).
  * @internal
  */
-import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { DevelopedArc } from './EdgeCurve';
 
 /**
@@ -33,3 +33,47 @@ export function sweepableDecals(mesh: HalfEdgeMesh, face: Face): Array<{ disc: F
     }
     return out;
 }
+
+/**
+ * A copy of `mesh` with each decal disc in `discs` gone: its rim, its one
+ * vertex, and the hole it left in its host.
+ * @internal
+ */
+export function withoutDecals(mesh: HalfEdgeMesh, discs: readonly Face[]): HalfEdgeMesh {
+    type Rec = { id: string };
+    const json = mesh.toJSON() as { vertices: Rec[]; halfEdges: Rec[]; faces: Array<Rec & { innerLoops: string[] }> };
+    const faces = new Set(discs.map((f) => f.id));
+    const edges = new Set(discs.flatMap((f) => [f.outerLoop!.id, f.outerLoop!.twin!.id]));
+    const vertices = new Set(discs.map((f) => f.outerLoop!.vertex.id));
+    const out = new HalfEdgeMesh();
+    out.fromJSON({
+        ...json,
+        vertices: json.vertices.filter((v) => !vertices.has(v.id)),
+        halfEdges: json.halfEdges.filter((h) => !edges.has(h.id)),
+        faces: json.faces.filter((f) => !faces.has(f.id)).map((f) => ({ ...f, innerLoops: f.innerLoops.filter((id) => !edges.has(id)) })),
+    });
+    return out;
+}
+
+/**
+ * May a push of `face` by `distance`, past what the direct op takes, be
+ * swept with its decals? Only when every decal is one the sweep carries,
+ * and a decal is not what stops the direct op short of `distance`: the
+ * wall without its decals would still not take it there. A decal that
+ * would reach the outline stops the push, as it does below the sweep.
+ * @internal
+ */
+export function decalsLetSweep(
+    mesh: HalfEdgeMesh,
+    face: Face,
+    distance: number,
+    limits: (mesh: HalfEdgeMesh, face: Face) => { ownFront: number; ownBack: number },
+): boolean {
+    const decals = sweepableDecals(mesh, face);
+    if (!decals) return false;
+    if (decals.length === 0) return true;
+    const bare = withoutDecals(mesh, decals.map((d) => d.disc));
+    const free = limits(bare, bare.faces.get(face.id)!);
+    return Math.abs(distance) >= (distance > 0 ? free.ownFront : free.ownBack);
+}
+

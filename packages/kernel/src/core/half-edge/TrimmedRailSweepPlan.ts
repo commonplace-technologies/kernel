@@ -48,7 +48,7 @@
  */
 import { faceHasSharedEdge } from './RadialRingCore';
 import { collectVertexRing } from './VertexRing';
-export { sweepableDecals } from './SweptDecals';
+export { sweepableDecals, decalsLetSweep } from './SweptDecals';
 import { railPairOfFace } from './RailPairOfFace';
 import { railPairAsCircles } from './RailPairCircles';
 import { Vector3 } from '../math/linear';
