@@ -36,12 +36,22 @@ function roundBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, a
     return out.length() <= TOLERANCES.planeResolveAgreement * cut.radius ? undefined : { center, radius: cut.radius, low, out: out.normalize() };
 }
 
-/** Where a corner at `at` stands `distance` further along `n`, round the circle `round` if there is one; `null` past where that turns back. */
-function cornerAt(at: Vector3, round: Round | null, n: Vector3, distance: number): Vector3 | null {
-    if (!round) return at.clone().addScaledVector(n, distance);
-    const high = round.low + distance, under = round.radius * round.radius - high * high;
-    return high >= round.radius || under <= 0 ? null : round.center.clone().addScaledVector(n, high).addScaledVector(round.out, Math.sqrt(under));
+/**
+ * The way of a corner from `at` to `distance` further along `n`, round the circle `round` if there is one, and
+ * straight on from where that is upright (its tangent across the push): the points it passes, each with the
+ * center it is reached round. `null` where it would turn back into the face.
+ */
+function wayOf(at: Vector3, round: Round | null, n: Vector3, distance: number, opens: boolean): Stop[] | null {
+    if (!round) return [{ to: at.clone().addScaledVector(n, distance), center: null }];
+    const { center, radius, low, out } = round, high = low + distance, under = radius * radius - high * high;
+    if (high < radius && under > 0) return [{ to: center.clone().addScaledVector(n, high).addScaledVector(out, Math.sqrt(under)), center }];
+    if (!opens) return null;
+    const upright = center.clone().addScaledVector(n, radius), past = high - radius;
+    return [{ to: upright, center }, ...(past > TOLERANCES.planeResolveAgreement * radius ? [{ to: upright.clone().addScaledVector(n, past), center: null }] : [])];
 }
+
+/** A point on the way of a corner, and the center it is reached round (`null` on a straight line). */
+interface Stop { readonly to: Vector3; readonly center: Vector3 | null }
 
 /** How far on the corner that runs round `round` comes to the line along the push through `other`; `null` where it moves away from it. */
 function meetsLineAt(round: Round, at: Vector3, other: Vector3): number | null {
@@ -81,13 +91,17 @@ export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: n
     // As far as the line, but for rounding, is onto it.
     const lands = meetAt !== null && Math.abs(distance - meetAt) <= APPROXIMATION_REL * meetAt;
     if (meetAt !== null && distance > meetAt && !lands) return { meetAt };
-    const [up, down] = lands ? [null, cornerAt(b, null, n, meetAt)] : [cornerAt(a, ra, n, distance), cornerAt(b, rb, n, distance)];
-    if (!down || (!up && !lands)) return null;
-    const width = b.clone().sub(a);
-    if (up && down.clone().sub(up).dot(width) <= TOLERANCES.planeResolveAgreement * width.lengthSq()) return null;
-    const wound = width.cross(n).normalize(), top = up ?? down;
-    const corners = [a, b, down, ...(up ? [up] : [])];
-    const curves = [stretch(a, b, null, wound), stretch(b, down, rb?.center ?? null, wound), ...(up ? [stretch(down, up, null, wound)] : []), stretch(top, a, ra.center, wound)];
+    const width = b.clone().sub(a), opens = (r: Round | null, across: Vector3): boolean => !!r && r.out.dot(across) > 0;
+    const up = lands ? [] : wayOf(a, ra, n, distance, opens(ra, width));
+    const down = wayOf(b, rb, n, lands ? meetAt : distance, opens(rb, width.clone().negate()));
+    if (!up || !down) return null;
+    const last = down[down.length - 1].to, top = up.length > 0 ? up[up.length - 1].to : last;
+    if (!lands && last.clone().sub(top).dot(width) <= TOLERANCES.planeResolveAgreement * width.lengthSq()) return null;
+    const wound = width.cross(n).normalize();
+    // Out along one side, over, and back along the other.
+    const corners = [a, b, ...down.map((s) => s.to), ...up.map((s) => s.to).reverse()];
+    const centers = [null, ...down.map((s) => s.center), ...(lands ? [] : [null]), ...(lands ? [ra.center] : up.map((s) => s.center).reverse())];
+    const curves = corners.map((p, i) => stretch(p, corners[(i + 1) % corners.length], centers[i], wound));
     const solid = new Mesh();
     addCurvedPolygonPrismShell(solid, corners, curves, wound.dot(axis) * long);
     return { solid };
