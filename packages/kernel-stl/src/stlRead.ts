@@ -328,8 +328,10 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
             const text = writeStlBrepStep(brep, stepUnit, tol, name);
             report.step = text;
             const read = readStep(new TextEncoder().encode(text), { wholeBodies: true });
-            // The shells in the order written: each falls back to its component's own triangles, and each is a
-            // definition of its own, so that one the checker refuses goes back to its triangles alone.
+            // The closed shells in the order written, then the open ones, which the reader keeps apart as surfaces: each
+            // falls back to its component's own triangles, and each is a definition of its own, so that one the checker
+            // refuses goes back to its triangles alone.
+            const components = [true, false].flatMap((closed) => brep.shellComponent.filter((_, i) => brep.shells[i].closed === closed));
             const shells = read.ir.definitions.flatMap((d) => d.shells ?? []);
             if (shells.length === brep.shells.length) {
                 let k = 0;
@@ -337,7 +339,7 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
                     const instances = read.ir.instances.filter((i) => i.definition === d.id);
                     let looseFaces = d.faces;
                     (d.shells ?? []).forEach((sh: ImportShell, j) => {
-                        const component = brep.shellComponent[k++];
+                        const component = components[k++];
                         // A shell the reader stopped on comes back empty: its component keeps its triangles.
                         if (!sh.faces.length) {
                             leftOver.push(component);

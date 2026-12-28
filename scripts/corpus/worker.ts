@@ -43,6 +43,7 @@ import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuer
 import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 import { modelOf } from '../../packages/kernel/src/core/Model';
 import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
+import { APPROXIMATION_REL } from '../../packages/kernel/src/core/math/tolerances/basis';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -257,18 +258,29 @@ async function subtractBoxStep(model: Model, size: number): Promise<Record<strin
     return out;
 }
 
-/** Polygons a push must add per curved face it loses before the loss reads as faceting. */
+/** Polygons a push must add, in planes the part had no face in, per curved face it loses before the loss reads as faceting. */
 const FACETS_PER_CURVED_FACE = 8;
 
-function faceCounts(mesh: HalfEdgeMesh): { curved: number; polygons: number } {
+/** A mesh's curved faces, counted, and its flat ones: each one's plane, and whether straight edges bound it. */
+function facesOf(mesh: HalfEdgeMesh): { curved: number; flat: { n: Vec; at: Vec; polygon: boolean }[] } {
     const q = kernelQuery(mesh);
-    let curved = 0, polygons = 0;
+    let curved = 0;
+    const flat: { n: Vec; at: Vec; polygon: boolean }[] = [];
     for (const id of q.faceIds()) {
         const f = q.face(id)!;
+        const corner = f.outline.length > 0 ? q.position(f.outline[0]) : null;
         if (!f.flat) curved++;
-        else if (f.edgeIds.every((e) => q.edge(e)?.curve === 'line')) polygons++;
+        else if (f.normal && corner) flat.push({ n: [...f.normal] as Vec, at: [...corner] as Vec, polygon: f.edgeIds.every((e) => q.edge(e)?.curve === 'line') });
     }
-    return { curved, polygons };
+    return { curved, flat };
+}
+
+/** How many polygons of `after` lie in no plane that a flat face of `before` lies in: what a curved face comes back as when it is faceted. */
+function newPolygons(before: ReturnType<typeof facesOf>, after: ReturnType<typeof facesOf>, size: number): number {
+    const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    return after.flat.filter(({ n, at, polygon }) => polygon && !before.flat.some((o) =>
+        Math.hypot(...n.map((v, k) => v - Math.sign(dot(n, o.n)) * o.n[k])) <= APPROXIMATION_REL
+        && Math.abs(dot(o.n, at) - dot(o.n, o.at)) <= APPROXIMATION_REL * size)).length;
 }
 
 /**
@@ -297,16 +309,16 @@ async function pushFacesStep(model: Model, faces: number, distance: number): Pro
                 const key = `push#${i}.${j}${sign > 0 ? '+' : '-'}`;
                 const host = mesh.clone();
                 const problemsBefore = problemsOf(host, closed);
-                const countsBefore = faceCounts(host);
+                const facesBefore = facesOf(host);
                 const volBefore = closed ? volumeOf(host) : null;
                 const r = await offset(meshVerbContext(host), { mode: 'push', faceIds: [faceId], distance: sign * d });
                 if (!r.ok) { out[key] = { status: 'refused', detail: r.error?.code ?? 'unknown' }; continue; }
                 const added = [...problemsOf(host, closed)].filter((p) => !problemsBefore.has(p));
-                const countsAfter = faceCounts(host);
-                const lost = countsBefore.curved - countsAfter.curved;
+                const facesAfter = facesOf(host);
+                const lost = facesBefore.curved - facesAfter.curved;
                 const volAfter = closed ? volumeOf(host) : null;
                 if (added.length) out[key] = { status: 'wrong', detail: `validator: ${added[0]}` };
-                else if (lost > 0 && countsAfter.polygons - countsBefore.polygons >= FACETS_PER_CURVED_FACE * lost) out[key] = { status: 'wrong', detail: 'faceted' };
+                else if (lost > 0 && newPolygons(facesBefore, facesAfter, d / distance) >= FACETS_PER_CURVED_FACE * lost) out[key] = { status: 'wrong', detail: 'faceted' };
                 else if (volBefore !== null && volAfter !== null && sign * (volAfter - volBefore) < -1e-6 * Math.abs(volBefore)) out[key] = { status: 'wrong', detail: 'volume moved the wrong way' };
                 else out[key] = { status: 'ok' };
             }

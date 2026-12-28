@@ -657,7 +657,7 @@ function readStepFrom(bytes: Uint8Array, options: StepReadOptions): StepRead {
                             // file's triangles stand in for it. Anything else that stops it (or stops this) refuses it.
                             if (!(err instanceof StepUnsupported) || body.some((b) => linkedFromTessellation.has(b))) throw err;
                             if (options.wholeBodies) {
-                                shells.push({ vertices: [], edges: [], faces: [], fallback: [] });
+                                (e.type === 'SHELL_BASED_SURFACE_MODEL' ? sheets : shells).push({ vertices: [], edges: [], faces: [], fallback: [] });
                                 continue;
                             }
                             // Exact without the few faces that stop it, when that is all: the rest stays exact.
