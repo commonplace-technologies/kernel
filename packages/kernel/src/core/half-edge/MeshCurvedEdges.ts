@@ -319,7 +319,7 @@ function onFootOnly(mesh: HalfEdgeMesh, v: Vertex, arc: ArcCurve): boolean {
  *
  * @internal
  */
-function coincidentArcEdge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, arc: ArcCurve): HalfEdge | null {
+export function coincidentArcEdge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, arc: ArcCurve): HalfEdge | null {
     const existing = mesh.findHalfEdge(v1, v2);
     if (!existing || !isArc(existing.curve)) return null;
     if (!arcsShareCircle(existing.curve, arc)) return null;
