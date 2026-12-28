@@ -69,3 +69,14 @@ describe('a face that would narrow to a line behind the part', () => {
         expect(mesh.faces.size).toBe(8);
     });
 });
+
+describe('a face beside one that slopes from it by 0.28 degrees (DeepCAD 0057-00576154)', () => {
+    it('is cut straight down past where that slope would cross it, where the caller asks for straight sides', async () => {
+        // The top is level from y = 0 to 8, and rises from there to y = 13.
+        const mesh = prism([[0, 0], [13, 0], [13, 4 + 5 * Math.tan(0.28 * Math.PI / 180)], [8, 4], [0, 4]], 0, 6), start = computeSignedVolume(mesh);
+        const top = [...mesh.faces.values()].find((f) => (flatFaceNormal(mesh, f)?.normalize().z ?? 0) > 1 - 1e-12)!;
+        expect((await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [top.id], distance: -1 }, { sides: 'straight' })).ok).toBe(true);
+        expect(start - computeSignedVolume(mesh)).toBeCloseTo(8 * 6, 6);
+        expect(validateMesh(mesh, '+1', { expectClosed: true, checkFacesMeet: true })).toEqual([]);
+    });
+});
