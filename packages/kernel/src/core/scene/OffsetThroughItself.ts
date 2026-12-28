@@ -308,14 +308,19 @@ function slabOf(
     const copy = copyId ? sheet.faces.get(copyId) : undefined;
     if (!copy || sheet.faces.size !== 1) return null;
     for (const h of sheet.halfEdges.values()) if (h.face !== copy && h.twin?.face !== copy) return null;
-    // The copy is held exact: a read part's edge tolerance is capped by its
+    // The copy's edges are held exact: a read part's edge tolerance is capped by its
     // body's size (ADR-126 D2), which the lone face's is not, so the copy
     // would fail rule 35 for what the solid carries. The Boolean reads the
     // solid's own tolerances where the two meet.
     for (const h of sheet.halfEdges.values()) h.tol = undefined;
-    for (const v of sheet.vertices.values()) v.tol = undefined;
     const quiet: OffsetNoticeEnv = { notify: () => undefined, warn: () => undefined, formatDistance: String };
-    const r = apply(sheet, { ...input, faceId: copyId!, startState: snapshotForRestore(sheet) }, quiet);
-    if (!r.applied || !r.executed || !r.top) return null;
-    return { mesh: sheet, topId: r.top.id };
+    const slab = (): { mesh: HalfEdgeMesh; topId: string } | null => {
+        const r = apply(sheet, { ...input, faceId: copyId!, startState: snapshotForRestore(sheet) }, quiet);
+        return r.applied && r.executed && r.top ? { mesh: sheet, topId: r.top.id } : null;
+    };
+    // A corner's is kept where the slab builds with it (a curve ends off the corner by as much), and dropped where not.
+    const loose = [...sheet.vertices.values()].some((v) => v.tol !== undefined), kept = loose ? slab() : null;
+    if (kept) return kept;
+    for (const v of sheet.vertices.values()) v.tol = undefined;
+    return slab();
 }

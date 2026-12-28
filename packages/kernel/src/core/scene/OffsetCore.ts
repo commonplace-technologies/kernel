@@ -57,6 +57,7 @@ import { closedShell } from '../half-edge/HingeLine';
 import { pushThroughItself } from './OffsetThroughItself';
 import { withCappedSheet } from './OffsetCappedSheet';
 import { withJoinedArcs } from './OffsetJoinedArcs';
+import { withSheetsAside } from './OffsetSheetsAside';
 import { pushStop } from './PushStop';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
@@ -295,7 +296,7 @@ export function faceOffsetStep(
 ): FaceOffsetStepResult {
     // A face of an open sheet refused where a solid's would build is tried on the sheet capped (`OffsetCappedSheet`).
     // One beside a circle held as several arcs is tried on the circle whole (`OffsetJoinedArcs`).
-    return withJoinedArcs(mesh, input, env, (m, i, e) => withCappedSheet(m, i, e, faceOffsetStepOnce));
+    return withJoinedArcs(mesh, input, env, (m, i, e) => withSheetsAside(m, i, e, (n, j, f) => withCappedSheet(n, j, f, faceOffsetStepOnce)));
 }
 
 /** {@link faceOffsetStep} on the mesh as it is. */
