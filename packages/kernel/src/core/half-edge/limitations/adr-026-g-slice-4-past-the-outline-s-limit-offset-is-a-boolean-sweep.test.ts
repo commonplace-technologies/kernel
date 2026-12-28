@@ -11,9 +11,11 @@ import { loadExactBooleanEngine, meshDifference, meshUnion } from '../../bsp/Mes
 import { emptyRefitReport } from '../../bsp/RefitReportStart';
 import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
+import { drawWindow } from '../HostedWallCopy';
+import { isSurfaceTrim } from '../EdgeCurve';
 
 // The limitations list: the same entry, "Past the outline's limit a Boolean sweep takes over (slice 4)".
-describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; an L-shaped or stepped void or boss is swept; a decal rides; windows and outward collisions stay refused', () => {
+describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; an L-shaped or stepped void or boss is swept; a decal or window rides; outward collisions stay refused', () => {
     beforeAll(async () => {
         await loadDevelopedArcEvaluator();
         await loadExactBooleanEngine();
@@ -68,6 +70,40 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         // Its rim vertex on the radius-2 wall, at the center's height (start angle 0: along the rulings' turn).
         expect(Math.hypot(rim.vertex.position.x, rim.vertex.position.y)).toBeCloseTo(2, 9);
         expect(rim.vertex.position.z).toBeCloseTo(0.4 * H, 9);
+        expect(Math.abs(computeSignedVolume(r.mesh) - computeSignedVolume(bare.mesh))).toBeLessThan(1e-9 * computeSignedVolume(bare.mesh));
+    }, 240_000);
+
+    it('a wall carrying a window, pushed past its outline: the window is drawn again on the moved wall, its corners at the same rulings and heights', () => {
+        const { mesh, wall } = notchedWall();
+        const bare = sweepTrimmedRailFace(notchedWall().mesh, notchedWall().wall, -3);
+        if (!bare.ok) throw new Error(`${bare.reason}: ${bare.detail}`);
+        // A window on the side away from the notch, drawn as the Line tool draws it.
+        const at = (theta: number, z: number) => new Vector3(R * Math.cos(theta), R * Math.sin(theta), z);
+        const corners = [at(-0.3, 2), at(0.3, 2), at(0.3, 4), at(-0.3, 4)];
+        const drawn = drawWindow(mesh, wall, corners);
+        if (typeof drawn === 'string') throw new Error(drawn);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(planOffset(mesh, wall, -3).kind).toBe('rail-sweep');
+        const r = sweepTrimmedRailFace(mesh, wall, -3);
+        if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        const panes = [...r.mesh.faces.values()].filter((f) => f.surface.kind === 'host-patch');
+        expect(panes).toHaveLength(1);
+        const pane = panes[0];
+        if (pane.surface.kind !== 'host-patch') throw new Error('not a pane');
+        expect(r.wallFaceIds).toContain(pane.surface.hostFaceId);
+        // Each corner on the radius-2 wall, on its ruling, at its height.
+        const got = r.mesh.getFaceEdges(pane, 'outer').map((h) => h.vertex.position);
+        expect(got).toHaveLength(4);
+        for (const c of corners) {
+            const twin = got.find((p) => Math.abs(p.z - c.z) < 1e-9 && Math.abs(Math.atan2(p.y, p.x) - Math.atan2(c.y, c.x)) < 1e-9);
+            expect(twin).toBeDefined();
+            expect(Math.hypot(twin!.x, twin!.y)).toBeCloseTo(2, 9);
+        }
+        // The sill and head are trims on the moved wall.
+        const trims = r.mesh.getFaceEdges(pane, 'outer').filter((h) => isSurfaceTrim(h.curve));
+        expect(trims).toHaveLength(2);
+        for (const h of trims) expect(isSurfaceTrim(h.curve) && h.curve.hostFaceId).toBe(pane.surface.hostFaceId);
         expect(Math.abs(computeSignedVolume(r.mesh) - computeSignedVolume(bare.mesh))).toBeLessThan(1e-9 * computeSignedVolume(bare.mesh));
     }, 240_000);
 
