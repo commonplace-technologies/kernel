@@ -19,7 +19,8 @@
 //
 // A suite's record (test-models/corpus/<suite>/record.json) holds each
 // case's step outcomes on the last run that wrote it. The run fails when a
-// step the record holds as `ok` comes out otherwise, when a Boolean's
+// step the record holds as `ok` comes out otherwise, when one it holds as
+// refused comes out wrong, when a Boolean's
 // exact result comes from the fallback engine or faceted, or when a step the
 // record holds, whatever its outcome, is not run at all (an earlier step
 // threw or timed out) and the suite's not-run-set-aside.json does not list
@@ -162,6 +163,7 @@ function compare(run, record, notRun = {}) {
             const at = `${c.id} ${key}`;
             if (!w) { if (o.status !== 'ok') held.push([at, `${describe(o)} (new)`]); continue; }
             if (w.status === 'ok' && o.status !== 'ok') regressed.push([at, `was ok, now ${describe(o)}`]);
+            else if (w.status === 'refused' && o.status === 'wrong') regressed.push([at, `was refused, now ${describe(o)}`]);
             else if (w.status === 'near' && o.status === 'wrong') regressed.push([at, `was near the reference, now ${describe(o)}`]);
             else if (w.status === 'ok' && w.engine === 'exact' && (o.engine === 'bsp' || o.engine === 'refitted')) regressed.push([at, 'was exact, now from the fallback engine']);
             else if (w.status === 'ok' && (o.faceted ?? 0) > (w.faceted ?? 0)) regressed.push([at, `faceted faces ${w.faceted ?? 0} → ${o.faceted}`]);

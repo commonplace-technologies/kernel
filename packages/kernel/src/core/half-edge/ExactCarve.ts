@@ -26,7 +26,8 @@ import { toleranceContext } from '../ToleranceContext';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
+import { vertexTolerance } from './ToleranceOps';
 import { sampleHalfEdgeAtParameters, selfLoopArcForward } from './EdgeTessellation';
 import { flatFaceNormal } from './FaceRegion';
 import { addCurvedPolygonPrismShell, closeBottomFromNullFaceLoop, reverseEdgeCurve } from './CuboidBuilder';
@@ -255,6 +256,7 @@ function ellipseDisc(mesh: HalfEdgeMesh, e: EllipseCurve, normal: Vector3, seam:
  */
 function loopPrism(loop: readonly HalfEdge[], distance: number, shift = new Vector3()): HalfEdgeMesh | null {
     let pieces: OutlinePiece[] = [];
+    const loose: Vertex[] = []; // the tolerant corners a curve ends at
     if (loop.length === 1) {
         const disc = discPieces(loop[0]);
         if (!disc) return null;
@@ -267,6 +269,7 @@ function loopPrism(loop: readonly HalfEdge[], distance: number, shift = new Vect
         if (he.curve.type === 'line') { pieces.push({ from: from.clone(), curve: null }); continue; }
         const start = curveStart(he.curve);
         if (!start || from.equals(to)) return null;
+        for (const v of [he.twin!.vertex, he.vertex]) if (vertexTolerance(v) > 0) loose.push(v);
         pieces.push({ from: from.clone(), curve: start.distanceToSquared(from) <= start.distanceToSquared(to) ? edgeCurveToJSON(he.curve) : reverseEdgeCurve(edgeCurveToJSON(he.curve)) });
     }
     if (pieces.length < 3) pieces = pieces.flatMap(halved);
@@ -287,7 +290,25 @@ function loopPrism(loop: readonly HalfEdge[], distance: number, shift = new Vect
     } catch {
         return null;
     }
+    if (loose.length > 0) keepCornerTolerance(prism, pieces.map((p) => p.from.clone().add(shift)), loose, shift);
     return prism;
+}
+
+/**
+ * A curve that ends off a tolerant corner of the face ends as far off the
+ * prism's two copies of that corner: each is given the corner's tolerance,
+ * or the prism reads as broken and the exact Boolean refuses it.
+ */
+function keepCornerTolerance(prism: HalfEdgeMesh, corners: readonly Vector3[], loose: readonly Vertex[], shift: Vector3): void {
+    const base = new Set([...prism.vertices.values()].filter((v) => corners.some((c) => c.equals(v.position))));
+    for (const corner of loose) {
+        const at = corner.position.clone().add(shift), tol = vertexTolerance(corner);
+        for (const h of prism.halfEdges.values()) {
+            const from = h.twin!.vertex;
+            // The edge up from the corner's copy in the base to its copy in the cap.
+            if (base.has(from) && !base.has(h.vertex) && from.position.equals(at)) from.tol = h.vertex.tol = tol;
+        }
+    }
 }
 
 /** How many times {@link loopPrism} halves every piece of an outline whose corners wind against it. */

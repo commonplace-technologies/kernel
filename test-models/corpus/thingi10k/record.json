@@ -56,7 +56,7 @@
   "48419": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"ok","detail":"163 planes, 3 cylinders, 0 cones, 0 spheres, 0 tori, 0 facets; volume 1.1e-3 off the triangles'"}},
   "509309": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"1 of 1 pieces as triangles (the fitted shell did not pass its checks); 681 planes, 130 cylinders, 139 cones, 0 spheres, 2 tori, 1280 facets"}},
   "53434": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"ok","detail":"42 planes, 15 cylinders, 0 cones, 0 spheres, 0 tori, 48 facets; volume 1.5e-6 off the triangles'"}},
-  "53449": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"31 of 31 pieces as triangles (the STEP reader did not read the fitted shell back); 1230 planes, 149 cylinders, 12 cones, 13 spheres, 2 tori, 1634 facets"}},
+  "53449": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"3 of 31 pieces open; 988 planes, 145 cylinders, 12 cones, 13 spheres, 5 tori, 670 facets"}},
   "548867": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"1 of 1 pieces as triangles (the STEP reader did not read the fitted shell back); 1533 planes, 980 cylinders, 337 cones, 35 spheres, 53 tori, 1996 facets"}},
   "567029": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"ok","detail":"14 planes, 0 cylinders, 0 cones, 0 spheres, 0 tori, 0 facets; volume 0.0e+0 off the triangles'"}},
   "567038": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"ok","detail":"295 planes, 69 cylinders, 12 cones, 0 spheres, 7 tori, 86 facets; volume 1.2e-4 off the triangles'"}},

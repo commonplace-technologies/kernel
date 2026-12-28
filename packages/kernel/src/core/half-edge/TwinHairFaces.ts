@@ -51,18 +51,26 @@ function offSurface(mesh: HalfEdgeMesh, f: Face): ((p: Vector3) => number | null
  * tolerance `band`: every point between the sides lies on both faces. The
  * strip's width does not tell: two surfaces that part at a shallow angle
  * are within a tolerance of each other for many (`ImprintRimSlivers.ts`).
+ * But where both faces are flat and in one plane to the weld `tol`, a strip
+ * wider than the bands of both its sides is a piece both solids have (ABC
+ * 00063715: a disc's rim cut in beside a letter's outline).
  */
-function areOneStrip(a: HalfEdgeMesh, f: Hair, b: HalfEdgeMesh, g: Hair, band: number): boolean {
+function areOneStrip(a: HalfEdgeMesh, f: Hair, b: HalfEdgeMesh, g: Hair, band: number, tol: number): boolean {
     const offA = offSurface(a, f.drop.face!), offB = offSurface(b, g.drop.face!);
+    const flat = f.drop.face!.surface.kind === 'planar' && g.drop.face!.surface.kind === 'planar';
+    let width = 0, apart = 0;
     return !!offA && !!offB && sampleHalfEdgeUniform(f.drop, SIDE_SAMPLES, a).every((p) => {
         const foot = nearestOnEdge(a, f.keep, p);
         if (!foot) return false;
+        width = Math.max(width, foot.distanceTo(p));
         for (let k = 0; k <= STRIP_SAMPLES; k++) {
             const q = foot.clone().lerp(p, k / STRIP_SAMPLES);
-            if ((offA(q) ?? Infinity) > band || (offB(q) ?? Infinity) > band) return false;
+            const off = Math.max(offA(q) ?? Infinity, offB(q) ?? Infinity);
+            if (off > band) return false;
+            apart = Math.max(apart, off);
         }
         return true;
-    });
+    }) && (!flat || width <= 2 * band || apart > tol);
 }
 
 /** Fold `f` away in its mesh, its short side to the end the kept side has. */
@@ -98,7 +106,7 @@ export function foldTwinHairs(a: HalfEdgeMesh, b: HalfEdgeMesh, partners: Readon
             const g = face ? sidesAt(b, on(k), band) : null;
             if (!g || !!g.short !== !!s || (s && g.short !== on(s))) continue;
             const other: Hair = { keep: on(k), drop: on(d), short: g.short };
-            if (!areOneStrip(a, f, b, other, band)) continue;
+            if (!areOneStrip(a, f, b, other, band, tol)) continue;
             if (fold(a, f, 2 * band) && fold(b, other, 2 * band)) n++;
         }
     }

@@ -25,8 +25,16 @@ import type { OffsetNotice } from './OffsetNotice';
 import { restoreStart, type OffsetStepEnv } from './OffsetStepEnv';
 import type { FaceOffsetInput, FaceOffsetStepResult } from './OffsetCore';
 
-type StepInput = Omit<FaceOffsetInput, 'faceId' | 'startState'> & { faceId: string | null; startState: unknown; metadata: OffsetGestureMetadata };
-type Step = (mesh: HalfEdgeMesh, input: StepInput, env: OffsetStepEnv) => FaceOffsetStepResult;
+/**
+ * What a face's push is run on.
+ * @internal
+ */
+export type StepInput = Omit<FaceOffsetInput, 'faceId' | 'startState'> & { faceId: string | null; startState: unknown; metadata: OffsetGestureMetadata };
+/**
+ * One push of a face.
+ * @internal
+ */
+export type Step = (mesh: HalfEdgeMesh, input: StepInput, env: OffsetStepEnv) => FaceOffsetStepResult;
 
 /** The refusals a capped sheet is tried for: the slide's event past which only a solid is built. */
 const CAPPED_FOR = new Set(['too-far']);

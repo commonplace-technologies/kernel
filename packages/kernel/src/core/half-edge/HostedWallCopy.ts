@@ -441,22 +441,16 @@ function placeDecal(
     return refusal ? refusal.message : 'The circle could not be drawn there.';
 }
 
-function placeWindow(
-    mesh: HalfEdgeMesh,
-    item: HostedWallItem,
-    at: { railHost: Face; u: number; v: number },
-    out: HostedWallOutcome,
-): string | null {
-    const host = mesh.faces.get(item.meshHostId);
-    if (!host) return 'The wall the window is drawn on could not be read.';
-    const view = isRailView(at.railHost);
-    const closed = !view && isClosedBand(at.railHost);
-    const corners = item.offsets.map(([du, dv]) => [at.u + du, at.v + dv] as [number, number]);
-    for (const [u, v] of corners) {
-        if (v < 0 || v > 1 || (!closed && (u < 0 || u > 1))) return 'That place runs off the wall the window is drawn on.';
-    }
-    const points = corners.map(([u, v]) => surfaceAt(at.railHost, u, v));
-
+/**
+ * Draw a window on `host` through `points` (on its surface, in outline
+ * order) as the Line tool does: each side drawn on the surface and
+ * re-tagged a trim, the pane tagged a `host-patch`, the seam moved if the
+ * window straddles it. Checked after (one new pane, one new hole in the
+ * wall, `n` new corners and sides); the sentence saying why when the
+ * check fails, the caller rolling the mesh back.
+ * @internal
+ */
+export function drawWindow(mesh: HalfEdgeMesh, host: Face, points: readonly Vector3[]): { pane: Face; vertices: Vertex[] } | string {
     const faceIds = new Set(mesh.faces.keys());
     const [v0, e0, h0] = [mesh.vertices.size, mesh.halfEdges.size, host.innerLoops.length];
     const vertices = points.map((p) => mesh.addVertex(p));
@@ -484,6 +478,29 @@ function placeWindow(
         && mesh.getFaceEdges(pane, 'outer').length === n;
     if (!built) return 'The window would cross an edge of the wall there.';
     relocateSeamIfStraddled(mesh, host);
+    return { pane, vertices };
+}
+
+function placeWindow(
+    mesh: HalfEdgeMesh,
+    item: HostedWallItem,
+    at: { railHost: Face; u: number; v: number },
+    out: HostedWallOutcome,
+): string | null {
+    const host = mesh.faces.get(item.meshHostId);
+    if (!host) return 'The wall the window is drawn on could not be read.';
+    const view = isRailView(at.railHost);
+    const closed = !view && isClosedBand(at.railHost);
+    const corners = item.offsets.map(([du, dv]) => [at.u + du, at.v + dv] as [number, number]);
+    for (const [u, v] of corners) {
+        if (v < 0 || v > 1 || (!closed && (u < 0 || u > 1))) return 'That place runs off the wall the window is drawn on.';
+    }
+    const points = corners.map(([u, v]) => surfaceAt(at.railHost, u, v));
+
+    const drawn = drawWindow(mesh, host, points);
+    if (typeof drawn === 'string') return drawn;
+    const { pane, vertices } = drawn;
+    const n = vertices.length;
 
     // Source outline → the new pane's, side by side.
     out.ids.set(item.faceId, pane.id);

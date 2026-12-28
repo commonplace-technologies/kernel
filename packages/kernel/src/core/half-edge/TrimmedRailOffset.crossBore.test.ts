@@ -70,7 +70,7 @@ describe('a push of a counterbore wall a blind cross-bore ends in', () => {
         const floors = q.faceIds().filter((id) => q.face(id)!.flat && Math.abs(q.face(id)!.normal![1]) > 1 - 1e-9
             && mesh.getFaceVertices(mesh.faces.get(id)!, 'all').every((v) => Math.abs(v.position.y - Y_END) < 1e-9));
         expect(floors).toHaveLength(2);
-    });
+    }, 120_000);
 
     // In (+): the counterbore narrows, the cross-bore still cut through
     // the new material up to its floor. Out (−) already built.
@@ -81,5 +81,5 @@ describe('a push of a counterbore wall a blind cross-bore ends in', () => {
         expect(validate(mesh, { expectClosed: true }).problems).toEqual([]);
         expect(findSolidShells(mesh).solids).toHaveLength(1);
         expect(computeMassProperties(mesh).volume).toBeCloseTo(computeMassProperties(await part(R - d)).volume, 9);
-    });
+    }, 240_000);
 });

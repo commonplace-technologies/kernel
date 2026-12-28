@@ -6,6 +6,7 @@
 import { readStl, writeStl, type StlReadResult } from '@commonplace-technologies/kernel-stl';
 import type { StepOutcome } from './measure';
 import { computeMassProperties } from '../../packages/kernel/src/core/kernelApi';
+import { computeSignedVolume } from '../../packages/kernel/src/core/half-edge/MeshValidator';
 import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 import { modelOf } from '../../packages/kernel/src/core/Model';
 import { type HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
@@ -41,9 +42,10 @@ const volume = (meshes: readonly HalfEdgeMesh[]) => meshes.reduce((v, m) => v + 
  * The fit: `ok` when every piece of the mesh was fitted and the closed
  * pieces hold the triangles' volume to {@link STL_FIT_VOLUME_REL};
  * `refused` when some piece came in as its triangles (the first reason
- * given) or only one of the two reads closes anything; `wrong` when
- * the volumes disagree by more (a closed piece that came in open fitted
- * misses its whole volume). The detail counts the faces by surface.
+ * given), only one of the two reads closes anything, or the pieces hold
+ * the triangles' volume only with those the read says are open; `wrong`
+ * when the volumes disagree by more (a closed piece that came in open
+ * fitted misses its whole volume). The detail counts the faces by surface.
  */
 export async function stlFitStep(c: StlCase): Promise<StepOutcome> {
     const { report } = c.read;
@@ -59,7 +61,15 @@ export async function stlFitStep(c: StlCase): Promise<StepOutcome> {
     const fitted = volume(fittedClosed), triangles = volume(plainClosed);
     const miss = triangles !== 0 ? Math.abs(fitted / triangles - 1) : 0;
     const of = `volume ${miss.toExponential(1)} off the triangles'`;
-    if (miss > STL_FIT_VOLUME_REL) return { status: 'wrong', detail: `${faces}; ${of}` };
+    if (miss > STL_FIT_VOLUME_REL) {
+        // A piece that touches another along an edge is cut there and said to be open: its faces are all there, so what they hold still counts.
+        const open = c.read.bodies.filter((b) => b.open).map((b) => meshOf(b.model));
+        const all = fitted + open.reduce((v, m) => v + computeSignedVolume(m), 0);
+        if (report.closedComponentCount < report.componentCount && Math.abs(all / triangles - 1) <= STL_FIT_VOLUME_REL) {
+            return { status: 'refused', detail: `${open.length} of ${report.componentCount} pieces open; ${faces}` };
+        }
+        return { status: 'wrong', detail: `${faces}; ${of}` };
+    }
     if (report.unfitted.length) return { status: 'refused', detail: `${report.unfitted.length} of ${report.componentCount} pieces as triangles (${report.unfitted[0].reason}); ${faces}` };
     return { status: 'ok', detail: `${faces}; ${of}` };
 }

@@ -33,6 +33,12 @@ import { makeEllipseMonogon } from '../half-edge/EllipseDraw';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
 import { hasRails } from '../half-edge/FaceSurface';
 import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';
+import { imprintDevelopedCircle } from '../half-edge/DevelopedCircleImprint';
+import { railPairOfFace } from '../half-edge/RailPairOfFace';
+import { offsetRailPair, projectToRailPair, railPairScale } from '../math/RailPairSurface';
+import { railPairPoint } from '../math/RailPairEval';
+import { sweepableHosted, withoutPatches } from '../half-edge/SweptDecals';
+import { drawWindow } from '../half-edge/HostedWallCopy';
 import {
     planTrimmedRailSweep,
     type SweepPlan,
@@ -63,7 +69,9 @@ export type TrimmedRailSweepFailure =
     /** A Boolean refused, or its result was not a clean solid. */
     | 'boolean-failed'
     /** The result has no face on the offset surface (the push removed the wall). */
-    | 'wall-gone';
+    | 'wall-gone'
+    /** A decal or window on the wall could not be drawn again on the moved wall. */
+    | 'hosted-lost';
 
 /** @internal */
 export type TrimmedRailSweepResult =
@@ -108,7 +116,7 @@ export function buildSweepShell(plan: SweepPlan): HalfEdgeMesh | null {
 
     try {
         const mesh = new HalfEdgeMesh();
-        const { face: disk } = mesh.makeCircleEdge(at(zA), rO0, axis);
+        const { face: disk } = mesh.makeCircleEdge(at(zA), rO0, axis, ref);
         const baseOuterTwin = disk.outerLoop!.twin!;
         mesh.extrudeFace(disk, zB - zA, undefined, rO1 / rO0);
         closeBottomFromNullFaceLoop(mesh, baseOuterTwin);
@@ -258,6 +266,55 @@ function reachOf(mesh: HalfEdgeMesh, about: Vector3): number {
  * @internal
  */
 export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailSweepResult {
+    // Decals and windows ride: the wall is swept without them, and each is
+    // drawn again on the offset surface (`sweepableHosted`).
+    const hosted = sweepableHosted(mesh, face);
+    if (!hosted || hosted.decals.length + hosted.windows.length === 0 || face.surface.kind !== 'trimmed-rail') return sweepBare(mesh, face, distance);
+    const rails = face.surface.rails;
+    const tol = TOLERANCES.railSurfaceIncidenceRel * railPairScale(rails);
+    const lifted = offsetRailPair(rails, distance, tol);
+    const lost = (detail: string): TrimmedRailSweepResult => ({ ok: false, reason: 'hosted-lost', detail });
+    if (!lifted) return lost(/* internal */ 'the offset surface could not be read');
+    const bare = withoutPatches(mesh, [...hosted.decals.map((d) => d.disc), ...hosted.windows.map((w) => w.pane)]);
+    const swept = sweepBare(bare, bare.faces.get(face.id)!, distance);
+    if (!swept.ok) return swept;
+    // The point at `(u, v)` of the offset surface, on the wall of the result
+    // it lands on (a sweep may leave the wall in pieces, each ruled or
+    // trimmed-rail), read in that wall's `(u, v)`.
+    const landing = (u: number, v: number, only?: Face) => {
+        const at = railPairPoint(lifted, u, v);
+        let best: { face: Face; u: number; v: number; dist: number } | null = null;
+        for (const id of swept.wallFaceIds) {
+            const w = swept.mesh.faces.get(id);
+            const on = w && (!only || w === only) ? railPairOfFace(w)?.rails : null;
+            if (!w || !on) continue;
+            const q = projectToRailPair(on, at);
+            if (!best || q.dist < best.dist) best = { face: w, u: q.u, v: q.v, dist: q.dist };
+        }
+        return best && best.dist <= 100 * tol ? { ...best, point: railPairPoint(railPairOfFace(best.face)!.rails, best.u, best.v) } : null;
+    };
+    const discs = new Map<Face, Face>();
+    for (const { disc, circle, on } of hosted.decals) {
+        const at = landing(circle.center[0], circle.center[1]);
+        if (!at) return lost(/* internal */ 'a decal\'s center left the wall');
+        try {
+            discs.set(disc, imprintDevelopedCircle(swept.mesh, discs.get(on) ?? at.face, [at.u, at.v], circle.radius, { startAngle: circle.startAngle }).disc);
+        } catch (err) {
+            return lost(/* internal */ `a decal could not be drawn again: ${String((err as { reason?: string }).reason ?? err)}`);
+        }
+    }
+    for (const { corners } of hosted.windows) {
+        const uvs = corners.map((c) => projectToRailPair(rails, c.position));
+        const mid = landing(uvs.reduce((s, q) => s + q.u, 0) / uvs.length, uvs.reduce((s, q) => s + q.v, 0) / uvs.length);
+        const points = mid ? uvs.map((q) => landing(q.u, q.v, mid.face)?.point) : [];
+        if (!mid || points.some((p) => !p)) return lost(/* internal */ 'a window\'s corner left the wall');
+        const drawn = drawWindow(swept.mesh, mid.face, points as Vector3[]);
+        if (typeof drawn === 'string') return lost(/* internal */ `a window could not be drawn again: ${drawn}`);
+    }
+    return swept;
+}
+
+function sweepBare(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailSweepResult {
     // The near skin's offset is arbitrary (it only has to clear the face's
     // facets), and the Booleans are sensitive to near-coincidences it can
     // create with the solid's own edges. A failed attempt is tried again

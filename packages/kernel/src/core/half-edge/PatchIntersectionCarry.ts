@@ -19,7 +19,8 @@
  */
 import { Vector3 } from '../math/linear';
 import { edgeCurveToJSON, type EdgeCurve, type PatchIntersectionCurve, type PatchIntersectionSurface, type SurfaceIntersectionCurve } from './EdgeCurve';
-import type { Vertex } from './HalfEdgeMesh';
+import type { HalfEdge, Vertex } from './HalfEdgeMesh';
+import { vertexTolerance } from './ToleranceOps';
 import { gridControlPoints } from './TrimmedPatchCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
@@ -56,6 +57,17 @@ export type CarriedCurve = PatchIntersectionCurve | SurfaceIntersectionCurve | R
  */
 export function isCarriedCurve(c: EdgeCurve): c is CarriedCurve {
     return c.type === 'patch-intersection' || c.type === 'surface-intersection' || c.type === 'trim-rim';
+}
+
+/**
+ * Give `copy`, the copy of corner `v`, the tolerance of `v` where a carried
+ * curve among `edges` ends at `v`: the copy of the curve ends as far off
+ * the copy as the curve does off `v` (ADR-126 D8).
+ * @internal
+ */
+export function keepCornerBand(v: Vertex, copy: Vertex, edges: readonly HalfEdge[]): void {
+    const band = vertexTolerance(v);
+    if (band > 0 && edges.some((h) => isCarriedCurve(h.curve) && (h.vertex === v || h.twin?.vertex === v))) copy.tol = Math.max(copy.tol ?? 0, band);
 }
 
 /**
