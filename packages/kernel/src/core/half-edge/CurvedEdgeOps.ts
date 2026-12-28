@@ -247,8 +247,18 @@ const INV_PHI = (Math.sqrt(5) - 1) / 2;
 /**
  * The parameter in `[lo, hi]` at which `cost(at(t))` is least: the best
  * of {@link BRACKET_SAMPLES} uniform samples, then a golden-section
- * search between its neighbors, then the two ends of the range (the
- * search is over an open bracket).
+ * search between its neighbors, then the two ends of the range and the
+ * best sample (the search is over an open bracket).
+ *
+ * A curve may stand still over a parameter span (a section curve through
+ * the point where it touches a face's rim: the trace's nodes there are one
+ * point). Samples and probes on that span read the same, and the search
+ * walks onto it whichever side the least point is on. The bracket runs
+ * from the sample before the best to the one after the last sample that
+ * reads the same. Where there are such samples, or the search finds
+ * nothing below the best sample, the stretch on each side of them is
+ * searched again, a tie there moving away from them, as `projectOnto`
+ * does.
  */
 function minimizeOnCurve(
     at: ParametricCurve,
@@ -258,22 +268,48 @@ function minimizeOnCurve(
     samples?: readonly Vector3[],
 ): { t: number; point: Vector3 } {
     const n = BRACKET_SAMPLES;
-    let best = lo;
-    let bestCost = Infinity;
+    const f: number[] = [];
+    let first = 0;
     for (let i = 0; i <= n; i++) {
-        const t = lo + ((hi - lo) * i) / n;
-        const f = cost(samples ? samples[i] : at(t));
-        if (f < bestCost) { bestCost = f; best = t; }
+        f.push(cost(samples ? samples[i] : at(lo + ((hi - lo) * i) / n)));
+        if (f[i] < f[first]) first = i;
     }
-    const step = (hi - lo) / n;
-    let a = Math.max(lo, best - step);
-    let b = Math.min(hi, best + step);
+    // The samples after the best that read the same: the span the curve stands still on.
+    let last = first;
+    while (last < n && f[last + 1] === f[first]) last++;
+    const tAt = (i: number) => lo + ((hi - lo) * Math.max(0, Math.min(n, i))) / n;
+    const whole = goldenSection(at, cost, tAt(first - 1), tAt(last + 1), false);
+    let t = whole;
+    let point = at(t);
+    let least = cost(point);
+    const tries = [lo, hi];
+    // Samples that read the same, or a search that found nothing nearer than the best sample: the curve may stand still
+    // there, and the least point lie off either end of that span. Each side is searched once more, away from it.
+    if (last > first || !(least < f[first])) {
+        tries.push(goldenSection(at, cost, tAt(first - 1), tAt(first), true));
+        tries.push(goldenSection(at, cost, tAt(last), tAt(last + 1), false));
+    }
+    for (const x of tries) {
+        const q = at(x);
+        const c = cost(q);
+        if (c < least) { t = x; point = q; least = c; }
+    }
+    if (f[first] < least) { t = tAt(first); point = samples ? samples[first] : at(t); }
+    return { t, point };
+}
+
+/**
+ * Golden-section search of `cost(at(t))` over `[a, b]`: the middle of the
+ * last bracket. A tie moves the bracket toward `a` when `tieTowardLo`,
+ * else toward `b`.
+ */
+function goldenSection(at: ParametricCurve, cost: (p: Vector3) => number, a: number, b: number, tieTowardLo: boolean): number {
     let c = b - INV_PHI * (b - a);
     let d = a + INV_PHI * (b - a);
     let fc = cost(at(c));
     let fd = cost(at(d));
     for (let i = 0; i < GOLDEN_STEPS && b - a > FLOAT64_EPSILON; i++) {
-        if (fc < fd) {
+        if (fc < fd || (fc === fd && tieTowardLo)) {
             b = d; d = c; fd = fc;
             c = b - INV_PHI * (b - a);
             fc = cost(at(c));
@@ -283,15 +319,7 @@ function minimizeOnCurve(
             fd = cost(at(d));
         }
     }
-    let t = (a + b) / 2;
-    let point = at(t);
-    let least = cost(point);
-    for (const end of [lo, hi]) {
-        const q = at(end);
-        const f = cost(q);
-        if (f < least) { t = end; point = q; least = f; }
-    }
-    return { t, point };
+    return (a + b) / 2;
 }
 
 /**
