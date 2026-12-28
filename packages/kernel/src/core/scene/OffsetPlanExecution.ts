@@ -907,7 +907,7 @@ function slideFace(
         if (parted) return parted;
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder, or the ring it shrinks by (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
-        if (reach === 0) return outlineParts(true) ?? 'unavailable';
+        if (reach === 0) return (limit ? null : outlineParts(true)) ?? 'unavailable';
         return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, reach), env);
     }
     // A corner slid round an arc can swing a flat cap's straight seam

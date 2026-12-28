@@ -94,3 +94,19 @@ describe('a sloped face in a corner pulled out, a round hole in the floor before
         expect(computeSignedVolume(mesh) - before).toBeCloseTo(WIDE * (((2 + u) ** 2 - 4 - head * head) / 2), 6);
     });
 });
+
+describe('the narrow crest between two round grooves pulled out', () => {
+    it('goes on as a straight rib, where the grooves beside it would close it in at once', async () => {
+        // Grooves of radius 1.4 about (0, ±0.13), all but level with the crest between them, which is 0.16 wide (ABC-0007 00071830).
+        const R = 1.4, C = 0.13, half = 0.08, DEEP = 3, up = new Vector3(0, 0, 1);
+        const top = Math.sqrt(R * R - (C - half) ** 2), low = Math.sqrt(R * R - (1.2 - C) ** 2);
+        const [c, d] = [new Vector3(C, 0, 0), new Vector3(-C, 0, 0)];
+        const ring = [[-1.2, 2], [-1.2, low], [-half, top], [half, top], [1.2, low], [1.2, 2]].map(([x, y]) => new Vector3(x, y, 0));
+        const mesh = new HalfEdgeMesh();
+        addCurvedPolygonPrismShell(mesh, ring, [LINE, arcJSON(d, up, ring[1], ring[2], -1), LINE, arcJSON(c, up, ring[3], ring[4], -1), LINE, LINE], DEEP);
+        const before = computeSignedVolume(mesh);
+        const crest = faceOn(mesh, new Vector3(0, top, 0), new Vector3(0, -1, 0));
+        expect((await pull(mesh, crest, 0.5)).ok).toBe(true);
+        expect(computeSignedVolume(mesh) - before).toBeCloseTo(2 * half * 0.5 * DEEP, 3);
+    });
+});
