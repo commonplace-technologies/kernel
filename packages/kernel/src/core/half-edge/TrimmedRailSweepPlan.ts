@@ -51,7 +51,8 @@ import { collectVertexRing } from './VertexRing';
 export { sweepableHosted, decalsLetSweep } from './SweptDecals';
 import { railPairOfFace } from './RailPairOfFace';
 import { railPairAsCircles } from './RailPairCircles';
-import { beyondTrim } from './TrimmedRailSweepStays';
+import { isPaneColumn, staysToward } from './TrimmedRailSweepStays';
+import { convexPieces } from './TrimmedRailConvexPieces';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -653,7 +654,7 @@ export function planTrimmedRailSweep(
     /** Every flat face across the wall's boundary (a floor candidate). */
     const across = new Set<Face>();
     /** What stays where the wall's own surface runs on into another face. */
-    const stays: SweepRegion[] = [], jambs: SweepRegion[] = [];
+    const stays: SweepRegion[] = [], jambs: SweepRegion[] = [], toward = new Set<Face>();
     for (const h of edgesOf(mesh, face)) {
         const z = new Vector3().subVectors(h.vertex.position, frame.origin).dot(axis);
         zMin = Math.min(zMin, z);
@@ -672,9 +673,10 @@ export function planTrimmedRailSweep(
             // from it, as from a flat neighbor in the face's own plane.
             // (Across a drawn trim, a pane on it: what lies past the trim's plane.)
             if ((h.curve.type === 'line' || h.curve.type === 'surface-trim') && onSurface(mesh, g, rails)) {
-                const r = h.curve.type === 'line' ? wedgesBeyond(mesh, face, h, frame) : [beyondTrim(mesh, face, h, TOLERANCES.refitNeighborPlaneRel * scale)];
-                if (r.some((x) => !x)) return { ok: false, reason: 'curved-neighbor' };
-                stays.push(...r as SweepRegion[]);
+                const r = toward.has(g) ? [] : staysToward(mesh, face, g, frame, TOLERANCES.refitNeighborPlaneRel * scale, flat, (e) => wedgesBeyond(mesh, face, e, frame));
+                if (!r) return { ok: false, reason: 'curved-neighbor' };
+                toward.add(g);
+                stays.push(...r);
                 continue;
             }
             // ADR-106 Phase 5 — a curved neighbor across the curve the two
@@ -698,7 +700,7 @@ export function planTrimmedRailSweep(
         if (distance < 0 && h.curve.type === 'line' && turn(h, n) === -wanted) jambs.push(...wedgesBeyond(mesh, face, h, frame).map((w) => ({ planes: [...w.planes, { normal: flat(g)!.normal.clone(), point: flat(g)!.point.clone() }] })));
         across.add(g);
     }
-    if (stays.length > 0) stays.push(...jambs);
+    if (stays.length > 0 && !stays.some(isPaneColumn)) stays.push(...jambs);
 
     // ── Protected regions ────────────────────────────────────────────
     const band = TOLERANCES.refitNeighborPlaneRel * scale;
@@ -872,7 +874,7 @@ export function planTrimmedRailSweep(
         }
         let split: Plane[][] | null = null;
         if (!vertices.every((v) => inside(v, planes))) {
-            split = revolve || floorOf.size > 0 ? null : convexPieces(mesh, group, planes, flat, turn, wanted, into, band);
+            split = revolve || floorOf.size > 0 ? null : convexPieces(mesh, group, planes, flat, turn, wanted, into, band, SAME_PLANE);
             if (!split || !vertices.every((v) => split!.some((piece) => inside(v, piece)))) {
                 return { ok: false, reason: 'non-convex-neighbors' };
             }
@@ -920,60 +922,6 @@ export function planTrimmedRailSweep(
     }
     return { ok: true, plan: { distance, rails, scale, tLo, tHi, frame, skin, zMin, zMax, regions } };
 }
-
-/**
- * A flat group that is not convex (an L-shaped or stepped notch) as convex
- * pieces: at the edges where the solid is convex between two of its faces
- * (each inner corner of the steps), a piece leaves out one of the two
- * planes there, and there is a piece for every choice at every corner. A
- * stepped profile is the union of those pieces when no plane meets at two
- * corners; a plane that does (a T or a U) is `null`, as are more than
- * {@link MAX_INNER_CORNERS} corners.
- */
-function convexPieces(
-    mesh: HalfEdgeMesh,
-    group: Face[],
-    planes: Plane[],
-    flat: (f: Face) => Plane | null,
-    turn: (h: HalfEdge, normal: Vector3) => number,
-    wanted: number,
-    into: number,
-    band: number,
-): Plane[][] | null {
-    const indexOf = (f: Face): number => {
-        const p = flat(f);
-        if (!p) return -1;
-        const normal = p.normal.clone().multiplyScalar(into);
-        return planes.findIndex((q) => q.normal.dot(normal) > 1 - SAME_PLANE
-            && Math.abs(q.normal.dot(new Vector3().subVectors(p.point, q.point))) < band);
-    };
-    const pairs: Array<[number, number]> = [];
-    for (const f of group) {
-        const p = flat(f);
-        if (!p) return null;
-        for (const h of edgesOf(mesh, f)) {
-            const g = h.twin?.face;
-            if (!g || !group.includes(g) || turn(h, p.normal) !== wanted) continue;
-            const a = indexOf(f), b = indexOf(g);
-            if (a < 0 || b < 0 || a === b) return null;
-            const key: [number, number] = a < b ? [a, b] : [b, a];
-            if (pairs.some((q) => q[0] === key[0] && q[1] === key[1])) continue;
-            // A plane at two inner corners: the choices would reach past the group.
-            if (pairs.some((q) => q.includes(key[0]) || q.includes(key[1]))) return null;
-            pairs.push(key);
-        }
-    }
-    if (pairs.length === 0 || pairs.length > MAX_INNER_CORNERS) return null;
-    const pieces: Plane[][] = [];
-    for (let choice = 0; choice < 1 << pairs.length; choice++) {
-        const drops = new Set(pairs.map((q, i) => q[(choice >> i) & 1]));
-        pieces.push(planes.filter((_, i) => !drops.has(i)));
-    }
-    return pieces;
-}
-
-/** At most this many inner corners split a group: `2^n` pieces. */
-const MAX_INNER_CORNERS = 3;
 
 /** The corners of a region of planes: each point where three of them meet
  * that lies in every one's half-space. */

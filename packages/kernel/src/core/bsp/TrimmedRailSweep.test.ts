@@ -423,21 +423,27 @@ describe('ADR-026 §G slice 4 — what a sweep does not take, and a decal it doe
         expect(sweepTrimmedRailFace(f.mesh, f.wall, -5.2).ok).toBe(false);
     }, T);
 
-    it('a wall beside a NON-CONVEX void (an L-shaped cutter): no sweep is planned, the push stays refused', () => {
-        const host = monogonHost('cylinder', { radius: 5, height: 8 });
-        // Two boxes joined into an L, cut down through the rim.
-        const a = localBox(host, new Vector3(-1.5, 3, 4.8), new Vector3(1.5, 10, 10.4));
-        const b = localBox(host, new Vector3(-1.5, 2, 6.4), new Vector3(3.5, 3.5, 10.4));
-        const cutter = meshUnion(a, b);
-        if (!cutter.ok) throw new Error('fixture failed');
-        const { mesh } = refit(host, cutter.mesh);
+    it('a wall beside a NON-CONVEX void (an L-shaped cutter, one plane at two of its inner corners): swept as convex pieces, the same void cut from the offset cylinder', () => {
+        const withL = (radius: number) => {
+            const host = monogonHost('cylinder', { radius, height: 8 });
+            const at = monogonHost('cylinder', { radius: 5, height: 8 });
+            // Two boxes joined into an L, cut down through the rim.
+            const a = localBox(at, new Vector3(-1.5, 3, 4.8), new Vector3(1.5, 10, 10.4));
+            const b = localBox(at, new Vector3(-1.5, 2, 6.4), new Vector3(3.5, 3.5, 10.4));
+            const cutter = meshUnion(a, b);
+            if (!cutter.ok) throw new Error('fixture failed');
+            return refit(host, cutter.mesh).mesh;
+        };
+        const mesh = withL(5);
         const wall = [...mesh.faces.values()].find((x) => x.surface.kind === 'trimmed-rail')!;
-        const out = planTrimmedRailSweep(mesh, wall, 1);
-        expect(out.ok ? 'planned' : out.reason).toBe('non-convex-neighbors');
-        const limits = trimmedRailImplOrNull()!.offset.dragLimits(mesh, wall);
-        if (Number.isFinite(limits.toFront)) {
-            const plan = planOffset(mesh, wall, limits.toFront + 0.5);
-            expect(plan.kind).toBe('reject');
+        for (const d of [1, -1]) {
+            const out = planTrimmedRailSweep(mesh, wall, d);
+            expect(out.ok ? 'planned' : out.reason).toBe('planned');
+            const r = sweepTrimmedRailFace(mesh, wall, d);
+            if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
+            expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+            const want = computeSignedVolume(withL(5 + d));
+            expect(Math.abs(computeSignedVolume(r.mesh) - want)).toBeLessThan(1e-9 * want);
         }
     }, T);
 
