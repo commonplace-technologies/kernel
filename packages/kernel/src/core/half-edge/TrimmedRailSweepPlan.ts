@@ -302,6 +302,12 @@ function insideRevolve(r: SweepRevolve, p: Vector3, band: number): boolean {
     return norm <= 1 + band / least;
 }
 
+/** Is `p` inside the revolve, between its two ends? */
+function withinRevolve(r: SweepRevolve, p: Vector3, band: number): boolean {
+    const z = new Vector3().subVectors(p, r.origin).dot(r.axis);
+    return z >= Math.min(r.z0, r.z1) - band && z <= Math.max(r.z0, r.z1) + band && insideRevolve(r, p, band);
+}
+
 /** A circle or whole ellipse rail: its center, unit normal and two
  * conjugate semi-axes (any two square radii of a circle). */
 function conicOf(c: RailCurveValue): { center: Vector3; normal: Vector3; u: Vector3; v: Vector3; ellipse: boolean } | null {
@@ -705,7 +711,9 @@ export function planTrimmedRailSweep(
             regions.push({ planes: [{ normal: p.normal.clone().negate(), point: p.point.clone() }] });
         }
     }
-    for (const [seed, beside] of seeds) {
+    // Bores first: a flat seed may be a piece of a bore's floor (below).
+    const order = [...seeds].sort(([a], [b]) => Number(!!flat(a)) - Number(!!flat(b)));
+    for (const [seed, beside] of order) {
         if (grouped.has(seed)) continue;
         // A push out past a CAP: a convex neighbor the whole wall lies
         // behind. Nothing is added past its plane, so its half-space is
@@ -843,6 +851,16 @@ export function planTrimmedRailSweep(
         const inside = (v: Vector3, of: Plane[]): boolean =>
             of.every((q) => q.normal.dot(new Vector3().subVectors(v, q.point)) >= -band);
         const vertices = group.flatMap((f) => mesh.getFaceVertices(f, 'outer').map((v) => v.position));
+        // A flat group lying wholly in a bore whose inside is already a
+        // region (the floor of a blind cross-bore, cut in pieces by the
+        // wall, so not joined to it): it bounds that region.
+        const holder = curvedSeed ? undefined : regions.find((r) => r.revolve && vertices.every((v) => withinRevolve(r.revolve!, v, band)));
+        if (holder) {
+            for (const q of planes) {
+                if (!holder.planes.some((o) => o.normal.dot(q.normal) > 1 - SAME_PLANE && Math.abs(o.normal.dot(new Vector3().subVectors(q.point, o.point))) < band)) holder.planes.push(q);
+            }
+            continue;
+        }
         let split: Plane[][] | null = null;
         if (!vertices.every((v) => inside(v, planes))) {
             split = revolve || floorOf.size > 0 ? null : convexPieces(mesh, group, planes, flat, turn, wanted, into, band);
