@@ -456,13 +456,17 @@ describe('ADR-028 R4 slice 6 — what has no exact offset of its kind is refused
         expect(reasonOf(() => offsetWall(mesh, [...mesh.faces.values()], -0.2))).toBe('curved-neighbor');
     });
 
-    it('a Bézier or an ellipse swept round the axis: its offset is no patch of that kind', () => {
+    it('a Bézier or an ellipse swept round the axis: its offset is no patch of that kind, so the wall is fitted', () => {
         // A vase wall: a Bézier from the base rim to the top rim, flat discs at each end.
         const vase = revolveOpen(AXIS, [0, 0], [{ to: [1, 0] }, { to: [0.8, 2], bezier: [[2, 0.5], [0.2, 1.4]] }, { to: [0, 2] }]).mesh;
         expect(patches(vase).length).toBeGreaterThan(0);
         for (const f of patches(vase)) expect(faceFrame(vase, f)).toBeNull();
-        expect(reasonOf(() => offsetWall(vase, [...vase.faces.values()], -0.1))).toBe('unsupported-face');
+        // The plane solve has no frame for it; the Offset step moves it as
+        // its fitted copy (`RevolvedHollow.fitted.test.ts`).
         expect(reasonOf(() => offsetFaceSet(vase, [...vase.faces.values()], 0.1))).toBe('unsupported-face');
+        // Since 2026-12-28 its wall is the full turn of its profile's fitted parallel.
+        expect(reasonOf(() => offsetWall(vase, [...vase.faces.values()], -0.1))).toBeNull();
+        expect(validateMesh(vase, '+1', { expectClosed: true })).toEqual([]);
     });
 
     it('one cone tip pushed in is carved under its shift, pulled out shifted; one sphere piece is pushed', async () => {

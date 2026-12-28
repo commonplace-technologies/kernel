@@ -151,10 +151,12 @@ export function faceSetOffsetStep(
 
 /**
  * The plan of a whole solid of revolution the plane solve refused to move
- * (`curved-neighbor`: a corner that moves nonlinearly), or `undefined`.
+ * (`curved-neighbor`: a corner that moves nonlinearly; `unsupported-face`:
+ * a Bézier or ellipse turned about the axis), or `undefined`.
  */
 function revolvedMove(mesh: HalfEdgeMesh, faces: readonly Face[], err: unknown): RevolvedHollowPlan | undefined {
-    if (!(err instanceof PlaneResolveRejection) || err.reason !== 'curved-neighbor') return undefined;
+    // `unsupported-face`: a solid turned from a Bézier or an ellipse, moved as its fitted copy.
+    if (!(err instanceof PlaneResolveRejection) || (err.reason !== 'curved-neighbor' && err.reason !== 'unsupported-face')) return undefined;
     return planRevolvedHollow(mesh, faces) ?? undefined;
 }
 
