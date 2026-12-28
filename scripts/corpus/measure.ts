@@ -91,6 +91,8 @@ export interface CaseOutcome {
     times?: Record<string, number>;
     /** The worker process's peak resident memory so far, in bytes (`process.resourceUsage().maxRSS`). */
     peakRss?: number;
+    /** The heap in use when the case ended, in bytes: the runner starts a new process once it is large. */
+    heap?: number;
     /**
      * The case's calls that reached the BSP engine, every step's, an
      * Offset's own Booleans included: on their own, and by the exact

@@ -3,7 +3,8 @@
  * curved wall beside it. Sliding the end's corners along the walls in
  * place would carry the inner corner past the far end of the last
  * segment's inner arc: the arc turns round, and the flat faces on it fold
- * over themselves, bounding less than they cover. The push carves instead.
+ * over themselves, bounding less than they cover. The push is one flat cut
+ * instead, as it is short of there.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
@@ -28,7 +29,7 @@ beforeEach(() => {
 afterEach(() => { _resetMeshPostconditionGate(); });
 
 describe('push on a revolve\'s end past the end of its curved wall', () => {
-    it('carves, and the solid bounds what it covers', async () => {
+    it('is one flat cut, and leaves no sliver of the wall standing', async () => {
         const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
         const mesh = activeMesh(ctx);
         // An annulus 1.5 to 4 round the z axis, 2.5 high, a quarter turn.
@@ -43,11 +44,9 @@ describe('push on a revolve\'s end past the end of its curved wall', () => {
         expect(r.ok).toBe(true);
         expect(validateMesh(mesh, '+1')).toEqual([]);
 
-        // The quarter annulus less the slab 0 <= x <= 1, 1.5 <= y <= 4 the
-        // push carves (the inner arc dips under y = 1.5 there, so a sliver
-        // stays): 2.5 (pi/4 (16 - 2.25) - integral_0^1 (sqrt(16 - x^2) - 1.5) dx).
-        const outer = 0.5 * Math.sqrt(15) + 8 * Math.asin(0.25);
-        const expected = 2.5 * (Math.PI / 4 * (16 - 2.25) - (outer - 1.5));
+        // The quarter annulus past x = 1: a disc's quarter there is half its cap.
+        const capPast = (radius: number) => radius * radius * Math.acos(1 / radius) - Math.sqrt(radius * radius - 1);
+        const expected = 2.5 * (capPast(4) - capPast(1.5)) / 2;
         expect(computeSignedVolume(mesh)).toBeCloseTo(expected, 6);
     }, 120_000);
 });

@@ -93,8 +93,9 @@ describe('pull a face with a pin on it out past the chamfer beside it', () => {
     /** The block below z = 4 + d without the pin. */
     const plain = (d: number) => 3 * (18 + ((5 + 6 - d) / 2) * (1 + d));
 
-    // Out 3 the chamfer's plane crosses the pin: 1/2 of it stands past the plane, and a low pin is all inside.
-    it.each([[1.5, 11.5, 6], [3, 11.5, 5], [3, 5, 0]])('by %d, a pin up to z = %d', async (d, to, left) => {
+    // Out 3 the chamfer's plane crosses the pin: 1/2 of it stands past the plane, and over a low pin
+    // a pit stays, from z = 5 up to the plane: 1.5 (decision 2026-12-28).
+    it.each([[1.5, 11.5, 6], [3, 11.5, 5], [3, 5, -1.5]])('by %d, a pin up to z = %d', async (d, to, left) => {
         const mesh = await pinned(to);
         const face = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1)!;
         const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: face.id, distance: d });

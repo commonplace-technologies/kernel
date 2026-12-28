@@ -1,5 +1,5 @@
 /**
- * A flat face pulled out past the first event of its slide on a part that
+ * A flat face pushed or pulled past the first event of its slide on a part that
  * has a round wall: the faces beside it hold their surfaces and it goes on
  * (kernel decision 2026-12-23), to the line it narrows to and no farther.
  */
@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exactBoolean } from '../bsp/ExactBoolean';
 import { loadExactCarve } from '../bsp/TrimmedRailDrill';
 import { meshVerbContext } from '../commands/MeshHistory';
-import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import { addCuboidShell, addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
@@ -134,5 +134,60 @@ describe('a plate\'s side pulled out beside a round groove in its top', () => {
         const { mesh, side } = grooved(), before = computeSignedVolume(mesh);
         expect((await pull(mesh, side, distance)).ok).toBe(true);
         expect(computeSignedVolume(mesh) - before).toBeCloseTo(more * DEEP, 6);
+    });
+});
+
+describe('a flat side of a round hole pushed out', () => {
+    const DEEP = 3, R = 5, FLAT = 3;
+    /** A block 12 × 12 × 3 with a hole of radius 5 through it, cut off flat at x = −3: the flat is 8 wide. */
+    const holed = (): { mesh: HalfEdgeMesh; flat: Face } => {
+        const up = new Vector3(0, 0, 1), [low, right, high] = [[-FLAT, -4], [R, 0], [-FLAT, 4]].map(([x, y]) => new Vector3(x, y, -1));
+        const block = new HalfEdgeMesh(), tool = new HalfEdgeMesh(), center = new Vector3(0, 0, -1);
+        addCuboidShell(block, { min: new Vector3(-6, -6, 0), max: new Vector3(6, 6, DEEP) });
+        addCurvedPolygonPrismShell(tool, [low, right, high], [arcJSON(center, up, low, right, 1), arcJSON(center, up, right, high, 1), LINE], DEEP + 2);
+        const cut = exactBoolean(block, tool, 'difference');
+        if (cut.kind !== 'exact') throw new Error(cut.reason);
+        return { mesh: cut.mesh, flat: faceOn(cut.mesh, new Vector3(-FLAT, 0, 0), new Vector3(1, 0, 0)) };
+    };
+    /** The area of the disc past x = −`x`. */
+    const past = (x: number): number => R * R * Math.acos(x / R) - x * Math.sqrt(R * R - x * x);
+
+    /** The same block with half of that hole, its other side the flat wall y = 0 through the axis. */
+    const halfHoled = (): { mesh: HalfEdgeMesh; flat: Face } => {
+        const { mesh } = holed(), fill = new HalfEdgeMesh();
+        addCuboidShell(fill, { min: new Vector3(-6, -6, 0), max: new Vector3(6, 0, DEEP) });
+        const filled = exactBoolean(mesh, fill, 'union');
+        if (filled.kind !== 'exact') throw new Error(filled.reason);
+        return { mesh: filled.mesh, flat: faceOn(filled.mesh, new Vector3(-FLAT, 0, 0), new Vector3(1, 0, 0)) };
+    };
+
+    it.each([['short of the line', 1.5], ['to the line', 2]])('of half a hole, %s', async (_name, distance) => {
+        const { mesh, flat } = halfHoled(), before = computeSignedVolume(mesh);
+        expect((await pull(mesh, flat, -distance)).ok).toBe(true);
+        expect(before - computeSignedVolume(mesh)).toBeCloseTo(((past(FLAT) - past(FLAT + distance)) * DEEP) / 2, 6);
+    });
+
+    it.each([['before the end of a piece of its wall', 1], ['past it', 3.5]])('of a round bar, pushed in %s: no sliver of the wall is left', async (_name, distance) => {
+        const up = new Vector3(0, 0, 1), center = new Vector3();
+        // The wall in pieces that end at x = 0, y = ±5 and at x = −5.
+        const ring = [[3, 4], [0, 5], [-5, 0], [0, -5], [3, -4]].map(([x, y]) => new Vector3(x, y, 0)), mesh = new HalfEdgeMesh();
+        addCurvedPolygonPrismShell(mesh, ring, ring.map((p, i) => (i === 4 ? LINE : arcJSON(center, up, p, ring[i + 1], 1))), DEEP);
+        expect((await pull(mesh, faceOn(mesh, new Vector3(3, 0, 0), new Vector3(1, 0, 0)), -distance)).ok).toBe(true);
+        expect(computeSignedVolume(mesh)).toBeCloseTo((Math.PI * R * R - past(FLAT - distance)) * DEEP, 6);
+    });
+
+    it.each([['short of the circle', 1.5], ['to where it closes to a line on the circle', 2]])('%s', async (_name, distance) => {
+        const { mesh, flat } = holed(), before = computeSignedVolume(mesh);
+        expect((await pull(mesh, flat, -distance)).ok).toBe(true);
+        expect(before - computeSignedVolume(mesh)).toBeCloseTo((past(FLAT) - past(FLAT + distance)) * DEEP, 6);
+    });
+
+    it('no farther: refused, and says how far it can go', async () => {
+        const { mesh, flat } = holed(), before = computeSignedVolume(mesh);
+        const r = await pull(mesh, flat, -2.5);
+        expect(r.ok).toBe(false);
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.stops?.[0]).toBeCloseTo(-2, 9);
+        expect(computeSignedVolume(mesh)).toBe(before);
     });
 });

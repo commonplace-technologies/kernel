@@ -25,14 +25,14 @@ import { carveCurvedFaceExactly, carveFlatFaceExactly, concentricWallPrism, push
 
 const R = 0.5;
 
-/** A round prism of radius `R` about (2, 2), z from `z0` to `z1`: three 120° arcs. */
-function roundPrism(z0 = -1, z1 = 3): HalfEdgeMesh {
+/** A round prism of radius `r` about (2, 2), z from `z0` to `z1`: three 120° arcs. */
+function roundPrism(z0 = -1, z1 = 3, r = R): HalfEdgeMesh {
     const corners: Vector3[] = [];
     const curves: EdgeCurveJSON[] = [];
     for (let k = 0; k < 3; k++) {
         const a = (2 * Math.PI * k) / 3;
-        corners.push(new Vector3(2 + R * Math.cos(a), 2 + R * Math.sin(a), z0));
-        curves.push({ type: 'arc', center: [2, 2, z0], normal: [0, 0, 1], radius: R, startAngle: a, sweepAngle: (2 * Math.PI) / 3, refAxis: [1, 0, 0] });
+        corners.push(new Vector3(2 + r * Math.cos(a), 2 + r * Math.sin(a), z0));
+        curves.push({ type: 'arc', center: [2, 2, z0], normal: [0, 0, 1], radius: r, startAngle: a, sweepAngle: (2 * Math.PI) / 3, refAxis: [1, 0, 0] });
     }
     const m = new HalfEdgeMesh();
     addCurvedPolygonPrismShell(m, corners, curves, z1 - z0);
@@ -275,16 +275,28 @@ describe('ExactCarve — never the composer on a part with curved faces (R1)', (
         expect(top(mesh, 1.5).innerLoops.length).toBe(1);
     }, 60_000);
 
-    it('pushed through the block, only the pin would be left: refused as too far', async () => {
+    it.each([['exactly to the back', -2], ['past the back', -2.5]])('pushed %s: the pin is left, with the ground under it', async (_name, distance) => {
         const ctx = verbContext(withBlock(roundPrism(2, 3), 'union'));
         const mesh = activeMesh(ctx);
-        const before = JSON.stringify(mesh.toJSON());
 
-        const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance: -2.5 });
-        expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('too-far');
-        expect(r.error?.message).toBe('Too far: that push would go through the solid.');
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // A round pin 3 tall, from the block's bottom to the pin's top.
+        expect(Math.abs(computeSignedVolume(mesh) / computeSignedVolume(roundPrism(0, 3)) - 1)).toBeLessThan(1e-6);
+    }, 60_000);
+
+    it('a block with a stepped round hole pushed exactly to its back is removed, and past it refused with that distance (ABC 0007 00072932)', async () => {
+        const block = withBlock(roundPrism(1, 3), 'difference'), narrow = roundPrism(-1, 2, R / 2);
+        const cut = exactBoolean(block, narrow, 'difference');
+        if (cut.kind !== 'exact') throw new Error(cut.reason);
+        const past = verbContext(cut.mesh), to = verbContext(cut.mesh);
+
+        const refused = await pushFaceVerb(past, { faceId: top(activeMesh(past), 2).id, distance: -2.5 });
+        expect(refused.error?.code).toBe('too-far');
+        expect(refused.error?.stops?.[0]).toBeCloseTo(-2, 9);
+        expect((await pushFaceVerb(to, { faceId: top(activeMesh(to), 2).id, distance: -2 })).error).toBeUndefined();
+        expect(activeMesh(to).faces.size).toBe(0);
     }, 60_000);
 
     it('a hole in the face goes into the solid: nothing stands on it', () => {

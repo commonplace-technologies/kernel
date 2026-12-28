@@ -89,15 +89,16 @@ describe('moatAroundIslands — the cutter with the islands taken out', () => {
 });
 
 describe('Offset (push) — through the plate under a pin, on a flat part', () => {
-    it('pushed past the plate, only the pin would be left: refused as too far, the mesh unchanged', async () => {
+    it.each([['exactly to the back', -2], ['past the back', -2.5]])('pushed %s: the pin is left, with the ground under it', async (_name, distance) => {
         const ctx = verbContext(pinnedBlock());
         const mesh = activeMesh(ctx);
-        const before = JSON.stringify(mesh.toJSON());
 
-        const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance: -2.5 });
-        expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('too-far');
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The 1 × 1 pin, from the block's bottom at z = 0 to its top at z = 3.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(3, 9);
+        expect(mesh.faces.size).toBe(6);
     }, 60_000);
 
     it('a square hole in the face is not an island: the push carves as before', async () => {

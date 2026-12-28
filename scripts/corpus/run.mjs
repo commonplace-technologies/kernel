@@ -46,6 +46,10 @@ const jobs = Math.max(1, Number(env.CORPUS_JOBS) || availableParallelism());
 // at the end: an ABC shard took 107 minutes against about 70. 4 GB is what the Azure runners give,
 // and four workers of 4 GB fit their 16 GB.
 const heapMb = Number(env.CORPUS_HEAP_MB) || 4096;
+// A worker whose heap holds more than this after a case ends there, and a new one goes on with the queue. What the cases before leave
+// behind adds up (2.4 GB after nine cases of abc-0007), and a heavy case that comes after them spends its time collecting garbage until
+// it is past its limit: ABC-0007 00071266, about 600 s in a new process, timed out in two runs of four in December 2026.
+const freshMb = heapMb / 4;
 const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 1800);
 // A case the manifest marks `solo`, or whose process died under it, runs alone, after the rest, in its own process with this much heap.
 const soloHeapMb = Number(env.CORPUS_SOLO_HEAP_MB) || 8192;
@@ -113,7 +117,8 @@ async function runSuite(suite) {
             const n = outcomes.size;
             if (n % 50 === 0 || n === todo.length) process.stderr.write(`${suite}: ${n}/${todo.length} (${Math.round((Date.now() - started) / 1000)} s)\n`);
             current = null;
-            next();
+            if (msg.heap > freshMb * 2 ** 20) child.stdin.end(); // its exit starts the next worker
+            else next();
         });
         child.on('exit', (code, signal) => {
             clearTimeout(timer);

@@ -12,7 +12,7 @@
  * hole has to be found first. Solids of flat faces only.
  * @internal
  */
-import { hasCurvedFace, standingLoops } from '../half-edge/ExactCarve';
+import { hasCurvedFace } from '../half-edge/ExactCarve';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { fuseGrownPrism } from '../half-edge/GrownFaceOverlap';
@@ -65,13 +65,13 @@ function endsInFace(solid: HalfEdgeMesh, { corners, normal, tol }: SlideFrustum,
 
 /**
  * Pull flat `face` out by `distance` (its slide `plan`), its holes going on
- * up in the planes of their walls: whether it was grown, or refused where
+ * up in the planes of their walls, as the pit over what stands in it does: whether it was grown, or refused where
  * nothing of the face is left on the way; `null`, the mesh untouched, where
- * it is not built (a curved wall, something standing in the face).
+ * it is not built (a curved wall).
  * @internal
  */
 export function growWithHoles(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, env: OffsetNoticeEnv): boolean | null {
-    if (!plan || distance <= 0 || hasCurvedFace(mesh) || standingLoops(mesh, face).length > 0) return null;
+    if (!plan || distance <= 0 || hasCurvedFace(mesh)) return null;
     const holes = face.innerLoops.map((_, i) => mesh.getFaceHalfEdges(face, i));
     const to = (travel: number) => {
         const outline = slideFrustum(mesh, face, plan, travel) ?? slideFrustum(mesh, face, plan, travel, true);

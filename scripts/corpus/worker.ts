@@ -458,6 +458,7 @@ async function main(): Promise<void> {
         const bsp = takeBspEngineTally();
         if (bsp.alone > 0 || Object.keys(bsp.fallback).length > 0 || Object.keys(bsp.refused).length > 0) out.bsp = bsp;
         out.peakRss = process.resourceUsage().maxRSS * 1024;
+        out.heap = process.memoryUsage().heapUsed;
         process.stdout.write(`@@corpus ${JSON.stringify(out)}\n`);
     }
 }
