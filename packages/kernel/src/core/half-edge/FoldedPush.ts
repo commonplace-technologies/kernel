@@ -18,12 +18,20 @@ import { patchOnCylinder } from './CylinderWallSweep';
 import { sweepsOverItself } from './SweptOverItself';
 
 /**
+ * The most edges the split part's outline may have. Its sweep has a wall for
+ * each, and the Boolean crosses every wall with the solid: on ABC 0007-00076800
+ * (65 edges) it took minutes and gave no answer.
+ */
+const MOST_EDGES = 64;
+
+/**
  * Split `face`, which folds back over itself along the unit vector `dir` on
  * its front, and hand the part that faces along `dir` to `push`. The mesh is
  * as it was where `push` returns `false` or throws. `'unused'`, the mesh
  * untouched, for a face that does not fold, a patch on a cylinder (pushed
- * along its normals, `cylinderWallSweep`), a cone, and one that has holes
- * or is not split in one part facing along `dir`.
+ * along its normals, `cylinderWallSweep`), a cone, and one that has holes,
+ * is not split in one part facing along `dir`, or whose part has more
+ * than {@link MOST_EDGES} edges.
  * @internal
  */
 export function pushForwardPart<T>(mesh: HalfEdgeMesh, face: Face, dir: Vector3, push: (ahead: Face) => T | false): T | false | 'unused' {
@@ -34,7 +42,7 @@ export function pushForwardPart<T>(mesh: HalfEdgeMesh, face: Face, dir: Vector3,
     let done: T | false = false;
     try {
         const ahead = splitAtTurn(mesh, face, dir);
-        if (!ahead) {
+        if (!ahead || mesh.getFaceHalfEdges(ahead, 'outer').length > MOST_EDGES) {
             mesh.fromJSON(before);
             return 'unused';
         }
