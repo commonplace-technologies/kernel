@@ -17,6 +17,7 @@ import { edgeChainOffsetArcs, edgeChainOffsetCrosses, edgeChainOffsetFeasible, e
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { faceHoldingWire, vertexTouchesFace } from '../half-edge/FaceRegion';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { bringPostsTogether } from '../half-edge/WiresTogether';
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
 import { isPlaneResolveRejection } from '../half-edge/PlaneResolve';
@@ -684,8 +685,11 @@ export function ladderFin(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vector3): st
         if (aCopy === a || bCopy === b || aCopy === bCopy) {
             throw new Error('the offset copy lands on the edge itself.');
         }
-        sketchDrawSegment(mesh, a, aCopy);
-        sketchDrawSegment(mesh, b, bCopy);
+        const leaving = (v: Vertex, drawn: readonly HalfEdge[]): HalfEdge | undefined =>
+            drawn.flatMap((h) => (h.twin ? [h, h.twin] : [])).find((h) => h.twin!.vertex === v);
+        const [postA, postB] = [leaving(a, sketchDrawSegment(mesh, a, aCopy)), leaving(b, sketchDrawSegment(mesh, b, bCopy))];
+        // (Another wire at an end, between the rail and its post there, would keep the fin's loop open.)
+        if (rail.curve.type !== 'line' && rail.twin?.vertex === a && rail.vertex === b && postA && postB) bringPostsTogether(rail, postA, postB, mesh.loopWalkBound());
         const copyEdges = rail.curve.type === 'line'
             ? sketchDrawSegment(mesh, aCopy, bCopy)
             : [makeMovedCurveEdge(mesh, rail, delta, aCopy, bCopy)];
