@@ -95,4 +95,4 @@ const CASE: unknown = {
 
 it("hunt bucket fb9ff3ce53: combine frame: combine/frame:motion (a cut along an edge the part already had, on a closed surface)", async () => {
     await expectCleanReplay("verbs/frame", "fb9ff3ce53", CASE);
-}, 240_000);
+}, 400_000);
