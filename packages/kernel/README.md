@@ -19,7 +19,7 @@ displaying voids while you drag, and pushing a face of an imported
 triangle mesh that intersects itself, which the Boolean refuses. Without
 it, that push is refused with the Boolean's reason.
 
-Everything in 0.1 is experimental: names and signatures can change between
+Everything in 0.2 is experimental: names and signatures can change between
 releases.
 
 ## What it is
@@ -84,7 +84,7 @@ your app draws with three.js, its vectors and matrices go into the kernel
 as they are, and `@commonplace-technologies/kernel/three` converts the
 kernel's into three's classes and turns a tessellation into
 `BufferGeometry`. That entry is the only one that imports three, an
-optional peer dependency (0.181.2 through 0.187): install three yourself
+optional peer dependency (0.181.2 through 0.188): install three yourself
 to use it.
 
 ## A first edit
