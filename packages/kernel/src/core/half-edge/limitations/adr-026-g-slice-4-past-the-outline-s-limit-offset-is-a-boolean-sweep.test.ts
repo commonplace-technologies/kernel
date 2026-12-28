@@ -13,7 +13,7 @@ import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
 
 // The limitations list: the same entry, "Past the outline's limit a Boolean sweep takes over (slice 4)".
-describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; an L-shaped void or boss is swept; hosted features and outward collisions stay refused', () => {
+describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; an L-shaped or stepped void or boss is swept; hosted features and outward collisions stay refused', () => {
     beforeAll(async () => {
         await loadDevelopedArcEvaluator();
         await loadExactBooleanEngine();
@@ -78,6 +78,10 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
     }, solid);
     const notch = (d: number) => apply(meshDifference, frustum(d), [box([-1.5, 3, 6.5], [1.5, 20, 9]), box([-1.5, 3, 5], [0, 20, 9])]);
     const boss = (d: number) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-1.5, 1.5, 5], [0, 7, 10])]);
+    // Stepped: a third box makes a second inner corner; each corner splits
+    // the region, so it is four convex pieces.
+    const steppedNotch = (d: number) => apply(meshDifference, notch(d), [box([-1.5, 3, 3.5], [-0.75, 20, 9])]);
+    const steppedBoss = (d: number) => apply(meshUnion, boss(d), [box([-1.5, 1.5, 3.5], [-0.75, 7, 10])]);
     const wallOf = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-rail')!;
 
     it.each([
@@ -85,7 +89,11 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         ['an L-shaped notch', notch, 1],
         ['an L-shaped boss over the rim', boss, -0.5],
         ['an L-shaped boss over the rim', boss, -1.5],
-    ] as const)('%s, pushed %f past the outline: the sweep leaves the same L on the offset frustum', (_, make, d) => {
+        ['a stepped notch', steppedNotch, 0.5],
+        ['a stepped notch', steppedNotch, 1],
+        ['a stepped boss over the rim', steppedBoss, -0.5],
+        ['a stepped boss over the rim', steppedBoss, -1.5],
+    ] as const)('%s, pushed %f past the outline: the sweep leaves the same notch or boss on the offset frustum', (_, make, d) => {
         const mesh = make(0);
         const wall = wallOf(mesh);
         expect(planOffset(mesh, wall, d).kind).toBe('rail-sweep');
@@ -95,5 +103,10 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         const want = computeSignedVolume(make(d));
         expect(Math.abs(computeSignedVolume(r.mesh) - want)).toBeLessThan(1e-6 * want);
     }, 240_000);
-});
 
+    it('REFUSED: a notch undercut both ways (an upside-down T: one plane at two inner corners), pushed past the outline (boundary-would-change)', () => {
+        const mesh = apply(meshDifference, frustum(0), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-0.5, 3, 5], [0.5, 20, 9])]);
+        const plan = planOffset(mesh, wallOf(mesh), 0.5);
+        expect(plan.kind === 'reject' && plan.code).toBe('boundary-would-change');
+    }, 240_000);
+});
