@@ -311,6 +311,12 @@ export function rulingCollapsedAt(s: RailPairValue, u: number): boolean {
     return railPoint(s.railA, u).distanceTo(railPoint(s.railB, u)) <= TOLERANCES.railSurfaceIncidenceRel * railPairScale(s);
 }
 
+/** Is the ruling at every sample of the coarse sweep collapsed ({@link rulingCollapsedAt})? */
+function everyRulingCollapsed(s: RailPairValue): boolean {
+    for (let i = 0; i <= COARSE_SAMPLES; i++) if (!rulingCollapsedAt(s, i / COARSE_SAMPLES)) return false;
+    return true;
+}
+
 /**
  * Where the two rails cross (a sweep turning back on itself pinches a face
  * to a point between its miters), the ruling there has no length: every
@@ -318,9 +324,13 @@ export function rulingCollapsedAt(s: RailPairValue, u: number): boolean {
  * caller walking a loop wants the `v` it arrived at, so on such a ruling
  * the foot keeps `near.v`. Without it a loop through the pinch along one
  * rail read the pinch on the other rail, and crossed itself in `(u, v)`.
+ * A strip whose every ruling is that short has no pinch: its rails do not
+ * cross, they run side by side, and a point's `v` is read as found (fuzz
+ * hunt bucket 2e5ee859b9: a wall 3e-10 tall on a 3-long base, each corner
+ * read at the `v` the walk arrived with, so its loop had no area).
  */
 function nearOnCollapsedRuling(s: RailPairValue, p: Vector3, r: RailPairProjection, near?: { u: number; v: number }): RailPairProjection {
-    if (!near || r.v === near.v || !rulingCollapsedAt(s, r.u)) return r;
+    if (!near || r.v === near.v || !rulingCollapsedAt(s, r.u) || everyRulingCollapsed(s)) return r;
     const v = Math.min(1, Math.max(0, near.v));
     return { u: r.u, v, dist: railPairPoint(s, r.u, v).distanceTo(p) };
 }
