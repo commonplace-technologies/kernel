@@ -1,6 +1,6 @@
 /**
- * Turn over a sheet drawn on its own, or take out a provisional lid, when a
- * loop being closed needs the other side of their edges.
+ * Turn over a sheet drawn on its own when a loop being closed needs the
+ * other side of its edges.
  *
  * A face that closes through fresh vertices takes its winding from the
  * direction it was drawn in. Two such faces drawn apart (a box's floor and
@@ -17,15 +17,17 @@
  * - {@link reorientSheetsToClose}: find the shortest flat loop through the
  *   new edge. If it is blocked only by free sheets' windings, turn them
  *   over (the side that leaves the faces involved facing away from the
- *   geometry around them); if by a provisional lid (`Face.lid`: the face
- *   `detectFace` closed across a flat outline whose neighbors all face
- *   away, such as the eaves of a hip roof drawn before its walls), take the
- *   lid out. Then detect; if nothing closes, put everything back.
+ *   geometry around them) and detect; if nothing closes, turn them back.
  * - {@link orientSheetsAlongSkewLoop}: once a new edge's first side has
  *   closed a face, if the loop its second side would walk is skew and runs
  *   along two or more free sheets that do not face the same way round the
  *   geometry between them, turn over the ones facing the others (the face
  *   just closed may be a sheet wound against one it now touches).
+ *
+ * A face that closed a shell is never taken out for a loop, a provisional
+ * lid (`Face.lid`: the eaves of a hip roof drawn before its walls) neither:
+ * the loop closes as a sheet on its edge, and the lid goes when a solid
+ * closes round it (`EnclosedFace.ts`).
  *
  * Scope: flat loops of at most {@link MAX_LOOP_EDGES} edges; free sheets
  * only (a face set with a face across any of its outline edges is never
@@ -36,10 +38,8 @@
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
-import { tryOnMesh } from './LiveSpeculation';
+import { collectVertexFans } from './RadialRingCore';
 import { candidateLoopIsPlanar, walkCandidateLoop } from './FaceDetection';
-import { threadVertexFromRing } from './VertexRing';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { reverseFreeSheet } from './MeshReverse';
@@ -51,8 +51,6 @@ const SEARCH_BUDGET = 4000;
 
 interface Plan {
     readonly sheets: Face[];
-    /** Provisional lids (`Face.lid`) the loop takes out. */
-    readonly lids: Face[];
     readonly score: number;
     readonly flippedFaces: number;
     readonly length: number;
@@ -74,25 +72,15 @@ export function reorientSheetsToClose(mesh: HalfEdgeMesh, h1: HalfEdge, redetect
     const plan = planReorientation(mesh, h1);
     // No flat loop, or the shortest closes as things lie: face detection
     // as usual.
-    if (!plan || (plan.sheets.length === 0 && plan.lids.length === 0)) return false;
-    if (!plan.lids.some((f) => sharesAnEdge(mesh, f))) return turnAndDetect(mesh, h1, plan, redetect);
-    return tryOnMesh(mesh, [], () => (turnAndDetect(mesh, h1, plan, redetect) ? true : null)) === true;
+    if (!plan || plan.sheets.length === 0) return false;
+    return turnAndDetect(mesh, h1, plan, redetect);
 }
 
 /** Carry out `plan` and run `redetect`; `false`, and everything put back, when no face came to lie beside `h1`. */
 function turnAndDetect(mesh: HalfEdgeMesh, h1: HalfEdge, plan: Plan, redetect: () => void): boolean {
-    // A lid comes out first: its loop is left as the outline of the faces
-    // around it, which the loop being closed then shares.
-    const taken: TakenLid[] = [];
-    for (const lid of plan.lids) {
-        if (!mesh.faces.has(lid.id) || !lid.outerLoop) continue;
-        taken.push({ face: lid, loop: mesh.getFaceHalfEdges(lid) });
-        mesh.deleteEntities(new Set([lid.id]));
-    }
     const turned: Face[] = [];
     const putBack = (): void => {
         for (const g of turned.reverse()) reverseFreeSheet(mesh, g, true);
-        for (const lid of taken) restoreLid(mesh, lid);
     };
     for (const f of plan.sheets) {
         if (!mesh.faces.has(f.id) || !reverseFreeSheet(mesh, f, true)) {
@@ -105,94 +93,6 @@ function turnAndDetect(mesh: HalfEdgeMesh, h1: HalfEdge, plan: Plan, redetect: (
     if (h1.face !== null || h1.twin?.face) return true;
     putBack();
     return false;
-}
-
-/**
- * After a draw left `drawn` as lines (a wire each, no face either side):
- * when one of their corners is a corner of a provisional lid (`Face.lid`,
- * nothing drawn on it), take those lids out and run `fill`. The loop the
- * draw closed met a solid only at that corner, which a face may not do
- * (a sheet touching a closed solid at a point, ADR-034); with the lid out
- * the solid is an open cap there, as it was before the lid closed it, and
- * the loop closes beside it (an icosahedron drawn face by face: a
- * triangle drawn at a corner of the five-triangle cap the lid closed was
- * left as lines, and nothing filled it later). Returns `true` when a face
- * now lies beside a drawn edge; otherwise the lids are put back.
- * @internal
- */
-export function closeBesideCornerLids(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], fill: () => void): boolean {
-    const isLine = (h: HalfEdge): boolean => !!h.twin && h.face === null && h.twin.face === null;
-    if (drawn.length === 0 || !drawn.every(isLine)) return false;
-    const lids = new Set<Face>();
-    for (const h of drawn) for (const v of [h.vertex, h.twin!.vertex]) for (const f of lidsAtCorner(v)) lids.add(f);
-    if (lids.size === 0) return false;
-    if (![...lids].some((f) => sharesAnEdge(mesh, f))) return closeWithoutLids(mesh, drawn, lids, fill);
-    return tryOnMesh(mesh, [], () => (closeWithoutLids(mesh, drawn, lids, fill) ? true : null)) === true;
-}
-
-/**
- * Does `lid` lie on an edge three or more faces share? Such a lid cannot
- * be put back on its loop alone ({@link restoreLid}): the edge's ring closed
- * without it when it was taken out. The whole try is rolled back instead.
- */
-function sharesAnEdge(mesh: HalfEdgeMesh, lid: Face): boolean {
-    return lid.outerLoop !== null && mesh.getFaceHalfEdges(lid).some(edgeStoresRadialRing);
-}
-
-/** {@link closeBesideCornerLids} with the lids found: taken out, `fill` run, and put back when it closed nothing. */
-function closeWithoutLids(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], lids: ReadonlySet<Face>, fill: () => void): boolean {
-    const taken: TakenLid[] = [];
-    for (const lid of lids) {
-        if (!mesh.faces.has(lid.id) || !lid.outerLoop) continue;
-        taken.push({ face: lid, loop: mesh.getFaceHalfEdges(lid) });
-        mesh.deleteEntities(new Set([lid.id]));
-    }
-    fill();
-    if (drawn.some((h) => mesh.halfEdges.get(h.id) === h && (h.face !== null || h.twin?.face))) return true;
-    for (const lid of taken) restoreLid(mesh, lid);
-    return false;
-}
-
-/** The provisional lids (nothing drawn on them) with a corner at `v`. */
-function lidsAtCorner(v: Vertex): Face[] {
-    const out = new Set<Face>();
-    const start = v.halfEdge;
-    let h: HalfEdge | null = start;
-    for (let k = 0; h && k < MAX_RING; k++) {
-        for (const f of [h.face, h.twin?.face]) if (f?.lid && f.innerLoops.length === 0) out.add(f);
-        h = h.rotationNext;
-        if (h === start) break;
-    }
-    return [...out];
-}
-
-/** The most edges read round one corner ({@link lidsAtCorner}). */
-const MAX_RING = 256;
-
-/** A provisional lid taken out, with its loop in order. */
-interface TakenLid {
-    readonly face: Face;
-    readonly loop: readonly HalfEdge[];
-}
-
-/**
- * Put a lid taken out back on its own loop, the same face. While the lid
- * was out its edges were wires, and the vertex rings may have taken its
- * loop apart, so a ring walk from one of its half-edges need not come back
- * round it: face detection from there lost the lid. Its halves are labeled
- * again and the loop re-threaded from the rings. A loop a face took a half
- * of meanwhile (the sheets turned back over made it) is left as it is.
- */
-function restoreLid(mesh: HalfEdgeMesh, lid: TakenLid): void {
-    if (mesh.faces.has(lid.face.id)) return;
-    if (lid.loop.some((h) => mesh.halfEdges.get(h.id) !== h || h.face !== null)) return;
-    for (const h of lid.loop) h.face = lid.face;
-    lid.face.outerLoop = lid.loop[0];
-    lid.face.innerLoops = [];
-    mesh.faces.set(lid.face.id, lid.face);
-    const bound = mesh.loopWalkBound();
-    for (const v of new Set(lid.loop.map((h) => h.vertex))) threadVertexFromRing(v, bound, 'reorientSheetsToClose');
-    mesh.indexFace(lid.face);
 }
 
 /** The best plan for `h1`, or `null`. Exported for the tests.
@@ -300,10 +200,9 @@ export function reorientingMayApply(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex):
 
 function better(a: Plan, b: Plan): boolean {
     if (a.length !== b.length) return a.length < b.length;
-    // A loop that closes as things lie wins; then one that takes out no lid.
-    const still = (p: Plan): boolean => p.sheets.length === 0 && p.lids.length === 0;
+    // A loop that closes as things lie wins.
+    const still = (p: Plan): boolean => p.sheets.length === 0;
     if (still(a) !== still(b)) return still(a);
-    if ((a.lids.length === 0) !== (b.lids.length === 0)) return a.lids.length === 0;
     if (a.score !== b.score) return a.score > b.score;
     return a.flippedFaces < b.flippedFaces;
 }
@@ -328,15 +227,12 @@ function assess(
             needed.push(h);
         }
         const flip = new Set<Set<Face>>();
-        const lids = new Set<Face>();
         let ok = true;
         for (const h of needed) {
             if (h.face === null) continue;
             // Owned by a face: a sheet's outline edge can be freed by
-            // turning the sheet over, and a provisional lid's by taking the
-            // lid out (one with something drawn on it stays).
+            // turning the sheet over.
             if (h.twin!.face === null) flip.add(sheetOf(h.face));
-            else if (h.face.lid && h.face.innerLoops.length === 0) lids.add(h.face);
             else { ok = false; break; }
         }
         if (!ok) continue;
@@ -370,7 +266,6 @@ function assess(
         for (const s of flip) flippedFaces += s.size;
         const plan: Plan = {
             sheets: [...flip].map((s) => s.values().next().value as Face),
-            lids: [...lids],
             score,
             flippedFaces,
             length: order.length,

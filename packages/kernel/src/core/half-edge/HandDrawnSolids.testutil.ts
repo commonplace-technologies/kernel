@@ -145,12 +145,12 @@ export function fullCensus(solid: Solid): string[] {
     return solid.faces.map((f) => [...f].sort((x, y) => x - y).join(',')).sort();
 }
 
-/** Draw `order` over the solid's corners (mapped through `frame`) with the Line tool's op.
+/** Draw `order` over the solid's corners (mapped through `frame`) with `line`: the kernel's own line, or the Line tool's (`sketchDrawSegment`).
  * @internal */
-export function drawSolid(solid: Solid, order: readonly Edge[], frame: Frame): { mesh: HalfEdgeMesh; census: string[] } {
+export function drawSolid(solid: Solid, order: readonly Edge[], frame: Frame, line: typeof kernelLine = kernelLine): { mesh: HalfEdgeMesh; census: string[] } {
     const mesh = new HalfEdgeMesh();
     const vs = solid.points.map((p) => mesh.addVertex(new Vector3(p[0], p[1], p[2]).applyMatrix4(frame.m)));
-    for (const [a, b] of order) kernelLine(mesh, vs[a], vs[b]);
+    for (const [a, b] of order) line(mesh, vs[a], vs[b]);
     return { mesh, census: censusOf(mesh, solid, frame) };
 }
 
