@@ -4,7 +4,10 @@
   "rules": {
     "C1": [],
     "C2": [
-      "msg"
+      "ObjWriteOptions",
+      "ObjWriteResult",
+      "msg",
+      "writeObj"
     ],
     "C3": [],
     "C4": [],

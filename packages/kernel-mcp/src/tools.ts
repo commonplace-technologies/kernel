@@ -858,8 +858,18 @@ function buildExportTools(session: Session): ToolDefinition[] {
                     const file = await session.writeExport(path, 'step', out.text);
                     return okResult(`Wrote ${file}.`, { file, ledger: out.ledger });
                 }
-                const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen, scene.units) : exportObj(chosen));
-                return okResult(`Wrote ${file}.`, { file });
+                if (format === 'stl') {
+                    const file = await session.writeExport(path, 'stl', exportStl(chosen, scene.units));
+                    return okResult(`Wrote ${file}.`, { file });
+                }
+                // Face colors go in a materials file beside the OBJ, named after it.
+                const mtlAsked = path ? `${path.replace(/\.obj$/i, '')}.mtl` : undefined;
+                const mtlName = (mtlAsked ?? `${session.path.replace(/\.json$/i, '')}.mtl`).replace(/^.*[\\/]/, '');
+                const out = exportObj(chosen, scene.units, mtlName);
+                const file = await session.writeExport(path, 'obj', out.text);
+                if (out.materials === undefined) return okResult(`Wrote ${file}.`, { file });
+                const materials = await session.writeExport(mtlAsked, 'mtl', out.materials);
+                return okResult(`Wrote ${file} and its materials, ${materials}.`, { file, materials });
             },
         }),
         defineTool({

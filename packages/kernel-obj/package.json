@@ -1,0 +1,44 @@
+{
+  "name": "@commonplace-technologies/kernel-obj",
+  "version": "0.2.1-pre.0",
+  "description": "OBJ export for @commonplace-technologies/kernel: bodies written as Wavefront OBJ for viewers, renderers and the web, one group per face, with smooth normals and face colors as materials.",
+  "keywords": [
+    "OBJ",
+    "Wavefront",
+    "mesh",
+    "paper surfaces"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/commonplace-technologies/kernel.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "**/*.js",
+    "types/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./types/index.d.ts",
+  "peerDependencies": {
+    "@commonplace-technologies/kernel": "0.2.1-pre.0"
+  },
+  "dependencies": {}
+}

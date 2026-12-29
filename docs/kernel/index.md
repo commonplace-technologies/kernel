@@ -17,8 +17,9 @@ with no native code and no server:
   (FOLD crease patterns and folded states),
   `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
   triangle mesh came from recovered, and `paperFit` from a mesh to paper
-  pieces) and `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
-  in and out).
+  pieces), `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
+  in and out) and `@commonplace-technologies/kernel-obj` (OBJ out, for
+  viewers and renderers).
 - `@commonplace-technologies/kernel-civil`: road, rail and path
   alignments, evaluated exactly.
 - `@commonplace-technologies/kernel-mcp`: an MCP server that lets an AI

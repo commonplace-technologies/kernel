@@ -22,8 +22,9 @@ names; the packages beside the kernel import it by name.
 | `@commonplace-technologies/kernel-fold` | `packages/kernel-fold/src/index.ts` | `packages/kernel-fold/src` | the kernel package (peer), `earcut` |
 | `@commonplace-technologies/kernel-stl` | `packages/kernel-stl/src/index.ts` | `packages/kernel-stl/src` | the kernel package (peer), `earcut` |
 | `@commonplace-technologies/kernel-dxf` | `packages/kernel-dxf/src/index.ts` | `packages/kernel-dxf/src` | the kernel package (peer) |
+| `@commonplace-technologies/kernel-obj` | `packages/kernel-obj/src/index.ts` | `packages/kernel-obj/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-civil` | `packages/kernel-civil/src/index.ts` | its entry, over `packages/kernel/src/core/civil` in the kernel package | the kernel package (peer) |
-| `@commonplace-technologies/kernel-mcp` | `packages/kernel-mcp/src/index.ts` | `packages/kernel-mcp/src` | the kernel, STEP and STL packages, `zod` |
+| `@commonplace-technologies/kernel-mcp` | `packages/kernel-mcp/src/index.ts` | `packages/kernel-mcp/src` | the kernel, STEP, STL and OBJ packages, `zod` |
 
 `node scripts/kernel/packages.mjs --report` prints the current member
 counts and any import that leaves a package. An add-on never bundles a

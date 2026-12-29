@@ -4,8 +4,8 @@
  * three.js authors; see THIRD_PARTY_NOTICES.md): `#rgb`, `#rrggbb`,
  * `rgb()`/`rgba()` in integers or percents, `hsl()`/`hsla()`, and the CSS
  * color keywords. Anything else reads as white, as an unread
- * `Color` stays. The STEP writer styles faces with it, so the kernel
- * reads face colors without `three` (ADR-132 §4).
+ * `Color` stays. The STEP and OBJ writers color faces with it, so the
+ * kernel reads face colors without `three` (ADR-132 §4).
  */
 
 /**

@@ -57,10 +57,11 @@ export const PACKAGES_BESIDE = Object.freeze([
     record('fold', 'FOLD'),
     record('stl', 'STL'),
     record('dxf', 'DXF'),
+    record('obj', 'OBJ'),
     record('civil', 'civil'),
 ]);
 
-/** The MCP server package, built last: it imports the kernel, STEP and STL packages by name. */
+/** The MCP server package, built last: it imports the kernel, STEP, STL and OBJ packages by name. */
 export const MCP = record('mcp', 'MCP');
 
 /** Every package, in build order. */

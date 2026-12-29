@@ -32,6 +32,25 @@ export function stlWriteLedger(triangles: number, skippedFaces: number, unit: Le
 }
 
 /**
+ * The ledger of an OBJ write: the triangles, the surfaces and edges OBJ
+ * cannot hold, the faces that gave none, the colors written as materials,
+ * and the unit.
+ * @internal
+ */
+export function objWriteLedger(triangles: number, skippedFaces: number, colors: number, unit: LengthUnit): LedgerEntry[] {
+    const L: LedgerEntry[] = [
+        entry({ effect: 'changed', subject: 'faces', reversible: 'from-source', detail: sentences(say('ledger.write.triangles', { triangles })) }),
+        entry({ effect: 'lost', subject: 'surfaces', reversible: 'from-source', detail: sentences(say('ledger.write.obj-holds-triangles')) }),
+    ];
+    if (skippedFaces > 0) {
+        L.push(entry({ effect: 'lost', subject: 'faces', count: skippedFaces, reversible: 'from-source', detail: sentences(say('ledger.write.faces-no-triangles')) }));
+    }
+    if (colors > 0) L.push(entry({ effect: 'kept', subject: 'colors', count: colors, reversible: 'exact', detail: sentences(say('ledger.write.obj-materials')) }));
+    L.push(entry({ effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.write.units', { unit: `term.unit-${unit}` })) }));
+    return L;
+}
+
+/**
  * The ledger of a FOLD write: what its note says could not go in as it
  * is, if anything.
  * @internal
