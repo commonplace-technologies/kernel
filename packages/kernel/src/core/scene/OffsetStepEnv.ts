@@ -58,12 +58,13 @@ export interface OffsetStepEnv extends OffsetNoticeEnv {
 }
 
 /**
- * Refuse with a sentence; the detail goes to the developer console only.
+ * Refuse with a sentence; the detail goes on the notice as its `cause`,
+ * for bug reports. Nothing goes to the console: a host runs a dry run on
+ * every pointer move, and the refusal is already in the result (#1553).
  * @internal
  */
 export function refuse(env: OffsetNoticeEnv, code: string, message: string, detail?: string, stops?: number[]): void {
-    console.warn(`Offset: ${message}${detail ? ' ' + detail : ''}`);
-    env.notify?.({ level: 'warning', code, message, ...(stops?.length ? { stops } : {}) });
+    env.notify?.({ level: 'warning', code, message, ...(detail ? { cause: detail } : {}), ...(stops?.length ? { stops } : {}) });
 }
 
 /**
@@ -72,7 +73,6 @@ export function refuse(env: OffsetNoticeEnv, code: string, message: string, deta
  * @internal
  */
 export function refuseSaid(env: OffsetNoticeEnv, code: string, said: OffsetSaid, stops?: number[]): void {
-    console.warn(`Offset: ${said.detail}`);
     env.notify?.({ level: 'warning', code, message: said.message, detail: said.detail, ...(stops?.length ? { stops } : {}) });
 }
 
