@@ -53,7 +53,6 @@ import { flipGrain, propagateGrain, rationalizeGrain } from './verbs/grainVerb';
 import { imprintIntersections } from './verbs/imprintIntersectionsVerb';
 import { drawPolyline } from './verbs/lineVerb';
 import { eraseEntities, eraseEntitiesParams, type EraseParams, type EraseValue } from './verbs/eraseEntitiesVerb';
-import { annotateFaces, annotateParams, type AnnotateParams } from './verbs/annotateVerb';
 import { loft as loftImpl } from './verbs/loftVerb';
 import { offsetParams, offsetVerb } from './verbs/offsetVerb';
 import { toMatrix4 } from './math/Vec3Like';
@@ -201,21 +200,6 @@ export const erase = publicVerb('erase', (ctx: MeshVerbContextImpl, params: Eras
     return parsed.success ? eraseEntities(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
 export type { EraseParams, EraseValue } from './verbs/eraseEntitiesVerb';
-
-/**
- * Annotate faces with a color and tags: one undo step. Both are saved with
- * the faces and carried to the pieces when a face is split; the kernel
- * never reads them to decide geometry. Leave either out to keep it as it is.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const annotate = publicVerb('annotate', (ctx: MeshVerbContextImpl, params: AnnotateParams, run?: VerbRunOptions): Promise<VerbResultImpl<undefined, RefusalCode<'annotate'>>> => {
-    const parsed = annotateParams.safeParse(params);
-    return parsed.success ? annotateFaces(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-});
-export type { AnnotateParams } from './verbs/annotateVerb';
 
 /**
  * Replace the edited mesh with its union with another solid: one undoable

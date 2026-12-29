@@ -401,7 +401,7 @@
     "packages/kernel/src/kernel/experimental.ts ViewStyleName": "experimental packages/kernel/src/core/viewApi.ts",
     "packages/kernel/src/kernel/experimental.ts ViewWobble": "experimental packages/kernel/src/core/analysis/ViewStyles.ts",
     "packages/kernel/src/kernel/experimental.ts VisibilityContext": "experimental packages/kernel/src/core/half-edge/KernelVisibility.ts",
-    "packages/kernel/src/kernel/experimental.ts annotate": "experimental packages/kernel/src/core/kernelApi.ts",
+    "packages/kernel/src/kernel/experimental.ts annotate": "experimental packages/kernel/src/core/kernelAnnotate.ts",
     "packages/kernel/src/kernel/experimental.ts canRun": "experimental packages/kernel/src/core/kernelCanRun.ts",
     "packages/kernel/src/kernel/experimental.ts checkFlatFold": "experimental packages/kernel/src/core/kernelApi.ts",
     "packages/kernel/src/kernel/experimental.ts computeEulerPoincareCounts": "experimental packages/kernel/src/core/kernelApi.ts",
