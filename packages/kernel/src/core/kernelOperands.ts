@@ -107,6 +107,7 @@ export const VERB_OPERANDS = {
     subtract: combineParams,
     intersect: combineParams,
     move: z.object({ matrix: mat4 }),
+    insert: z.object({ other: mesh, matrix: mat4.optional() }),
     transformEntities: transformEntitiesParams,
     offset: offsetParams,
     develop: z.union([makeDevelopableParams, tangentDevelopableParams]),
