@@ -291,8 +291,9 @@ function inBox(b: Box3, p: Vector3, pad: number): boolean {
  * test.) A cull, never a decision: the pad is widened by the test's own
  * rounding ({@link BOX_ROUNDING_REL} of the largest coordinate read), so a
  * box the ray meets is never reported missed, however far from the origin.
+ * @internal
  */
-function rayHitsBox(b: Box3, o: Vector3, d: Vector3, pad: number): boolean {
+export function rayHitsBox(b: Box3, o: Vector3, d: Vector3, pad: number): boolean {
     let t0 = 0, t1 = Infinity;
     const os = [o.x, o.y, o.z], ds = [d.x, d.y, d.z];
     const reach = Math.max(

@@ -273,6 +273,15 @@ export function carvePocketIntoSolid(
         return true;
     }
 
+    // An open sheet (a box with no floor) has no inside for the composer: the exact Boolean cuts it, clear of its open edge.
+    if (distance < 0 && !past && onOpenSheet(host, face)) {
+        const drill = carver();
+        if (drill && drill !== 'loading' && drill.carveCutterExactly(host, (leaned ?? sweptMesh).clone()) === null) {
+            keepRimIds(host, rim);
+            return true;
+        }
+    }
+
     // The model's other solids: one the carve left as it was is not read for what stands behind the face.
     const shellsBefore = findSolidShells(host).solids;
     const otherSolids = shellsBefore.some((s) => s.has(face.id)) ? shellsBefore.filter((s) => !s.has(face.id)) : undefined;

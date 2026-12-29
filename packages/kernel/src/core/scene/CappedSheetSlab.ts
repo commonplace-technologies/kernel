@@ -6,13 +6,15 @@
  * left of the caps is taken out again. A flat face's slab is its copy
  * pushed alone (`OffsetThroughItself`), a freeform face's the volume its
  * rigid shift sweeps (`sweptFreeform`; ABC 0007-00073035, half the wall of
- * an oval bore pushed in).
+ * an oval bore pushed in). A sheet with a loop no cap closes (ABC
+ * 0007-00074440: an open end that winds back over itself) is joined with or
+ * cut by the slab as it is, clear of its open ends.
  *
  * @module
  */
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
+import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from '../half-edge/DisjointShells';
 import type { CarverOrLoading, ExactCarver } from '../half-edge/ExactCarve';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
@@ -24,6 +26,7 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
 import { putSolidsBack } from '../half-edge/PushJoinsSolids';
+import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { capPieces, capSheetLoops, deleteFacesAndLeftovers } from '../half-edge/SheetCaps';
 import { restoreStart } from './OffsetStepEnv';
@@ -41,14 +44,20 @@ export interface PushSlab {
 /**
  * The push of `faceId` by `distance` on the open sheet that holds it: the
  * sheet capped, `slab` (asked for once it is) joined or cut by the exact
- * Boolean, the caps' pieces taken out. `false` (the mesh in some state the
- * caller restores) when a loop cannot be capped, there is no slab, the
- * Boolean declines, or the result is not valid or crosses itself.
+ * Boolean, the caps' pieces taken out. Where a loop cannot be capped,
+ * the sheet as it stands ({@link pushOpenSheet}). `false` (the mesh in some
+ * state the caller restores) when there is no slab, the Boolean declines, or
+ * the result is not valid or crosses itself.
  * @internal
  */
 export function pushCappedSheet(mesh: HalfEdgeMesh, faceId: string, distance: number, drill: ExactCarver, slab: () => PushSlab | null): boolean {
     const meet = facesMeetImplOrNull();
+    const start = snapshotForRestore(mesh);
     const caps = meet && capSheetLoops(mesh, faceId);
+    if (meet && !caps) {
+        restoreStart(mesh, start);
+        return pushOpenSheet(mesh, faceId, distance, drill, slab, meet);
+    }
     const face = mesh.faces.get(faceId);
     if (!meet || !caps || !face) return false;
     const split = findSolidShells(mesh);
@@ -62,15 +71,38 @@ export function pushCappedSheet(mesh: HalfEdgeMesh, faceId: string, distance: nu
     if (inward && turnInsideOut(solid)) return false;
     if ((distance > 0) !== inward ? drill.fuseSolidExactly(solid, swept.mesh) : drill.carveCutterExactly(solid, swept.mesh)) return false;
     if (inward && turnInsideOut(solid)) return false;
-    const top = swept.topId === undefined ? undefined : solid.faces.get(swept.topId);
-    if (top) {
-        if (face.color !== undefined) top.color = face.color;
-        if (top.id !== faceId) giveFaceIds(solid, new Map([[top, faceId]]), faceIdsNamedInMesh(solid));
-    }
+    nameTop(solid, swept, face);
     const pieces = capPieces(solid, caps, faceId);
     // No piece left: the push took the caps away whole, and the slab's walls close the part where they were.
     if (pieces.size > 0) deleteFacesAndLeftovers(solid, pieces);
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
+    return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
+}
+
+/** The slab's far face in `result` stands for the pushed `face`: its id and its color. */
+function nameTop(result: HalfEdgeMesh, slab: PushSlab, face: Face): void {
+    const top = slab.topId === undefined ? undefined : result.faces.get(slab.topId);
+    if (!top) return;
+    if (face.color !== undefined) top.color = face.color;
+    if (top.id !== face.id) giveFaceIds(result, new Map([[top, face.id]]), faceIdsNamedInMesh(result));
+}
+
+/**
+ * {@link pushCappedSheet} without the caps: the slab joined to or cut from
+ * the open sheet itself. The exact Boolean refuses it where the slab
+ * reaches the sheet's open edge. It takes one
+ * sheet alone: `false` where `mesh` holds another, or a wire.
+ */
+function pushOpenSheet(
+    mesh: HalfEdgeMesh, faceId: string, distance: number, drill: ExactCarver, slab: () => PushSlab | null, meet: NonNullable<ReturnType<typeof facesMeetImplOrNull>>,
+): boolean {
+    const { solids } = findSolidShells(mesh);
+    const sheet = meshStoresRadialRing(mesh) ? null : sketchPartOf(mesh, solids);
+    const face = sheet?.faces.get(faceId);
+    const swept = sheet && face && slab();
+    if (!swept || (distance > 0 ? drill.fuseSolidExactly(sheet, swept.mesh) : drill.carveCutterExactly(sheet, swept.mesh))) return false;
+    nameTop(sheet, swept, face);
+    mesh.fromJSON((solids.length > 0 ? meshUnionOfParts(sheet, [solidPartOf(mesh, solids)]) : sheet).toJSON());
     return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
 }
 

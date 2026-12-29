@@ -18,11 +18,14 @@ import { patchOnCylinder } from './CylinderWallSweep';
 import { sweepsOverItself } from './SweptOverItself';
 
 /**
- * The most edges the split part's outline may have. Its sweep has a wall for
- * each, and the Boolean crosses every wall with the solid: on ABC 0007-00076800
- * (65 edges) it took minutes and gave no answer.
+ * The most edges the split part's outline may have where its sweep is cut from
+ * the solid or joined to it. The sweep has a wall for each, and the Boolean
+ * crosses every wall with the solid: on ABC 0007-00076800 (65 edges) a cut 1 mm
+ * deep took minutes and was refused. A push out that meets nothing needs no
+ * Boolean, and has no such limit.
+ * @internal
  */
-const MOST_EDGES = 64;
+export const MOST_EDGES = 64;
 
 /**
  * Split `face`, which folds back over itself along the unit vector `dir`
@@ -31,10 +34,10 @@ const MOST_EDGES = 64;
  * untouched, for a face that does not fold, a patch on a cylinder (pushed
  * along its normals, `cylinderWallSweep`), a cone, and one that has holes,
  * is not split in one part on its front, or whose part has more than
- * {@link MOST_EDGES} edges.
+ * `most` edges ({@link MOST_EDGES}).
  * @internal
  */
-export function pushForwardPart<T>(mesh: HalfEdgeMesh, face: Face, dir: Vector3, push: (ahead: Face) => T | false): T | false | 'unused' {
+export function pushForwardPart<T>(mesh: HalfEdgeMesh, face: Face, dir: Vector3, push: (ahead: Face) => T | false, most = MOST_EDGES): T | false | 'unused' {
     if (face.surface.kind !== 'trimmed-patch' || face.innerLoops.length > 0) return 'unused';
     if (!foldsAlong(mesh, face, dir)) return 'unused';
     // Pushed in on an open surface the shift runs against the face's front: the part that moves is still the one on the front.
@@ -44,7 +47,7 @@ export function pushForwardPart<T>(mesh: HalfEdgeMesh, face: Face, dir: Vector3,
     let done: T | false = false;
     try {
         const ahead = splitAtTurn(mesh, face, dir);
-        if (!ahead || mesh.getFaceHalfEdges(ahead, 'outer').length > MOST_EDGES) {
+        if (!ahead || mesh.getFaceHalfEdges(ahead, 'outer').length > most) {
             mesh.fromJSON(before);
             return 'unused';
         }

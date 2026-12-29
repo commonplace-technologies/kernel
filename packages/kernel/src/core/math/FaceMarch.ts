@@ -257,6 +257,10 @@ function boundaryEnd(cx: MarchPair, x: X4, x1: X4, nearer = false): Node4 | 'nea
     const roots = [1, 0.75, 0.5, 0.25].map((f) => newton(cx, withCoord(at(best.lam * f), best.i, best.bound), { fix: best.i })).map((q) => (q && q.res <= cx.tol && inDomains(cx, q.x, PARAM_EPS) ? q : null));
     const first = roots.find((q) => !!q), r = first && roots.filter((q): q is NonNullable<typeof q> => !!q && ahead(q) >= 0 && q.P.distanceTo(first.P) > Math.sqrt(cx.tol * cx.scale)).reduce((m, q) => (ahead(q) < ahead(m) ? q : m), first);
     if (!r) return null;
+    // On the bound already, the curve runs along it: every point of the bound near it is a root with that coordinate
+    // held, so a root farther than the step reaches is not where this step crosses (a push wall whose rail lies on a
+    // torus it nearly touches: the walk jumped back along the rail and traced it twice; fuzz hunt bucket d288001ffe, run 107).
+    if (Math.abs(coord(x, best.i) - best.bound) <= PARAM_EPS * width(cx, best.i) && r.P.distanceTo(p0) > 2 * d1.length()) return null;
     // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53), while the walk can still step nearer (a root far past the step, as between nearly tangent lofts, is left as it was). A short span is kept (a curve may turn sharply as it meets a bound), unless the root is the far one of a dip past the bound (`leavesBack`) and another point than the walk's last (ABC-0007 00077087: read where the walk already stands on the bound, the tangent's sense is noise, and the walk stepped nearer until it stalled).
     const d = r.P.clone().sub(p0), turned = (y: X4) => { const T = tangentOf(evAt(cx, y)); return !!T && Math.abs(T.dot(d)) < MAX_TURN_COS * d.length(); };
     if (nearer && d.length() > STEP_FRACTION * cx.scale / 8 && d.length() <= 2 * p0.distanceTo(evAt(cx, x1).PA) && (turned(x) || turned(r.x))) return 'nearer';
