@@ -805,8 +805,11 @@ function arcBesideJoiningEdge(
     return arcBesideWire(mesh, v1, v2, curve);
 }
 
-/** A detached wire along `curve`, beside the edge already joining `v1` and `v2`. */
-function arcBesideWire(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, curve: EdgeCurve): HalfEdge {
+/**
+ * A detached wire along `curve`, beside the edge already joining `v1` and `v2`.
+ * @internal
+ */
+export function arcBesideWire(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, curve: EdgeCurve): HalfEdge {
     const { h1, h2 } = mesh.createHalfEdgePair(v1, v2, curve);
     linkEdgePairAtVertex(mesh, v1, h1, h2, true);
     linkEdgePairAtVertex(mesh, v2, h2, h1, true);

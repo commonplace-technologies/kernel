@@ -138,6 +138,14 @@ function turnFreeCornersToFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], si
         let turn = 0;
         for (let k = 0; k < dirs.length; k++) turn += ccwAngleAbout(dirs[k], dirs[(k + 1) % dirs.length], normal);
         // Counter-clockwise once round: the sort about the other side.
-        if (Math.round(turn / (2 * Math.PI)) === 1) writeFanOrder(ring, new Set(ring));
+        const rounds = Math.round(turn / (2 * Math.PI));
+        if (rounds === 1) writeFanOrder(ring, new Set(ring));
+        // (Not a sort at all, at a corner the loop comes back to, where the
+        // wires of an island meeting the outline there were spliced in: the
+        // sort, counter-clockwise from the first, written as a ring.)
+        else if (rounds !== -1) {
+            const at = dirs.map((d) => ccwAngleAbout(dirs[0], d, normal));
+            writeFanOrder(ring.map((h, k) => ({ h, a: at[k] })).sort((x, y) => x.a - y.a).map(({ h }) => h), new Set(ring));
+        }
     }
 }

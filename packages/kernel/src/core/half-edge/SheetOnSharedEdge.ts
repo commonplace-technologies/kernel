@@ -73,7 +73,7 @@
  * ({@link resolveCoincidentEdgeEndpoints}).
  * @internal
  */
-import { makeArcEdge } from './MeshCurvedEdges';
+import { arcBesideWire, makeArcEdge } from './MeshCurvedEdges';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire, removeFromRing, spliceRings } from './VertexRing';
@@ -685,12 +685,10 @@ function edgeMeetsCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean
  * @internal
  */
 export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
-    // (A loop of straight sides that comes back to a corner, round an island
-    // meeting its outline there, is tried: its sides along the island are
-    // fixed, so a sheet that would have to turn over to face the right way
-    // is not one. With an arc, such a loop is not taken.)
+    // (A loop that comes back to a corner, round an island meeting its
+    // outline there, is tried: its sides along the island are fixed, so a
+    // sheet that would have to turn over to face the right way is not one.)
     if (new Set(loop.map(origin)).size < loop.length) {
-        if (loop.some((h) => h.curve.type !== 'line')) return null;
         return tryOnMesh(mesh, [], (m) => sheetOnLoopOnce(m, loop.map((h) => m.halfEdges.get(h.id)!), opts));
     }
     return sheetOnLoopOnce(mesh, loop, opts);
@@ -702,8 +700,9 @@ function sheetOnLoopOnce(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: Sh
     // (Nor one that comes back to a point it passed, at a corner or along a side: two loops that touch there.)
     if (revisitsPoint(loop) || edgeMeetsCorner(mesh, loop)) return null;
     // (Nor an arc with a face across beside another edge of the loop between
-    // its two corners: a digon, which no copy of the arc drawn again bounds.)
-    if (loop.some((h) => h.curve.type === 'arc' && isOneFaced(h) && loop.some((o) => o !== h && origin(o) === h.vertex && o.vertex === origin(h)))) return null;
+    // its two corners: a digon, which no copy of the arc drawn again bounds.
+    // A loop that comes back round such a digon island is not one.)
+    if (new Set(loop.map(origin)).size === loop.length && loop.some((h) => h.curve.type === 'arc' && isOneFaced(h) && loop.some((o) => o !== h && origin(o) === h.vertex && o.vertex === origin(h)))) return null;
     const verts = loop.map(origin);
     const normal = newellOf(loopPolygon(loop)).normalize();
     const band = planeBand(verts.map((v) => v.position));
@@ -730,9 +729,14 @@ function sheetOnLoopOnce(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: Sh
     const freeSides = readOneFaced ? [] : loop.filter(isFreeSide);
     // (Drawn before the loose lines come: an arc of the loop may join the same two corners.)
     const again = new Map<HalfEdge, HalfEdge>();
-    for (const e of [...shared, ...freeSides, ...oneFaced]) {
+    // (Round a digon island the loop comes back round, its straight side
+    // first, then its arc beside it as a wire, not a digon face of its own.)
+    const pinched = new Set(verts).size < loop.length, all = [...shared, ...freeSides, ...oneFaced];
+    for (const e of pinched ? [...all.filter((h) => h.curve.type === 'line'), ...all.filter((h) => h.curve.type !== 'line')] : all) {
         const from = copies.get(origin(e))!, to = copies.get(e.vertex)!;
-        again.set(e, e.curve.type === 'arc' ? makeArcEdge(mesh, from, to, e.curve, true, true) : mesh.makeFaceEdge(from, to, true));
+        const beside = pinched && e.curve.type === 'arc' && mesh.findHalfEdge(from, to);
+        again.set(e, e.curve.type !== 'arc' ? mesh.makeFaceEdge(from, to, true)
+            : beside ? arcBesideWire(mesh, from, to, e.curve) : makeArcEdge(mesh, from, to, e.curve, true, true));
     }
     const stranded = new Set<Vertex>();
     for (const h of loop) {
