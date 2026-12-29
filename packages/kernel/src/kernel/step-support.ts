@@ -66,6 +66,7 @@ export { chainPoint, ruledChainRails } from '../core/half-edge/RuledChain';
 export { isEffectivelyPlanar, normalAt, resolveRailBFlip } from '../core/half-edge/RuledSurface';
 export { getLinearRel } from '../core/half-edge/useExactTopology';
 export type { IGeometryKernel } from '../core/IGeometryKernel';
+export { cssColorToSRGB } from '../core/io/cssColor';
 export { buildDefinitions } from '../core/io/generated-import/buildFromImportIR';
 export type { BuiltDefinition } from '../core/io/generated-import/buildFromImportIR';
 export { buildLedger, refusedTerm } from '../core/io/generated-import/buildLedger';
