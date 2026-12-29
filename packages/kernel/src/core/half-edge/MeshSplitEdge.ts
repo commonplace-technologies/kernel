@@ -14,13 +14,12 @@ import { nearestPointOnEllipse, pointOnEllipse, pointToEllipseAngle, splitEllips
 import { newHalfEdge } from './KernelJournal';
 import { hasRails } from './FaceSurface';
 import { isAngleInArcSpan, pointOnArc, pointToArcAngle, angleToParameter, splitArcAtParameter } from '../math/ArcMath';
-import { TOLERANCES } from '../math/KernelTolerances';
 import { selfLoopArcForward } from './EdgeTessellation';
 import { curvedEdgeOpsOrNull, isFreeformCurve, isSplittableFreeformCurve, splitCurveAt } from './CurvedEdgeGeometry';
 import { rememberSplitDowngrade } from './SplitDescriptorMemo';
 import { collectRadialRing, edgeStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import { isDetachedWire, writeRingFromThreading } from './VertexRing';
-import { CURVE_END_PARAM_INSET } from '../math/tolerances/halfEdge';
+import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { markCarried } from './CreationTags';
 import { noteHalfEdgeSplit } from './FaceLineage';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
@@ -433,15 +432,12 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
  */
 function conicSplitAt(curve: EdgeCurve, position: Vector3): { t: number; point: Vector3 } | null {
     let angle: number;
-    let inset: number;
     let pointAt: (t: number) => Vector3;
     if (isArc(curve)) {
         angle = pointToArcAngle(curve, position);
-        inset = CURVE_END_PARAM_INSET;
         pointAt = (t) => pointOnArc(curve, t);
     } else if (curve.type === 'ellipse') {
         angle = pointToEllipseAngle(curve, position);
-        inset = TOLERANCES.curveSplitParamInset;
         pointAt = (t) => pointOnEllipse(curve, t);
     } else return null;
     if (!isAngleInArcSpan(angle, curve.startAngle, curve.sweepAngle)) {
@@ -453,6 +449,10 @@ function conicSplitAt(curve: EdgeCurve, position: Vector3): { t: number; point: 
     // nearest point of the curve, where it lands nearer the position asked for.
     const near = curve.type === 'ellipse' ? nearestPointOnEllipse(curve, position) : null;
     const nearer = near && near.distance < pointAt(read).distanceTo(position) ? near.t : read;
-    const t = Math.max(inset, Math.min(1 - inset, nearer));
+    // Kept off the ends by the parameter's resolution only: a caller asks for a point it has found clear of both ends
+    // in length. A wider inset (1e-6 of the sweep) moved a cut 1 um along a unit quarter circle to 1.57 um, past a
+    // tolerance of 0.25 um, so the piece no longer ended at the point the other solid was cut at (fuzz hunt
+    // bucket 2f572970a6, run 107).
+    const t = Math.max(PARAM_RESOLUTION, Math.min(1 - PARAM_RESOLUTION, nearer));
     return { t, point: pointAt(t) };
 }
