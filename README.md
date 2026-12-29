@@ -48,6 +48,10 @@ an AI agent use them:
     export for flat drawings. A paper pattern or a drawn view goes to a
     laser cutter or CNC router with its true arcs, ellipses and splines;
     a drawing read in becomes faces to push into solids.
+  - `@commonplace-technologies/kernel-3mf`
+    ([`packages/kernel-3mf/src/`](packages/kernel-3mf/README.md)): 3MF
+    export for 3D printing, each model a named part, with its unit and
+    face colors.
 
   Each add-on has a "What to expect" page that says, in plain terms, what
   it reads and writes, what it changes or refuses, and how it is tested:
@@ -116,12 +120,13 @@ with interop add-ons for STEP
 IFC ([`kernel-ifc`](https://www.npmjs.com/package/@commonplace-technologies/kernel-ifc)),
 FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold)),
 STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl))
-and DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
+DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf))
+and 3MF ([`kernel-3mf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3mf)),
 an add-on for road and rail alignments
 ([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all eight is released each Friday: see
+A new version of all nine is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web
