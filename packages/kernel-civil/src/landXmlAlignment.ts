@@ -61,6 +61,8 @@ export interface AlignmentRead {
     readonly worstStationOff: number;
     /** Every profile after the first design profile: further design profiles (ProfAlign) and ground profiles (ProfSurf). */
     readonly profiles: readonly ProfileRead[];
+    /** Its cross sections, each line a run of points in the file frame (meters). */
+    readonly sections: readonly SectionRead[];
     /** Its superelevation, as the file states it. */
     readonly superelevation: readonly SuperelevationRead[];
     /** Elements under the alignment left unread, by name (Cant, Superelevation, CrossSects …). */
@@ -77,6 +79,17 @@ export interface ProfileRead {
     readonly ground: boolean;
     readonly alignment?: Alignment;
     readonly problem?: AlignmentProblem;
+}
+
+/**
+ * One cross section: its station (meters) and its lines, each a run of points in the file frame, drawn
+ * upright across the alignment there (offsets to the right positive, as LandXML states).
+ * @internal
+ */
+export interface SectionRead {
+    readonly name: string;
+    readonly station: number;
+    readonly lines: readonly (readonly [number, number, number][])[];
 }
 
 /**
@@ -290,6 +303,47 @@ function groundOf(prof: XmlElement, frame: LandXmlFrame, distanceAt: (station: n
     return out;
 }
 
+/**
+ * A CrossSect's lines placed in the file frame: ground lines (CrossSectSurf, offset and elevation pairs) and
+ * design lines (DesignCrossSectSurf, CrossSectPnt each). Undefined when it cannot be placed exactly: a skewed
+ * section, points given as slope and distance, or a station off the alignment.
+ */
+function sectionOf(el: XmlElement, a: Alignment, frame: LandXmlFrame, distanceAt: (station: number) => number): SectionRead | undefined {
+    const sta = num(el.attrs.sta);
+    if (sta === undefined || (num(el.attrs.angleSkew) ?? 0) !== 0) return undefined;
+    const d = distanceAt(frame.length(sta));
+    if (!(d >= 0 && d <= a.length)) return undefined;
+    const { point, headingDegrees } = a.at(d);
+    const h = (headingDegrees * Math.PI) / 180;
+    // To the right of the direction of travel.
+    const right = [libm.sin(h), -libm.cos(h)];
+    const place = (offset: Decimal, elev: Decimal): [number, number, number] => {
+        const o = frame.length(offset);
+        return [point[0] + o * right[0], point[1] + o * right[1], frame.height(elev)];
+    };
+    const lines: [number, number, number][][] = [];
+    for (const c of el.children) {
+        if (c.name === 'CrossSectSurf') {
+            for (const list of c.children.filter((x) => x.name === 'PntList2D')) {
+                const pairs = readTuples(list.text, 2);
+                if (!pairs) return undefined;
+                lines.push(pairs.map(([o, z]) => place(o, z)));
+            }
+        } else if (c.name === 'DesignCrossSectSurf') {
+            const pts: [number, number, number][] = [];
+            for (const p of c.children.filter((x) => x.name === 'CrossSectPnt')) {
+                if ((p.attrs.dataFormat ?? 'Offset Elevation') !== 'Offset Elevation') return undefined;
+                const pair = readTuples(p.text, 2);
+                if (!pair || pair.length !== 1) return undefined;
+                pts.push(place(pair[0][0], pair[0][1]));
+            }
+            if (c.attrs.closedArea === 'true' && pts.length > 2) pts.push(pts[0]);
+            lines.push(pts);
+        }
+    }
+    return { name: el.attrs.name ?? '', station: frame.length(sta), lines: lines.filter((l) => l.length > 1) };
+}
+
 /** A Superelevation element as stated, or a problem when its full rate is not a number. */
 function superelevationOf(el: XmlElement, frame: LandXmlFrame, index: number): SuperelevationRead | AlignmentProblem {
     const child = (name: string) => el.children.find((c) => c.name === name)?.text.trim();
@@ -323,7 +377,7 @@ function distanceAtStation(a: Alignment, station: number): number {
 export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: number): AlignmentRead {
     const name = el.attrs.name ?? '';
     const notRead = new Map<string, number>();
-    const base = { name, segments: 0, worstMiss: 0, stationsOff: 0, worstStationOff: 0, profiles: [], superelevation: [], notRead };
+    const base = { name, segments: 0, worstMiss: 0, stationsOff: 0, worstStationOff: 0, profiles: [], sections: [], superelevation: [], notRead };
     const geom = el.children.find((c) => c.name === 'CoordGeom');
     if (!geom) return { ...base, problem: { why: 'no-segments' } };
     const segs: HorizontalSegment[] = [];
@@ -398,8 +452,17 @@ export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: nu
         if ('why' in se) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
         else superelevation.push(se);
     }
+    const sections: SectionRead[] = [];
+    for (const group of el.children.filter((c) => c.name === 'CrossSects')) {
+        for (const c of group.children.filter((x) => x.name === 'CrossSect')) {
+            // One that cannot be placed exactly is left out and counted; it does not cost the alignment.
+            const section = sectionOf(c, horizontal, frame, (station) => distanceAtStation(horizontal, station));
+            if (section) sections.push(section);
+            else notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
+        }
+    }
     for (const c of el.children) {
-        if (!['CoordGeom', 'StaEquation', 'Profile', 'Superelevation', 'Feature'].includes(c.name)) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
+        if (!['CoordGeom', 'StaEquation', 'Profile', 'Superelevation', 'CrossSects', 'Feature'].includes(c.name)) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
     }
     let alignment = horizontal;
     if (vertical?.length) {
@@ -409,7 +472,7 @@ export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: nu
             return { ...base, segments: segs.length, worstMiss, problem: { why: 'civil', detail: e instanceof Error ? e.message : String(e) } };
         }
     }
-    return { name, alignment, segments: segs.length, worstMiss, stationsOff, worstStationOff, profiles, superelevation, notRead };
+    return { name, alignment, segments: segs.length, worstMiss, stationsOff, worstStationOff, profiles, sections, superelevation, notRead };
 }
 
 /**

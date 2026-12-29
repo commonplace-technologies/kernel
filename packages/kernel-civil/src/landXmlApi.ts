@@ -52,8 +52,29 @@ export interface LandXmlAlignment {
      * profiles. Each is the same plan with that profile's heights.
      */
     readonly profiles: readonly LandXmlProfile[];
+    /** Its cross sections. */
+    readonly sections: readonly LandXmlSection[];
     /** Its superelevation, as the file states it: control stations and a full rate, not a cross slope along it. */
     readonly superelevation: readonly LandXmlSuperelevation[];
+}
+
+/**
+ * A cross section of an alignment: its ground and design lines, drawn
+ * upright across the alignment at its station (offsets to the right
+ * positive, as LandXML states them).
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlSection extends PlacedModel {
+    /** The section's name, as the file states it. */
+    readonly name: string;
+    /** Its station, in meters. */
+    readonly station: number;
+    /** Its lines, in meters about their own center. */
+    readonly model: Model;
+    /** Where it stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
 }
 
 /**
@@ -339,21 +360,27 @@ export async function readLandXml(file: string | Uint8Array, options: LandXmlRea
     const built = buildSurfaces(read.surfaces, read.precision);
     ticker.check();
     ticker.progress('build', 1, 1);
-    const alignments: LandXmlAlignment[] = read.alignments.map((a) => {
-        const profiles = a.profiles.map((p): LandXmlProfile => (p.alignment
-            ? { name: p.name, ground: p.ground, alignment: p.alignment }
-            : { name: p.name, ground: p.ground, alignment: null, refused: alignmentSentence(p.problem!) }));
-        const superelevation = a.superelevation;
-        return a.alignment
-            ? { name: a.name, alignment: a.alignment, profiles, superelevation }
-            : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!), profiles, superelevation };
-    });
     const ledger = [
         ...readerLedger(read, read.alignments),
         // Each surface is placed by its matrix, so the builder's note that none was read does not apply;
         // and the builder sees meters only, so the reader's own units entry stands in for its.
         ...built.ledger.filter((e) => e.subject !== 'placement' && e.subject !== 'units'),
     ];
+    const alignments: LandXmlAlignment[] = [];
+    for (const a of read.alignments) {
+        const profiles = a.profiles.map((p): LandXmlProfile => (p.alignment
+            ? { name: p.name, ground: p.ground, alignment: p.alignment }
+            : { name: p.name, ground: p.ground, alignment: null, refused: alignmentSentence(p.problem!) }));
+        const sections: LandXmlSection[] = [];
+        for (const x of a.sections.filter((x) => x.lines.length)) {
+            const [drawn] = await drawPlans([{ name: x.name, pieces: x.lines.map((points) => ({ kind: 'line' as const, points })) }], false, ledger);
+            if (drawn) sections.push({ ...drawn, station: x.station });
+        }
+        const rest = { profiles, sections, superelevation: a.superelevation };
+        alignments.push(a.alignment
+            ? { name: a.name, alignment: a.alignment, ...rest }
+            : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!), ...rest });
+    }
     const features = await drawPlans(read.features, false, ledger);
     const parcels = await drawPlans(read.parcels, true, ledger);
     return {

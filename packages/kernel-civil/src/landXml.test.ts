@@ -266,6 +266,26 @@ describe('alignments', () => {
         expect(counted(r, 'Superelevation', 'lost')).toBe(1);
     });
 
+    it('draws a cross section upright across the alignment at its station, offsets to the right positive', async () => {
+        const r = await read(landXml(`<Alignments><Alignment name="X" length="100" staStart="1000"><CoordGeom>
+            <Line length="100"><Start>${xy([0, 0])}</Start><End>${xy([0, 100])}</End></Line>
+        </CoordGeom><CrossSects><CrossSect sta="1040" name="40">
+            <CrossSectSurf name="EG"><PntList2D>-10 100 0 101 10 100.5</PntList2D></CrossSectSurf>
+            <DesignCrossSectSurf name="Pave" closedArea="true"><CrossSectPnt>-3 101.2</CrossSectPnt><CrossSectPnt>3 101.2</CrossSectPnt><CrossSectPnt>0 100.9</CrossSectPnt></DesignCrossSectSurf>
+        </CrossSect><CrossSect sta="1040" angleSkew="0.2"/></CrossSects></Alignment></Alignments>`), [E0, N0, 0]);
+        const [x] = r.alignments[0].sections;
+        expect(x.name).toBe('40');
+        expect(x.station).toBe(1040);
+        // Running north, the right is east: the box runs from x -10 to 10 at y 40.
+        x.matrix.slice(12, 15).forEach((v, k) => expect(v).toBeCloseTo([0, 40, 100.6][k], 12));
+        const mesh = meshOf(x.model);
+        const xs = [...mesh.vertices.values()].map((v) => v.position.x).sort((a, b) => a - b);
+        expect(xs[0]).toBeCloseTo(-10, 12);
+        expect(xs[xs.length - 1]).toBeCloseTo(10, 12);
+        expect(mesh.faces.size).toBe(0);
+        expect(counted(r, 'CrossSect', 'lost')).toBe(1);
+    });
+
     it('refuses an alignment it cannot read exactly, saying why, and reads the rest', async () => {
         const r = await read(landXml(`<Alignments>
             <Alignment name="Bad spiral" length="50"><CoordGeom><Spiral length="50" radiusStart="INF" radiusEnd="100" rot="cw" spiType="revBiquadratic"><Start>${xy([0, 0])}</Start><PI>${xy([25, 0])}</PI><End>${xy([50, -1])}</End></Spiral></CoordGeom></Alignment>
