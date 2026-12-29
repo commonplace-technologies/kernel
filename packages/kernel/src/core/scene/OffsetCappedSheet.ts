@@ -12,6 +12,11 @@
  * removed (`capPieces`). The answer stands only where that leaves a valid
  * mesh whose faces do not run through each other; else the sheet's own
  * refusal stands.
+ *
+ * A push the sheet could not cut into itself (`cannot-build`) is tried the
+ * same way: a window pushed through walls raised around a floor, which
+ * have no face under them, cuts through the capped walls as through a
+ * solid's (#1549).
  */
 import type { Command } from '../commands/Command';
 import { ExtrudeStateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
@@ -36,12 +41,16 @@ export type StepInput = Omit<FaceOffsetInput, 'faceId' | 'startState'> & { faceI
  */
 export type Step = (mesh: HalfEdgeMesh, input: StepInput, env: OffsetStepEnv) => FaceOffsetStepResult;
 
-/** The refusals a capped sheet is tried for: the slide's event past which only a solid is built. */
-const CAPPED_FOR = new Set(['too-far']);
+/**
+ * The refusals a capped sheet is tried for: the slide's event past which
+ * only a solid is built (`too-far`), and a cut the sheet could not make
+ * into itself (`cannot-build`).
+ */
+const CAPPED_FOR = new Set(['too-far', 'cannot-build']);
 
 /**
  * Run `step` for the push of a face of an open sheet; where it is refused
- * `too-far`, try the push on the sheet capped ({@link pushCapped}). The
+ * `too-far` or `cannot-build`, try the push on the sheet capped ({@link pushCapped}). The
  * sheet's own refusal is said only when that does not build; where the
  * capped part's push stops at a stated amount, that refusal is said
  * instead. A face of a closed solid is pushed as it is.
