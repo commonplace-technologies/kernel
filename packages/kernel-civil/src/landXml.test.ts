@@ -34,11 +34,11 @@ const counted = (r: Extract<LandXmlReadResult, { ok: true }>, subject: string, e
     r.ledger.filter((e) => e.subject === subject && e.effect === effect).reduce((n, e) => n + (e.count ?? 0), 0);
 
 /** A TIN: points by id as [east, north, height], faces by ids (a leading '!' hides one). */
-function surface(name: string, points: Record<string, readonly [number, number, number]>, faces: readonly string[], breaklines: readonly (readonly (readonly [number, number, number])[])[] = [], type = 'TIN'): string {
+function surface(name: string, points: Record<string, readonly [number, number, number]>, faces: readonly string[], breaklines: readonly (readonly (readonly [number, number, number])[])[] = [], type = 'TIN', source = ''): string {
     const pnts = Object.entries(points).map(([id, [e, n, z]]) => `<P id="${id}">${n} ${e} ${z}</P>`).join('');
     const fs = faces.map((f) => (f.startsWith('!') ? `<F i="1">${f.slice(1)}</F>` : `<F>${f}</F>`)).join('');
-    const brk = breaklines.length
-        ? `<SourceData><Breaklines>${breaklines.map((b) => `<Breakline><PntList3D>${b.map(([e, n, z]) => `${n} ${e} ${z}`).join(' ')}</PntList3D></Breakline>`).join('')}</Breaklines></SourceData>`
+    const brk = breaklines.length || source
+        ? `<SourceData>${breaklines.length ? `<Breaklines>${breaklines.map((b) => `<Breakline><PntList3D>${b.map(([e, n, z]) => `${n} ${e} ${z}`).join(' ')}</PntList3D></Breakline>`).join('')}</Breaklines>` : ''}${source}</SourceData>`
         : '';
     return `<Surface name="${name}">${brk}<Definition surfType="${type}"><Pnts>${pnts}</Pnts><Faces>${fs}</Faces></Definition></Surface>`;
 }
@@ -139,6 +139,17 @@ describe('surfaces', () => {
         // The warped cell splits along 3-5 (√200, shorter than 2-6, √209); its flat half joins the flat cell.
         expect(mesh.faces.size).toBe(2);
         expect([...mesh.faces.values()].map((f) => mesh.getFaceVertices(f).length).sort()).toEqual([3, 5]);
+    });
+
+    it('keeps the boundaries and data points the file states, as lines and points', async () => {
+        const source = '<Boundaries><Boundary name="Edge" bndType="outer" edgeTrim="true"><PntList2D>0 0 0 10 10 10 10 0</PntList2D></Boundary></Boundaries>'
+            + '<DataPoints><PntList3D>2 3 10 4 5 10</PntList3D></DataPoints>';
+        const r = await read(landXml(`<Surfaces>${surface('S', square, ['1 2 3', '1 3 4'], [], 'TIN', source)}</Surfaces>`));
+        const [s0] = r.surfaces;
+        expect(s0.boundaries.map((b) => [b.name, b.kind])).toEqual([['Edge', 'outer']]);
+        expect(meshOf(s0.boundaries[0].model).vertices.size).toBe(4);
+        expect(meshOf(s0.boundaries[0].model).faces.size).toBe(0);
+        expect(s0.points).toEqual([[3, 2, 10], [5, 4, 10]]);
     });
 
     it('keeps a breakline as an edge between triangles that lie in one plane', async () => {

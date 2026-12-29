@@ -28,6 +28,10 @@ export interface SurfaceRead {
     readonly breaklineSegmentsOff: number;
     /** Grid cells whose four corners do not lie in one plane, each split into two triangles. */
     readonly split: number;
+    /** Its boundaries (SourceData Boundaries), each a closed run of points in the file frame. */
+    readonly boundaries: readonly { readonly name: string; readonly kind: string; readonly points: readonly Vec3[] }[];
+    /** Its data points (SourceData DataPoints), in the file frame. */
+    readonly dataPoints: readonly Vec3[];
     /** Why no definition: no faces. */
     readonly notBuilt?: 'no-faces';
 }
@@ -222,6 +226,36 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
     return { ok: true, unit: units.linear, crs, origin, surfaces, alignments, points, features, parcels, precision, notRead };
 }
 
+/**
+ * A surface's boundaries and data points; every other SourceData element counted as not read. Breaklines
+ * are read with the faces they mark.
+ */
+function sourceData(s: XmlElement, frame: LandXmlFrame, notRead: Map<string, number>): Pick<SurfaceRead, 'boundaries' | 'dataPoints'> {
+    const boundaries: { name: string; kind: string; points: Vec3[] }[] = [];
+    const dataPoints: Vec3[] = [];
+    const listOf = (el: XmlElement) => {
+        const list = el.children.find((x) => x.name === 'PntList3D' || x.name === 'PntList2D');
+        return list && readTuples(list.text, list.name === 'PntList3D' ? 3 : 2);
+    };
+    for (const c of s.children.find((x) => x.name === 'SourceData')?.children ?? []) {
+        if (c.name === 'Breaklines') continue;
+        if (c.name === 'Boundaries') {
+            for (const b of c.children.filter((x) => x.name === 'Boundary')) {
+                const t = listOf(b);
+                if (t && t.length > 1) boundaries.push({ name: b.attrs.name ?? '', kind: b.attrs.bndType ?? '', points: t.map((x) => frame.point(x)) });
+                else add(notRead, b.name);
+            }
+        } else if (c.name === 'DataPoints') {
+            for (const list of c.children.filter((x) => x.name === 'PntList3D')) {
+                const t = readTuples(list.text, 3);
+                if (t) dataPoints.push(...t.map((x) => frame.point(x)));
+                else add(notRead, c.name);
+            }
+        } else add(notRead, c.name);
+    }
+    return { boundaries, dataPoints };
+}
+
 const dist = (a: Vec3, b: Vec3) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** How far `d` lies off the plane through `a`, `b` and `c`. */
 function offPlane(a: Vec3, b: Vec3, c: Vec3, d: Vec3): number {
@@ -235,7 +269,7 @@ function offPlane(a: Vec3, b: Vec3, c: Vec3, d: Vec3): number {
 function readSurface(s: XmlElement, index: number, frame: LandXmlFrame, byId: Map<string, Decimal[]>, notRead: Map<string, number>, precision: number): SurfaceRead {
     const name = s.attrs.name ?? '';
     const def = s.children.find((c) => c.name === 'Definition');
-    const base = { name, at: [0, 0, 0] as Vec3, triangles: 0, hidden: 0, missing: 0, breaklineEdges: 0, breaklineSegmentsOff: 0, split: 0 };
+    const base = { name, at: [0, 0, 0] as Vec3, triangles: 0, hidden: 0, missing: 0, breaklineEdges: 0, breaklineSegmentsOff: 0, split: 0, ...sourceData(s, frame, notRead) };
     for (const c of s.children) if (c.name !== 'Definition' && c.name !== 'SourceData' && c.name !== 'Feature') add(notRead, c.name);
     if (!def) return { ...base, notBuilt: 'no-faces' };
     // A Definition may hold its faces in several Faces elements.
@@ -292,7 +326,7 @@ function readSurface(s: XmlElement, index: number, frame: LandXmlFrame, byId: Ma
     let breaklineEdges = 0, breaklineSegmentsOff = 0;
     const source = s.children.find((c) => c.name === 'SourceData');
     for (const c of source?.children ?? []) {
-        if (c.name !== 'Breaklines') { add(notRead, c.name); continue; }
+        if (c.name !== 'Breaklines') continue;
         for (const b of c.children.filter((x) => x.name === 'Breakline')) {
             const list = b.children.find((x) => x.name === 'PntList3D' || x.name === 'PntList2D');
             const tuples = list && readTuples(list.text, list.name === 'PntList3D' ? 3 : 2);
@@ -312,5 +346,5 @@ function readSurface(s: XmlElement, index: number, frame: LandXmlFrame, byId: Ma
         name,
         faces: tris.map((t, k) => (onLine.has(k) ? { ...t.face, mergeGroup: ++group } : t.face)),
     };
-    return { name, definition, at, triangles: tris.length, hidden, missing, breaklineEdges, breaklineSegmentsOff, split };
+    return { ...base, definition, at, triangles: tris.length, hidden, missing, breaklineEdges, breaklineSegmentsOff, split };
 }

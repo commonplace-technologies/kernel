@@ -28,6 +28,27 @@ export interface LandXmlSurface extends PlacedModel {
     readonly model: Model;
     /** Where the surface stands: a column-major 4×4 matrix, its translation in meters. */
     readonly matrix: readonly number[];
+    /** The boundaries the file states for it (the triangles are read as the file gives them, not cut to these). */
+    readonly boundaries: readonly LandXmlBoundary[];
+    /** The data points it was made from, in meters from `origin`, as the file states them. */
+    readonly points: readonly (readonly [number, number, number])[];
+}
+
+/**
+ * A boundary of a terrain surface, as lines.
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlBoundary extends PlacedModel {
+    /** The boundary's name, as the file states it. */
+    readonly name: string;
+    /** `outer`, `void` or `island`, as LandXML names them. */
+    readonly kind: string;
+    /** Its lines, in meters about their own center. */
+    readonly model: Model;
+    /** Where it stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
 }
 
 /**
@@ -381,13 +402,24 @@ export async function readLandXml(file: string | Uint8Array, options: LandXmlRea
             ? { name: a.name, alignment: a.alignment, ...rest }
             : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!), ...rest });
     }
+    const surfaces: LandXmlSurface[] = [];
+    for (const s of built.built) {
+        const boundaries: LandXmlBoundary[] = [];
+        for (const b of s.read.boundaries) {
+            const first = b.points[0], last = b.points[b.points.length - 1];
+            const closed = first.every((v, k) => v === last[k]) ? b.points : [...b.points, first];
+            const [drawn] = await drawPlans([{ name: b.name, pieces: [{ kind: 'line', points: closed }] }], false, ledger);
+            if (drawn) boundaries.push({ ...drawn, kind: b.kind });
+        }
+        surfaces.push({ name: s.name, model: s.model, matrix: s.matrix, boundaries, points: s.read.dataPoints });
+    }
     const features = await drawPlans(read.features, false, ledger);
     const parcels = await drawPlans(read.parcels, true, ledger);
     return {
         ok: true,
         features,
         parcels,
-        surfaces: built.built.map((s) => ({ name: s.name, model: s.model, matrix: s.matrix })),
+        surfaces,
         alignments,
         points: read.points,
         origin: read.origin,
