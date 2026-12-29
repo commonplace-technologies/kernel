@@ -59,6 +59,26 @@ export const LANDXML_EN = {
         params: { code: 'id' },
     },
 
+    // One structure or pipe of a pipe network.
+    'landxml.pipe-shape': {
+        message: 'It is a {$shape}, which this importer does not build.',
+        note: 'shape: the LandXML element that gives its shape (RectStruct, EggPipe).',
+        params: { shape: 'id' },
+    },
+    'landxml.pipe-box-structure': { message: "It is a RectStruct: which way its length runs is written (lengthDir) in conventions that differ between programs, so which way it faces is not known." },
+    'landxml.pipe-egg': { message: "It is an EggPipe: its height and span do not fix an egg's shape, which differs from one standard to another." },
+    'landxml.pipe-oversize': {
+        message: 'Its section, {$size} in {$unit} as the file states, is larger than the pipe is long ({$length :distance}): the size is likely written in another unit.',
+        note: 'size: the attribute as written (height="300.0"). unit: the unit the file states for it, as LandXML names it. length: the pipe\'s length.',
+        params: { size: 'id', unit: 'id', length: 'distance' },
+    },
+    'landxml.pipe-curved': { message: 'It is a curved pipe (it states a Center), which this importer does not build.' },
+    'landxml.pipe-missing': {
+        message: 'It does not state {$what}, which its solid needs.',
+        note: 'what: the attributes or elements missing, as LandXML names them (elevRim, elevSump).',
+        params: { what: 'id' },
+    },
+
     // One alignment.
     'landxml.alignment-element': {
         message: 'Its {$element} (item {$segment :integer}) is not read by this importer.',
@@ -90,6 +110,8 @@ export const LANDXML_EN = {
     'ledger.read.landxml-hidden': { message: 'Marked invisible in the file, and left out of the surface.' },
     'ledger.read.landxml-missing': { message: 'Name a point the surface does not list, and were left out; the rest of the surface is kept.' },
     'ledger.read.landxml-breaklines': { message: 'Kept as edges between the triangles either side, so the surface is never merged across them.' },
+    'ledger.read.landxml-connections': { message: 'Are only where pipes join (Connection), with no body: no solid is built for them, and the pipes still run to their centers.' },
+    'ledger.read.landxml-channels': { message: 'Are open channels (Channel), each built as its section from the invert up, the room the water has: their banks and any wall thickness are not built.' },
     'ledger.read.landxml-breaklines-off': { message: "Do not lie along an edge of the surface's triangles, so they change nothing in the surface as the file triangulates it." },
     'ledger.read.landxml-segments': {
         message: "Built from their start points, lengths and radii, each turned about its start to meet the end point the file states; the largest miss left is {$miss :distance}. The file's direction attributes are not read: programs write them in different conventions.",

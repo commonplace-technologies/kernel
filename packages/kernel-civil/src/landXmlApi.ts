@@ -10,6 +10,7 @@ import type { AlignmentProblem, AlignmentRead } from './landXmlAlignment';
 import { buildSurfaces } from './landXmlBuild';
 import { drawPlan, planCenter, type PlanProblem } from './landXmlPlan';
 import { readLandXmlFile, type LandXmlProblem, type PlanRead } from './landXmlRead';
+import { buildSolid, solidCenter, type PipePartRead, type PipeProblem } from './landXmlPipes';
 
 /**
  * A terrain surface (a TIN) read: its name, its triangles as a kernel
@@ -174,6 +175,59 @@ export interface LandXmlParcel extends PlacedModel {
 }
 
 /**
+ * A structure of a pipe network (a manhole, an inlet): a cylinder as wide
+ * as its outside, from its sump to its rim.
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlStructure extends PlacedModel {
+    /** The structure's name, as the file states it. */
+    readonly name: string;
+    /** Its solid, in meters about its own center. */
+    readonly model: Model;
+    /** Where it stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
+}
+
+/**
+ * A pipe of a pipe network: a cylinder as wide as its outside, from its
+ * invert at one structure's center to its invert at the other's.
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlPipe extends PlacedModel {
+    /** The pipe's name, as the file states it. */
+    readonly name: string;
+    /** Its solid, in meters about its own center. */
+    readonly model: Model;
+    /** Where it stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
+    /** The name of the structure it runs from. */
+    readonly from: string;
+    /** The name of the structure it runs to. */
+    readonly to: string;
+}
+
+/**
+ * A pipe network: its structures and the pipes between them.
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlPipeNetwork {
+    /** The network's name, as the file states it. */
+    readonly name: string;
+    /** What it carries, as the file states it (storm, sanitary, water, other), or empty. */
+    readonly kind: string;
+    /** The pipes built. */
+    readonly pipes: readonly LandXmlPipe[];
+    /** The structures built. */
+    readonly structures: readonly LandXmlStructure[];
+}
+
+/**
  * A named point (a LandXML CgPoint): its name, code and description as
  * the file states them, and where it is, in meters east, north and up
  * from the result's `origin` (two numbers for a point the file gives no
@@ -241,6 +295,8 @@ export type LandXmlReadResult =
           readonly features: readonly LandXmlFeature[];
           /** The parcels. */
           readonly parcels: readonly LandXmlParcel[];
+          /** The pipe networks. */
+          readonly pipeNetworks: readonly LandXmlPipeNetwork[];
           /** The point every result coordinate is measured from: east, north and height, in the file's unit. */
           readonly origin: readonly [number, number, number];
           /** The file's length unit, as LandXML names it. */
@@ -311,6 +367,35 @@ async function drawPlans(reads: readonly PlanRead[], faces: boolean, ledger: Led
         const drawn = await drawPlan(r.pieces, at, faces);
         if ('refused' in drawn) { refuse(r.name, sentences(say('landxml.plan-not-drawn', { code: drawn.refused }))); continue; }
         out.push({ name: r.name, model: drawn.model, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 1] });
+    }
+    return out;
+}
+
+/** A structure or pipe problem's sentence. */
+function pipeSentence(p: PipeProblem): string {
+    switch (p.why) {
+        case 'shape':
+            if (p.shape === 'RectStruct') return sentences(say('landxml.pipe-box-structure'));
+            if (p.shape === 'EggPipe') return sentences(say('landxml.pipe-egg'));
+            return sentences(say('landxml.pipe-shape', { shape: p.shape }));
+        case 'curved': return sentences(say('landxml.pipe-curved'));
+        case 'missing': return sentences(say('landxml.pipe-missing', { what: p.what }));
+        case 'unit': return sentences(say('landxml.unknown-unit', { unit: p.unit }));
+        case 'oversize': return sentences(say('landxml.pipe-oversize', { size: p.size, unit: p.unit, length: p.length }));
+    }
+}
+
+/** Each structure or pipe built about its own center, each refused one in the ledger with why. */
+async function buildPipeParts(reads: readonly PipePartRead[], subject: string, ledger: LedgerEntry[]): Promise<{ name: string; model: Model; matrix: number[]; from?: string; to?: string }[]> {
+    const out: { name: string; model: Model; matrix: number[]; from?: string; to?: string }[] = [];
+    const refuse = (name: string, why: string) => ledger.push({ stage: 'adapter', effect: 'lost', subject: name || subject, count: 1, reversible: 'from-source', detail: sentences(say('ledger.read.landxml-alignment-refused', { why })) });
+    for (const r of reads) {
+        if (r.connection) continue;
+        if (!r.solid) { refuse(r.name, pipeSentence(r.problem!)); continue; }
+        const at = solidCenter(r.solid);
+        const built = await buildSolid(r.solid, at);
+        if ('refused' in built) { refuse(r.name, sentences(say('landxml.plan-not-drawn', { code: built.refused }))); continue; }
+        out.push({ name: r.name, model: built.model, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 1], ...(r.from !== undefined ? { from: r.from, to: r.to } : {}) });
     }
     return out;
 }
@@ -415,10 +500,21 @@ export async function readLandXml(file: string | Uint8Array, options: LandXmlRea
     }
     const features = await drawPlans(read.features, false, ledger);
     const parcels = await drawPlans(read.parcels, true, ledger);
+    const pipeNetworks: LandXmlPipeNetwork[] = [];
+    for (const n of read.pipeNetworks) {
+        const joins = n.structures.filter((s) => s.connection).length;
+        if (joins > 0) ledger.push({ stage: 'adapter', effect: 'kept', subject: 'connections', count: joins, reversible: 'from-source', detail: sentences(say('ledger.read.landxml-connections')) });
+        const channels = n.pipes.filter((p) => p.channel && p.solid).length;
+        if (channels > 0) ledger.push({ stage: 'adapter', effect: 'changed', subject: 'channels', count: channels, reversible: 'from-source', detail: sentences(say('ledger.read.landxml-channels')) });
+        const structures = await buildPipeParts(n.structures, 'structure', ledger);
+        const pipes = (await buildPipeParts(n.pipes, 'pipe', ledger)).map((p) => ({ ...p, from: p.from ?? '', to: p.to ?? '' }));
+        pipeNetworks.push({ name: n.name, kind: n.kind, pipes, structures });
+    }
     return {
         ok: true,
         features,
         parcels,
+        pipeNetworks,
         surfaces,
         alignments,
         points: read.points,

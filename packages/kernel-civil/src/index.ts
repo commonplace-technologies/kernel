@@ -19,4 +19,4 @@ export { CivilRefusal } from '@commonplace-technologies/kernel/step-support';
 export type { CivilRefusalCode } from '@commonplace-technologies/kernel/step-support';
 // The LandXML reader: terrain surfaces, alignments and named points.
 export { readLandXml } from './landXmlApi';
-export type { LandXmlAlignment, LandXmlBoundary, LandXmlFeature, LandXmlParcel, LandXmlPoint, LandXmlProfile, LandXmlReadOptions, LandXmlReadResult, LandXmlSection, LandXmlSuperelevation, LandXmlSurface } from './landXmlApi';
+export type { LandXmlAlignment, LandXmlBoundary, LandXmlFeature, LandXmlParcel, LandXmlPipe, LandXmlPipeNetwork, LandXmlPoint, LandXmlProfile, LandXmlReadOptions, LandXmlReadResult, LandXmlSection, LandXmlStructure, LandXmlSuperelevation, LandXmlSurface } from './landXmlApi';

@@ -7,7 +7,8 @@ import type { ImportDefinition, ImportFace, Vec3 } from '@commonplace-technologi
 import { hypot3, LANDXML_ALIGNMENT_MISS_FLOOR, LANDXML_LENGTH_FLOOR } from '@commonplace-technologies/kernel/step-support';
 import { readAlignment, type AlignmentRead } from './landXmlAlignment';
 import type { Decimal } from './landXmlDecimal';
-import { writtenDecimals } from './landXmlDecimal';
+import { parseDecimal, writtenDecimals } from './landXmlDecimal';
+import { readPipeNetworks, type PipeNetworkRead } from './landXmlPipes';
 import { defaultOrigin, LandXmlFrame, readPoint, readTuples, readUnits, type UnitsProblem } from './landXmlFrame';
 import { planPieces, type PlanPiece, type PlanProblem } from './landXmlPlan';
 import { decodeXml, parseXml, XmlError, type XmlElement } from './landXmlParse';
@@ -73,6 +74,8 @@ export type LandXmlRead =
           /** Plan features (PlanFeature) and parcels (Parcel), each its plan geometry or why not. */
           readonly features: readonly PlanRead[];
           readonly parcels: readonly PlanRead[];
+          /** Pipe networks (PipeNetwork): each structure and pipe as a solid to build, or why not. */
+          readonly pipeNetworks: readonly PipeNetworkRead[];
           /** The finest step the file writes coordinates in, in meters (half its last digit). */
           readonly precision: number;
           /** Elements present and not read, by name. */
@@ -94,7 +97,7 @@ export type LandXmlProblem =
 const GEOGRAPHIC_EPSG = new Set(['4326', '4979', '4258', '4269', '4283', '4617', '4937', '4167', '6318', '7844', '4152', '4189']);
 
 /** Elements of a LandXML file this reader reads; every other top-level element is counted as not read. */
-const READ_TOP = new Set(['Units', 'CoordinateSystem', 'Surfaces', 'Alignments', 'CgPoints', 'PlanFeatures', 'Parcels', 'Project', 'Application', 'FeatureDictionary']);
+const READ_TOP = new Set(['Units', 'CoordinateSystem', 'Surfaces', 'Alignments', 'CgPoints', 'PlanFeatures', 'Parcels', 'PipeNetworks', 'Project', 'Application', 'FeatureDictionary']);
 
 /** The root's own elements with their prefix taken off, when the file writes LandXML's namespace with one. */
 function unprefixed(root: XmlElement): XmlElement {
@@ -153,6 +156,7 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
     const pointEls = root.children.filter((c) => c.name === 'CgPoints').flatMap((s) => all(s, 'CgPoint'));
     const featureEls = root.children.filter((c) => c.name === 'PlanFeatures').flatMap((s) => all(s, 'PlanFeature'));
     const parcelEls = root.children.filter((c) => c.name === 'Parcels').flatMap((s) => all(s, 'Parcel'));
+    const networkEls = root.children.filter((c) => c.name === 'PipeNetworks').flatMap((s) => s.children.filter((c) => c.name === 'PipeNetwork'));
     const geomOf = (el: XmlElement) => el.children.find((c) => c.name === 'CoordGeom');
     const written: Decimal[][] = [];
     let decimals = 0;
@@ -194,6 +198,17 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
             }
         }
     }
+    for (const n of networkEls) {
+        for (const st of n.children.find((c) => c.name === 'Structs')?.children ?? []) {
+            const c = st.children.find((x) => x.name === 'Center');
+            const t = c && readPoint(c.text);
+            if (!t) continue;
+            // A structure's center is often written in plan alone: its sump gives the height.
+            const sump = st.attrs.elevSump !== undefined ? parseDecimal(st.attrs.elevSump) : undefined;
+            written.push(t.length < 3 && sump ? [...t, sump] : t);
+            note(c.text);
+        }
+    }
     const origin = options.origin ?? defaultOrigin(written);
     const frame = new LandXmlFrame(units, origin);
     // Half the last digit the file writes, in meters; never finer than a micrometer.
@@ -223,7 +238,8 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
         return 'why' in pieces ? { name, problem: pieces } : { name, pieces };
     };
     const features = featureEls.map(plan), parcels = parcelEls.map(plan);
-    return { ok: true, unit: units.linear, crs, origin, surfaces, alignments, points, features, parcels, precision, notRead };
+    const pipeNetworks = readPipeNetworks(networkEls, frame, root.children.find((c) => c.name === 'Units'));
+    return { ok: true, unit: units.linear, crs, origin, surfaces, alignments, points, features, parcels, pipeNetworks, precision, notRead };
 }
 
 /**

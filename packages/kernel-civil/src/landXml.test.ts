@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { alignmentFromDesign, loadKernel, type Alignment } from '@commonplace-technologies/kernel/step-support';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
+import { computeSignedVolume } from '../../kernel/src/core/kernelApi';
 import { readLandXml, type LandXmlReadResult } from './landXmlApi';
 import { parseXml, XmlError } from './landXmlParse';
 
@@ -335,6 +336,58 @@ describe('plan features and parcels', () => {
         expect(r.ledger.find((e) => e.subject === 'Ramp')?.detail).toContain('spiral');
         expect(r.parcels.map((p) => p.name)).toEqual(['Lot 1']);
         expect(meshOf(r.parcels[0].model).faces.size).toBe(1);
+    });
+});
+
+describe('pipe networks', () => {
+    it('builds round structures sump to rim and round pipes invert to invert, in each size unit, and refuses the rest', async () => {
+        const r = await read(landXml(`<PipeNetworks><PipeNetwork name="Storm" pipeNetType="storm">
+            <Structs>
+                <Struct name="MH1" elevRim="105" elevSump="100"><Center>${xy([0, 0])}</Center><CircStruct diameter="1.2" thickness="0.1"/><Invert elev="100.5" flowDir="out" refPipe="P1"/><Invert elev="100" refPipe="Box culvert"/><Invert elev="100" refPipe="Oval"/></Struct>
+                <Struct name="MH2" elevRim="104" elevSump="99"><Center>${xy([30, 40])}</Center><CircStruct diameter="1.2"/><Invert elev="99.5" flowDir="in" refPipe="P1"/><Invert elev="99.5" refPipe="Ditch"/></Struct>
+                <Struct name="Box" elevRim="104" elevSump="99"><Center>${xy([60, 0])}</Center><RectStruct length="2" width="1"/></Struct>
+                <Struct name="J" elevRim="100" elevSump="99"><Center>${xy([0, 40])}</Center><Connection/><Invert elev="99" refPipe="Ditch"/><Invert elev="99" refPipe="Box culvert"/><Invert elev="99" refPipe="Oval"/></Struct>
+            </Structs>
+            <Pipes><Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" diameterUnit="millimeter" widthUnit="millimeter" heightUnit="millimeter"/></Units>
+                <Pipe name="P1" refStart="MH1" refEnd="MH2"><CircPipe diameter="600" thickness="50"/></Pipe>
+                <Pipe name="P2" refStart="MH2" refEnd="Box"><EggPipe height="1" span="0.8"/></Pipe>
+                <Pipe name="Ditch" refStart="MH2" refEnd="J"><Channel height="300" widthTop="600" widthBottom="0"/></Pipe>
+                <Pipe name="Box culvert" refStart="J" refEnd="MH1"><RectPipe height="500" width="800" thickness="100"/></Pipe>
+                <Pipe name="Oval" refStart="MH1" refEnd="J"><ElliPipe height="400" span="700"/></Pipe>
+            </Pipes>
+        </PipeNetwork></PipeNetworks>`), [E0, N0, 0]);
+        const [net] = r.pipeNetworks;
+        expect(net).toMatchObject({ name: 'Storm', kind: 'storm' });
+        expect(net.structures.map((s) => s.name)).toEqual(['MH1', 'MH2']);
+        const mh1 = meshOf(net.structures[0].model);
+        // A closed cylinder from its sump to its rim, about the middle of its axis.
+        expect(mh1.faces.size).toBe(3);
+        expect(net.structures[0].matrix.slice(12)).toEqual([0, 0, 102.5, 1]);
+        expect(net.pipes.map((p) => [p.name, p.from, p.to])).toEqual([['P1', 'MH1', 'MH2'], ['Ditch', 'MH2', 'J'], ['Box culvert', 'J', 'MH1'], ['Oval', 'MH1', 'J']]);
+        // The axis a bore's radius (0.3 m) above the line from invert to invert, square to it.
+        const m = net.pipes[0].matrix, slope = 1 / 50;
+        expect(m[12]).toBeCloseTo(15 + (0.3 * slope * 0.6) / Math.hypot(1, slope), 9);
+        expect(m[14]).toBeCloseTo(100 + 0.3 / Math.hypot(1, slope), 9);
+        // Each a closed solid: a cylinder 3 faces, a box 6, a triangular prism 5, an oval cylinder 3.
+        expect(net.pipes.map((p) => meshOf(p.model).faces.size)).toEqual([3, 5, 6, 3]);
+        // Closed, and as big as stated: the box with its walls, the ditch's triangle.
+        expect(Math.abs(computeSignedVolume(meshOf(net.pipes[2].model)))).toBeCloseTo(1 * 0.7 * Math.hypot(40, 1), 9);
+        expect(Math.abs(computeSignedVolume(meshOf(net.pipes[1].model)))).toBeCloseTo(0.5 * 0.6 * 0.3 * Math.hypot(30, 0.5), 9);
+        expect(counted(r, 'connections', 'kept')).toBe(1);
+        expect(counted(r, 'channels', 'changed')).toBe(1);
+        expect(counted(r, 'Box', 'lost')).toBe(1);
+        expect(r.ledger.find((e) => e.subject === 'Box')?.detail).toContain('lengthDir');
+        expect(r.ledger.find((e) => e.subject === 'P2')?.detail).toContain('EggPipe');
+    });
+
+    it('refuses a section larger than its pipe is long, naming the unit the file states', async () => {
+        const r = await read(landXml(`<PipeNetworks><PipeNetwork name="Ditches"><Structs>
+                <Struct name="A" elevRim="100.3" elevSump="100"><Center>${xy([0, 0])}</Center><Connection/><Invert elev="100" refPipe="D"/></Struct>
+                <Struct name="B" elevRim="99.8" elevSump="99.5"><Center>${xy([40, 0])}</Center><Connection/><Invert elev="99.5" refPipe="D"/></Struct>
+            </Structs><Pipes><Pipe name="D" refStart="A" refEnd="B"><Channel height="300.0" widthTop="600.0" widthBottom="0.0"/></Pipe></Pipes>
+        </PipeNetwork></PipeNetworks>`, '<Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" widthUnit="meter" heightUnit="meter"/>'), [E0, N0, 0]);
+        expect(r.pipeNetworks[0].pipes).toEqual([]);
+        expect(r.ledger.find((e) => e.subject === 'D')?.detail).toContain('height="300.0" in meter');
     });
 });
 
