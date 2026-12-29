@@ -271,7 +271,7 @@ function slabOf(
     const sheet = new (mesh.constructor as new () => HalfEdgeMesh)();
     sheet.fromJSON(mesh.toJSON());
     const face = sheet.faces.get(input.faceId)!;
-    const map = sheet.duplicateEntitiesMapped(new Set(sheet.getFaceVertices(face).map((v) => v.id)));
+    const map = sheet.duplicateEntitiesMapped(new Set(sheet.getFaceVertices(face, 'all').map((v) => v.id)));
     const copyId = map.faces.get(input.faceId);
     sheet.deleteEntities(new Set([...mesh.faces.keys(), ...mesh.halfEdges.keys(), ...mesh.vertices.keys()]));
     const copy = copyId ? sheet.faces.get(copyId) : undefined;

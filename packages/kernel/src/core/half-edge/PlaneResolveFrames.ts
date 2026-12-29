@@ -730,16 +730,20 @@ export function arcMoveRates(
         return 1 - Math.abs(n.dot(axis)) <= SAME_DIRECTION && off.length() <= ON_SURFACE * arc.radius;
     };
     if ((paths[0] && !onPath(paths[0])) || (paths[1] && !onPath(paths[1]))) return null;
+    // A whole circle has one corner, so its two ends always agree and say nothing about a shift: it moves about its
+    // axis, as far as the wall's axis runs through its center (read off triangles, only nearly), or not at all.
+    const whole = originOf(he) === he.vertex;
+    const round = whole ? ON_SURFACE : tol;
     // Coaxial: the ends move along the axis and the radii by common amounts.
     if (
         o && d
-        && (Math.abs(o.round) <= tol || !!paths[0]) && (Math.abs(d.round) <= tol || !!paths[1])
+        && (Math.abs(o.round) <= round || !!paths[0]) && (Math.abs(d.round) <= round || !!paths[1])
         && Math.abs(o.along - d.along) <= tol && Math.abs(o.out - d.out) <= tol
     ) {
         return { centerRate: n.clone().multiplyScalar(o.along), radiusRate: o.out };
     }
     // Rigid: both ends move as one.
-    if (!paths[0] && !paths[1] && wo.distanceTo(wd) <= tol) return { centerRate: wo.clone(), radiusRate: 0 };
+    if (!whole && !paths[0] && !paths[1] && wo.distanceTo(wd) <= tol) return { centerRate: wo.clone(), radiusRate: 0 };
     return null;
 }
 
