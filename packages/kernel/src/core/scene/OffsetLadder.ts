@@ -853,7 +853,8 @@ export function ladderFin(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vector3): st
         const now = mesh.halfEdges.get(rail.id) === rail ? rail : edgeLyingAt(mesh, foot);
         if (!now) throw new Error(NOT_SKINNED);
         const fin = sweptFace(mesh, now, foot, delta, postA, postB, aCopy, bCopy);
-        if (fin) pairClosedShell(mesh, [fin]);
+        // (Raised into a solid from its edge, the fin can come between two of its faces there.)
+        if (fin) pairClosedShell(mesh, [fin, ...mesh.getFaceHalfEdges(fin).filter(edgeStoresRadialRing).flatMap((h) => facesAroundEdge(h))]);
         return fin?.id ?? null;
     }
 

@@ -13,14 +13,18 @@
  * pairing keeps the solid's faces next to each other
  * (`RadialEdgeOps.opensAClosedShell`; decision 2026-10-24): the sheets go on
  * an edge of their own at the same place, which is what they get when they
- * are drawn after the solid.
+ * are drawn after the solid. So do sheets that run from an edge into the
+ * solid and out through one of its faces, with no line where they cross
+ * it: joined, they would open the solid's inside to its outside.
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { findSolidShells, shellAabb } from './DisjointShells';
 import { computeFaceFlux } from './FaceArea';
 import { hasRails } from './FaceSurface';
 import { claimHalfEdges, setLoopRoot, threadLoops } from './LinkSplice';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { partsToCount } from './ComplexParts';
 import { turnedOverByValue } from './MeshReverse';
 import { pairUsesAgain, type UsePairing } from './RadialPairing';
 import { captureStoredRing, edgeStoresRadialRing, facesAroundEdge, radialEdgeOpsOrNull } from './RadialRingCore';
@@ -45,7 +49,8 @@ interface EdgePlan extends ShellEdge {
 
 /**
  * Make a solid of a shell that one of `drawn` closes, where it is not one:
- * its two faces on each edge paired, and all of them facing out. Changes
+ * its two faces on each edge paired, and all of them facing out (a shell
+ * already paired inside another solid is left as it is). Changes
  * nothing unless one of `drawn` is in such a shell, an edge near it has
  * more than one use, and each edge of the shell has exactly two of its
  * faces.
@@ -56,10 +61,15 @@ export function pairClosedShell(mesh: HalfEdgeMesh, drawn: Iterable<Face>): void
     for (const f of drawn) {
         if (mesh.faces.get(f.id) !== f) continue;
         const shell = shellAround(mesh, f);
-        if (!shell || isPaired(mesh, shell)) continue;
+        if (!shell) continue;
         const edges = edgesOf(mesh, shell);
         const turn = edges && facingIn(mesh, shell, edges);
-        if (turn) settleShell(mesh, edges, turn);
+        if (!turn) continue;
+        if (isPaired(mesh, shell)) {
+            if (turn.size > 0 && isWithinASolid(mesh, shell)) continue;
+            const open = partsToCount(mesh, [edges[0].own[0]]).length > 0;
+            if (turn.size > 0 || open) settleShell(mesh, edges, turn, open);
+        } else settleShell(mesh, edges, turn);
     }
 }
 
@@ -105,6 +115,18 @@ function shellAround(mesh: HalfEdgeMesh, start: Face): Set<Face> | null {
 /** Whether the two faces of `shell` on every edge share a use already. */
 function isPaired(mesh: HalfEdgeMesh, shell: ReadonlySet<Face>): boolean {
     return [...shell].every((f) => mesh.getFaceHalfEdges(f, 'all').every((h) => h.twin?.face && shell.has(h.twin.face)));
+}
+
+/** Whether another solid's box holds all of `shell`: it can be the wall of a void in it, which faces in. */
+function isWithinASolid(mesh: HalfEdgeMesh, shell: ReadonlySet<Face>): boolean {
+    const own = new Set([...shell].map((f) => f.id));
+    const box = shellAabb(mesh, own);
+    if (!box) return true;
+    return findSolidShells(mesh).solids.some((ids) => {
+        if ([...ids].some((id) => own.has(id))) return false;
+        const around = shellAabb(mesh, ids);
+        return !!around && (['x', 'y', 'z'] as const).every((k) => around.min[k] <= box.min[k] && around.max[k] >= box.max[k]);
+    });
 }
 
 /** The edges of `shell`, or `null` when one of them cannot be read (a circle, an edge a face is on twice). */
@@ -154,12 +176,12 @@ function loopsOf(mesh: HalfEdgeMesh, f: Face): HalfEdge[][] {
     return [f.outerLoop!, ...f.innerLoops].map((_, i) => mesh.getFaceHalfEdges(f, i === 0 ? 'outer' : i - 1));
 }
 
-/** Pair the shell's faces on each of `edges`, those of `turn` turned over, and the other faces there among themselves. */
-function settleShell(mesh: HalfEdgeMesh, edges: readonly ShellEdge[], turn: ReadonlySet<Face>): void {
+/** Pair the shell's faces on each of `edges`, those of `turn` turned over, and the other faces there among themselves (`apart`: on edges of their own). */
+function settleShell(mesh: HalfEdgeMesh, edges: readonly ShellEdge[], turn: ReadonlySet<Face>, apart = false): void {
     const ops = radialEdgeOpsOrNull()!;
     // The half each turned face runs along in place of the one it leaves.
     const taken = new Map<HalfEdge, HalfEdge>();
-    const plans = edges.map((e) => planEdge(mesh, e, turn, taken));
+    const plans = edges.map((e) => planEdge(mesh, e, turn, taken)).map((p) => ({ ...p, apart: p.apart || (apart && p.rest !== null) }));
     // (All read before one is written: two turned faces can trade halves.)
     const turned = [...turn].map((f) => ({ f, loops: loopsOf(mesh, f) }));
     for (const { loops } of turned) claimHalfEdges(loops.flat(), null);
