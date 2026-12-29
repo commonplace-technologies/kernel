@@ -17,7 +17,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { meshFromJSON } from './HalfEdgeMeshIO';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
@@ -25,14 +25,18 @@ import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 const FIXTURE = join(__dirname, '..', '..', '..', '..', '..', 'test-models', 'kernel', 'nist-ctc02-rim-chord-faces.json');
 
 describe('render soup of NIST CTC 02 faces a67 and a6n', () => {
+    // Read in `beforeAll`: reading a model needs the edit lane, which the
+    // test setup loads only once collection is over.
     const mesh = new HalfEdgeMesh();
-    meshFromJSON(mesh, JSON.parse(readFileSync(FIXTURE, 'utf8')));
-    const faces = [...mesh.faces.values()];
-    const ids = new Map(faces.map((f, i) => [f.id, i]));
+    let faces!: Face[];
+    let ids!: Map<string, number>;
     const report: MeshGLGridReport = { gridFaceIds: new Set(), edgeSampleIndices: new Map() };
     let soup!: ReturnType<typeof halfEdgeToMeshGL>;
     let tv!: Uint32Array;
     beforeAll(async () => {
+        meshFromJSON(mesh, JSON.parse(readFileSync(FIXTURE, 'utf8')));
+        faces = [...mesh.faces.values()];
+        ids = new Map(faces.map((f, i) => [f.id, i]));
         await loadDevelopedArcEvaluator();
         soup = halfEdgeToMeshGL(mesh, 0, undefined, ids, report);
         tv = soup.triVerts;
