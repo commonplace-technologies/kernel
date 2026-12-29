@@ -178,18 +178,27 @@ function readingOf(band: NonNullable<ReturnType<typeof closedBand>>): BandReadin
 /**
  * The push of a flat face whole round an axis (a rod's end, a tube's) past
  * where a face at its edge runs out: what it sweeps, joined on or cut away,
- * or the distance at which it narrows to a circle or a point. `null` for any
- * other face, and where a face at its edge does not go on.
+ * or the distance at which it narrows to a circle or a point. Inner loops off
+ * that axis are left to the caller, in `others`. `null` for any other face (one
+ * with such a loop too, where `others` is not given), and where a face at its
+ * edge does not go on.
  * @internal
  */
-export function turnedEndSweep(host: HalfEdgeMesh, face: Face, distance: number): EndedSweep | null {
+export function turnedEndSweep(host: HalfEdgeMesh, face: Face, distance: number, others?: HalfEdge[]): EndedSweep | null {
     const normal = flatFaceNormal(host, face)?.normalize();
-    if (!normal || distance === 0 || face.innerLoops.length > 1) return null;
-    const loops = [host.getFaceHalfEdges(face, 'outer'), ...face.innerLoops.map((_, i) => host.getFaceHalfEdges(face, i))];
-    const rims = loops.flatMap((loop) => (loop.length === 1 && loop[0].curve.type === 'arc' ? [{ rim: loop[0], curve: loop[0].curve }] : []));
-    if (rims.length !== loops.length) return null;
-    const { center: base, radius: size } = rims[0].curve;
-    if (rims.some(({ curve }) => curve.center.distanceTo(base) > APPROXIMATION_REL * size)) return null;
+    if (!normal || distance === 0) return null;
+    const circle = (loop: readonly HalfEdge[]) => (loop.length === 1 && loop[0].curve.type === 'arc' ? { rim: loop[0], curve: loop[0].curve } : null);
+    const outline = circle(host.getFaceHalfEdges(face, 'outer'));
+    if (!outline) return null;
+    const { center: base, radius: size } = outline.curve;
+    const rims = [outline];
+    for (const [i, loop] of face.innerLoops.entries()) {
+        const bore = circle(host.getFaceHalfEdges(face, i));
+        if (bore && bore.curve.center.distanceTo(base) <= APPROXIMATION_REL * size) rims.push(bore);
+        else if (others) others.push(loop);
+        else return null;
+    }
+    if (rims.length > 2) return null;
     const outer: BandEnd = { rim: rims[0].rim, at: { z: 0, r: size } };
     const inner: BandEnd = rims.length > 1 ? { rim: rims[1].rim, at: { z: 0, r: rims[1].curve.radius } } : { rim: null, at: { z: 0, r: 0 } };
     return endedSweep(host, { axis: normal, base, size, ends: [inner, outer], front: { z: 1, r: 0 }, seam: rims[0].rim.vertex.position.clone().sub(base) }, distance);

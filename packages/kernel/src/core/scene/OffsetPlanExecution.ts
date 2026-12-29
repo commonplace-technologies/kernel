@@ -901,7 +901,7 @@ function slideFace(
         if (!valid) applyPlaneMove(plan, 0);
     }
     if (!valid) {
-        const beside = limit ? null : pushBesideRoundWallPast(mesh, face, distance, env), holed = limit || beside ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
+        const beside = limit ? null : (face.innerLoops.length > 0 ? pushTurnedEndPast(mesh, face, distance, env) : null) ?? pushBesideRoundWallPast(mesh, face, distance, env), holed = limit || beside ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
         if (holed !== null) return holed ? 'done' : 'refused';
         const parted = limit ? null : beside ?? outlineParts(); // a cut wall holds its surface only as far as it goes, and cannot slide on
         if (parted) return parted;
