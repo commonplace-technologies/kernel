@@ -86,6 +86,7 @@ import { drawWithLiftedFeet } from './LiftedFeet';
 import { say, sentences } from '../messages/say';
 import { tallyEngine } from './EngineTally';
 import { removeEnclosedFaces } from '../half-edge/EnclosedFace';
+import { pairClosedShell } from '../half-edge/ClosedShellPairs';
 import { newDrawSession, type DrawSession } from './DrawSession';
 import { coincidesWithEnd, crossingsOnSharedFace, endTouchingFace, resolveCoincidentEndpoints } from '../half-edge/CoincidentVertices';
 import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
@@ -176,6 +177,7 @@ export function sketchDrawSegmentReport(
     }
     if (removed > 0) out.drawn = out.drawn.filter((h) => mesh.halfEdges.get(h.id) === h);
     fillLoopsAtFreedCorners(mesh, corners);
+    if (opts.join !== false) pairClosedShell(mesh, out.sheet ? [out.sheet.face, ...faces] : faces);
     return out;
 }
 

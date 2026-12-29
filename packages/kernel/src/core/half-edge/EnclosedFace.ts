@@ -43,11 +43,12 @@ export function removeEnclosedFaces(mesh: HalfEdgeMesh, sheet: Face, corners?: S
         out = [...inside].filter((f) => !isEnclosed(mesh, f, inside, false));
         for (const f of out) inside.delete(f);
     }
-    for (const f of inside) {
-        for (const v of mesh.getFaceVertices(f)) corners?.add(v);
-        mesh.deleteEntities(new Set([f.id]));
-    }
-    return [...inside].map((f) => f.id);
+    for (const f of inside) for (const v of mesh.getFaceVertices(f)) corners?.add(v);
+    // (Together: at a corner of two, one that stays keeps the edges of the
+    // other from pairing again.)
+    const ids = [...inside].map((f) => f.id);
+    if (ids.length > 0) mesh.deleteEntities(new Set(ids));
+    return ids;
 }
 
 function facesBeside(mesh: HalfEdgeMesh, face: Face): Set<Face> {
