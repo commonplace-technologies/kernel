@@ -411,6 +411,7 @@
     "packages/kernel/src/kernel/experimental.ts diff": "experimental packages/kernel/src/core/modelApi.ts",
     "packages/kernel/src/kernel/experimental.ts draw": "experimental packages/kernel/src/core/kernelApi.ts",
     "packages/kernel/src/kernel/experimental.ts erase": "experimental packages/kernel/src/core/kernelApi.ts",
+    "packages/kernel/src/kernel/experimental.ts extract": "experimental packages/kernel/src/core/modelApi.ts",
     "packages/kernel/src/kernel/experimental.ts fillet": "experimental packages/kernel/src/core/kernelApi.ts",
     "packages/kernel/src/kernel/experimental.ts fold": "experimental packages/kernel/src/core/kernelApi.ts",
     "packages/kernel/src/kernel/experimental.ts foldCurvedCrease": "experimental packages/kernel/src/core/kernelCurvedFold.ts",
