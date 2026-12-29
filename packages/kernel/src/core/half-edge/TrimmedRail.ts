@@ -58,6 +58,7 @@ import { railViewOf, isRailViewFace } from './RailHostViewBuild';
 import { edgeOf } from './RadialRingCore';
 import { ANGULAR_RESOLUTION, FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { ringIsSimple } from './UvRingSimple';
+import { loopPoints, railCuspPairs } from './TrimmedRailCusp';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { chordCheckBand, vertexCheckBand } from './TouchBand';
 import { footOnWalkSide } from './SeamSideFoot';
@@ -588,22 +589,6 @@ function walkLoop(head: HalfEdge): HalfEdge[] {
     return out;
 }
 
-/** A loop's dense boundary points (each edge's samples, shared corners
- * once), and where each edge starts in the list. */
-function loopPoints(
-    loop: readonly HalfEdge[],
-    samplesOf: (he: HalfEdge) => readonly Vector3[],
-): { pts: Vector3[]; starts: number[] } {
-    const pts: Vector3[] = [];
-    const starts: number[] = [];
-    for (const he of loop) {
-        const s = samplesOf(he);
-        starts.push(pts.length);
-        for (let i = 0; i + 1 < s.length; i++) pts.push(s[i]);
-    }
-    return { pts, starts };
-}
-
 // ─── Validator rule 21 ───────────────────────────────────────────
 
 /**
@@ -644,7 +629,7 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
         const onTol = TRIMMED_RAIL_ON_SURFACE_REL * scale;
         const sagTol = TRIMMED_RAIL_EDGE_SAG_REL * scale;
         const loops = loopsOf(mesh, face);
-        const rings: UvPoint[][] = [];
+        const rings: UvPoint[][] = [], cusps: Array<(i: number, j: number) => boolean> = [];
         let broken = false;
         for (const loop of loops) {
             for (const he of loop) {
@@ -672,7 +657,8 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
                 }
             }
             if (broken) break;
-            rings.push(openPoles(rails, loopUV(rails, pts), pts).ring);
+            const opened = openPoles(rails, loopUV(rails, pts), pts);
+            rings.push(opened.ring); cusps.push(railCuspPairs(loop, pts, starts, opened.src, (v) => onTol + vertexCheckBand(v, lentVertexTubes)));
         }
         if (broken || rings.length === 0) continue;
         const outer = rings[0];
@@ -683,7 +669,7 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
             );
             continue;
         }
-        if (!ringIsSimple(outer)) {
+        if (!ringIsSimple(outer, cusps[0])) {
             errors.push(`Face ${fid}: trimmed-rail outer loop self-intersects in (u, v)`);
             continue;
         }
@@ -691,7 +677,7 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
             const ring = rings[li];
             if (ring.length < 3 || !(uvSignedArea(ring) < 0)) {
                 errors.push(`Face ${fid}: trimmed-rail innerLoops[${li - 1}] is not clockwise in (u, v)`);
-            } else if (!ringIsSimple(ring)) {
+            } else if (!ringIsSimple(ring, cusps[li])) {
                 errors.push(`Face ${fid}: trimmed-rail innerLoops[${li - 1}] self-intersects in (u, v)`);
             } else if (!uvInRing(ring[0][0], ring[0][1], outer)) {
                 errors.push(`Face ${fid}: trimmed-rail innerLoops[${li - 1}] lies outside the outer loop in (u, v)`);
