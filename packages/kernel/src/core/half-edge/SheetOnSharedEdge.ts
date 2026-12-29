@@ -98,6 +98,7 @@ import { calculateNewellVector } from './MeshNormals';
 import { fuseOntoFreeSide, weldOpenCorners } from './FaceWeld';
 import { newellVector as newellOf } from '../math/PlanarPolygon';
 import { tryOnMesh } from './LiveSpeculation';
+import { straightRunOfOutline } from './OutlineRun';
 
 /**
  * What {@link closeSheetOnSharedEdges} made.
@@ -363,10 +364,11 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
         if (!isShared(h) && !(oneFaced && isOneFaced(h))) continue;
         for (const f of [h.face, h.twin!.face]) {
             if (!f || !coplanar(f)) continue;
-            // (Not a digon of an arc and an edge of the face's outline: the
-            // region between them lies beside the face, no opening of it.)
-            if (loop.length === 2 && loop.some((e) => isWire(e) && e.curve.type === 'arc')
-                && mesh.getFaceHalfEdges(f, 'outer').some((e) => e === h || e === h.twin)) continue;
+            // (Not an arc closing on one edge, or a straight run of edges,
+            // of the face's outline: the region lies beside the face, no
+            // opening of it.)
+            const run = loop.filter((e) => !isWire(e));
+            if (loop.length === run.length + 1 && loop.some((e) => isWire(e) && e.curve.type === 'arc') && straightRunOfOutline(mesh, f, run, pl.n, band)) continue;
             const on = new Set<Vertex>(mesh.getFaceVertices(f, 'all'));
             if (loop.every((e) => on.has(origin(e)))) return false;
         }
