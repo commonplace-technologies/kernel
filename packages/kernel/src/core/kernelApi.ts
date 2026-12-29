@@ -360,10 +360,11 @@ export type TransformValue = TransformValueImpl;
  */
 export const offset = publicVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>, {
     /** `push` only, beside a face that leans: `'follow'`, that face holds its plane; `'straight'`, the push goes straight. Left out, a whole face's sides follow, but beside a face that slopes from it by a degree or less they go straight, as a part's do. */ readonly sides?: 'straight' | 'follow';
+    /** `inset` only: `false` leaves out the edges from each corner to its inset corner, so the frame is one ring. Left out, the frame is mitered. */ readonly miters?: boolean;
 }>('offset', (ctx, params, run) => {
     const parsed = offsetParams.safeParse(params);
     return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-}, [{ keys: ['sides'] }]);
+}, [{ keys: ['sides', 'miters'] }]);
 
 /**
  * Make a developable face. With `rail`, the face one rail and its ruling
