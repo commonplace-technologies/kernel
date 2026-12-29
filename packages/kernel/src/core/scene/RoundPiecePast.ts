@@ -31,14 +31,15 @@ const MOST_PIECES = 4;
 /** How much of the way to where its sides meet the piece is read at, to tell a piece that narrows from one that closes to a circle. */
 const SHORT_OF = 0.999;
 
-/** A side of the piece in the plane of its rim: the corner it starts at and its direction, from the axis. */
+/** A side of the piece in the plane of its rim: the corner it starts at, from the axis, and its direction, off its flat face. */
 interface Side { readonly at: Vector3; readonly along: Vector3 }
 
 /** Where the corner of `side` is once the wall's radius is `radius`, as its slide from the corner carries it; `null` where the side does not reach that far. */
 function cornerAt(side: Side, radius: number): Vector3 | null {
     const b = side.at.dot(side.along), under = b * b - side.at.lengthSq() + radius * radius;
-    if (under < 0 || Math.abs(b) <= TOLERANCES.planeResolveAgreement * radius) return null;
-    return side.at.clone().addScaledVector(side.along, -b + Math.sign(b) * Math.sqrt(under));
+    // A side the wall meets smoothly (a slot's end) goes on off its face as the wall grows.
+    const way = Math.abs(b) <= TOLERANCES.planeResolveAgreement * radius ? 1 : Math.sign(b);
+    return under < 0 ? null : side.at.clone().addScaledVector(side.along, -b + way * Math.sqrt(under));
 }
 
 /** Where the lines of two sides cross, or `null` for parallel ones. */
@@ -107,8 +108,12 @@ function sweptPiece(mesh: HalfEdgeMesh, face: Face, distance: number): Swept | {
     // A scanned wall reads as a cone that leans by next to nothing.
     if (Math.abs(wall.slope) * long > APPROXIMATION_REL * wall.radius) return null;
     const center = wall.base.clone().addScaledVector(axis, rim.vertex.position.clone().sub(wall.base).dot(axis));
-    const sideOf = (h: HalfEdge, n: Vector3): Side => ({ at: h.vertex.position.clone().sub(center), along: axis.clone().cross(n).normalize() });
-    const [a, b] = [sideOf(before, normals[3]!), sideOf(rim, normals[1]!)];
+    const sideOf = (h: HalfEdge, edge: HalfEdge, n: Vector3): Side => {
+        const at = h.vertex.position.clone().sub(center), along = axis.clone().cross(n).normalize(), from = h.vertex.position.dot(along);
+        const far = mesh.getFaceVertices(edge.twin!.face!, 'outer').map((v) => v.position.dot(along) - from).reduce((p, q) => (Math.abs(q) > Math.abs(p) ? q : p), 0);
+        return { at, along: far > 0 ? along.negate() : along };
+    };
+    const [a, b] = [sideOf(before, before, normals[3]!), sideOf(rim, side, normals[1]!)];
     const radius = wall.radius + wall.front * distance, meet = crossing(a, b, axis);
     if (!(radius > 0)) return null;
     // Its curve may run either way along the half-edge: the way round is read off its middle.

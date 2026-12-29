@@ -130,6 +130,16 @@ describe('a round wall longer than a half turn, or just that long, pulled out', 
     });
 });
 
+describe('the round end of a slot with parallel sides, pushed in', () => {
+    // It meets both sides smoothly at x = 4; the plate ends at 10, which it touches at 5 and leaves whole past 5.09.
+    it.each([[0.5], [4.9], [5.05], [5.5], [7]])('by %s moves about its own axis, and out through the plate\'s edge', async (d) => {
+        const plate = prism([[-4, -5], [10, -5], [10, 5], [-4, 5]], 1);
+        const mesh = subtract(plate, prism([[-2, -1], [4, -1, [4, 0, 1]], [4, 1], [-2, 1]], 3, -1)), r = 1 + d;
+        const slot = integral((y) => Math.min(10, 4 + Math.sqrt(r * r - y * y)) + 2, -1, 1);
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(140 - slot, 6);
+    });
+});
+
 describe('the round end of a slot that widens, pushed in', () => {
     const half = (x: number) => 1 + (4 - x) / 30;
     /** A plate 14 × 10 × 1 with a slot from x = -2 to 4, its end round about (4, 0). */
