@@ -13,14 +13,15 @@ export interface Decimal {
     readonly exponent: number;
 }
 
-const NUMBER = /^\s*([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?\s*$/;
+const NUMBER = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
 
 /**
  * `s` as a {@link Decimal}, or undefined when it is not a decimal number.
  * @internal
  */
 export function parseDecimal(s: string): Decimal | undefined {
-    const m = NUMBER.exec(s);
+    // Trimmed first: spaces either side of a pattern that can match nothing would take polynomial time.
+    const m = NUMBER.exec(s.trim());
     if (!m) return undefined;
     const [, sign, whole, frac = '', exp] = m;
     if (!whole && !frac) return undefined;
