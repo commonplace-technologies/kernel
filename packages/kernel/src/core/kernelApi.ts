@@ -165,7 +165,8 @@ export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>('skin'
  */
 export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>, {
     /** `'follow'` (the default) turns the profile with the path; `'keep'` keeps its orientation. */ readonly orientation?: 'follow' | 'keep';
-}>('sweep', pathSweep, [{ keys: ['orientation'] }]);
+    /** `'center'` (the default) moves the profile onto the path; `'keep'` sweeps it where it is drawn. */ readonly position?: 'center' | 'keep';
+}>('sweep', pathSweep, [{ keys: ['orientation', 'position'] }]);
 
 /**
  * Imprint the curves where faces cross onto those faces.
