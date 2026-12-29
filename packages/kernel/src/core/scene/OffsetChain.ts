@@ -7,12 +7,14 @@ import { SnapshotCommand } from '../commands/MeshCommands';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { edgeChainOffsetArcs, edgeChainOffsetCrosses, edgeChainOffsetFeasible, edgeChainOffsetPositions, planEdgeChainOffset, type EdgeChainOffsetPlan } from '../half-edge/EdgeChainOffset';
-import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { openEditCheck } from '../half-edge/ScopedValidation';
+import { collectVertexFans } from '../half-edge/RadialRingCore';
+import { activeWeldTolerance } from '../half-edge/Cutter';
 import { isPlaneResolveRejection } from '../half-edge/PlaneResolve';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { CHAIN_CODE, ladderMinDistance, run, say, sayPair, wrapped, type OffsetNoticeEnv, type OffsetStepEnv } from './OffsetStepEnv';
-import { vertexAt, ladderCopiesCurve, LADDER_CURVE_KIND_REASON, makeMovedCurveEdge, faceBetweenEdgeAndCopy } from './OffsetLadder';
+import { vertexAt, ladderCopiesCurve, LADDER_CURVE_KIND_REASON, edgeLyingAt, footOf, isSwept, ladderFin, NOT_SKINNED } from './OffsetLadder';
 import { say as raise, sentences } from '../messages/say';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 
@@ -124,18 +126,39 @@ export function chainOffsetStep(
 }
 
 /**
+ * The edge of a chain's piece from `a` to `b`: the one `id` names, else the
+ * only edge between them. Two corners can have a line and an arc between
+ * them, or two arcs; with no `id` to say which, that is a refusal.
+ */
+function edgeOfPiece(mesh: HalfEdgeMesh, a: Vertex, b: Vertex, id: string | undefined): HalfEdge | null {
+    if (id !== undefined) {
+        const he = mesh.halfEdges.get(id);
+        return he?.twin && ((he.vertex === b && he.twin.vertex === a) || (he.vertex === a && he.twin.vertex === b)) ? he : null;
+    }
+    const between = collectVertexFans(a, mesh.loopWalkBound(), 'edgeOfPiece').flat().filter((h) => h.vertex === b);
+    const feet = between.map((h) => footOf(mesh, h));
+    if (feet.some((f) => f.type !== feet[0].type || f.middle.distanceTo(feet[0].middle) > activeWeldTolerance())) {
+        throw new Error('two edges of different shapes run between the same corners of the chain.');
+    }
+    return between[0] ?? null;
+}
+
+/**
  * Commit the WALL of the chain through `vertexIds` moved by `offset`, out
  * of its plane (2026-10-25): every corner draws its edge to its moved
  * copy, every piece its moved copy (an arc the moved arc), so each piece
  * and its copy bound one face and the faces meet at the drawn edges, as a
  * line drawn up a wall would. ONE `SnapshotCommand` named `Offset edges`,
- * or a visible refusal and nothing run. `made` is the faces, in chain
- * order, where they can be told apart.
+ * or a visible refusal and nothing run: also when any part of a piece's
+ * face would stay open. `made` is the faces, in chain order; a piece whose
+ * face lines already drawn there divide has none. `edgeIds`, the chain's
+ * edges in order, says which edge is meant where two run between the same
+ * corners; without it such a chain is refused.
  * @internal
  */
 export function chainLiftStep(
     mesh: HalfEdgeMesh,
-    input: { vertexIds: readonly string[]; offset: Vector3 },
+    input: { vertexIds: readonly string[]; edgeIds?: readonly string[]; offset: Vector3 },
     env: OffsetStepEnv,
 ): { committed: boolean; made: string[] } {
     const { offset } = input;
@@ -156,22 +179,19 @@ export function chainLiftStep(
                 return v;
             });
             const pieces = originals.slice(1).map((b, i) => {
-                const he = mesh.findHalfEdge(originals[i], b);
+                const he = edgeOfPiece(mesh, originals[i], b, input.edgeIds?.[i]);
                 if (!he) throw new Error('an edge of the chain no longer exists.');
                 if (!ladderCopiesCurve(he)) throw new Error(LADDER_CURVE_KIND_REASON);
                 return he;
             });
-            const copies = originals.map((v) => vertexAt(mesh, v.position.clone().add(offset)));
-            if (copies.some((c, k) => c === originals[k])) throw new Error('the copy lands on the edges themselves.');
-            originals.forEach((v, k) => sketchDrawSegment(mesh, v, copies[k]));
+            // (Where each piece lies is read before the first is swept: filling a plane can draw an edge again.)
+            const feet = pieces.map((he) => footOf(mesh, he));
             made = pieces.map((he, i) => {
-                const rail = mesh.halfEdges.get(he.id) ?? mesh.findHalfEdge(originals[i], originals[i + 1]);
+                const rail = mesh.halfEdges.get(he.id) === he ? he : edgeLyingAt(mesh, feet[i]);
                 if (!rail) throw new Error('an edge of the chain was split by the wall.');
-                const copyEdges = rail.curve.type === 'line'
-                    ? sketchDrawSegment(mesh, copies[i], copies[i + 1])
-                    : [makeMovedCurveEdge(mesh, rail, offset, copies[i], copies[i + 1])];
-                return faceBetweenEdgeAndCopy(mesh, rail, copyEdges);
+                return ladderFin(mesh, rail, offset);
             }).filter((id): id is string => id !== null);
+            if (!feet.every((foot) => isSwept(mesh, foot, offset))) throw new Error(NOT_SKINNED);
             const errors = check.validate();
             if (errors.length > 0) throw new Error(`the result is not a valid mesh: ${errors[0]}`);
         } catch (err) {
