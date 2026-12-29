@@ -91,3 +91,29 @@ describe('a chamfer pushed in farther than its plate is thick', () => {
         expect(computeSignedVolume(mesh)).toBeCloseTo(between(hole, (z) => Math.min(rim(z), 11 - CUT - z + distance * Math.SQRT2)), 6);
     });
 });
+
+describe('the sloping top of a dished plate, whose underside slopes alike', () => {
+    // Its rim, 1 high and 6 in radius, is gone at 0.98; past that the slope goes on into the flat middle (ABC 00060961).
+    const SLOPE = 0.2;
+    const under = (r: number) => (r < 4 ? 2 * SLOPE : (6 - r) * SLOPE);
+    const left = (down: number) => {
+        const n = 200_000;
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+            const r = (6 * (i + 0.5)) / n;
+            sum += 2 * Math.PI * r * Math.max(0, Math.min(1 + 2 * SLOPE, 1 + (6 - r) * SLOPE - down) - under(r));
+        }
+        return (6 * sum) / n;
+    };
+    it.each([[-0.5], [-0.9], [-1.1], [-1.4]])('by %s', async (distance) => {
+        const mesh = turned([[6, 0], [6, 1], [4, 1 + 2 * SLOPE]]);
+        // Its bottom, moved up and drawn together, leaves the hollow under it.
+        mesh.extrudeFace([...mesh.faces.values()].find((f) => (flatFaceNormal(mesh, f)?.z ?? 0) < 0)!, -2 * SLOPE, undefined, 4 / 6);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(left(0), 6);
+        const slope = highest(mesh, [...mesh.faces.values()].filter((f) => !flatFaceNormal(mesh, f)));
+        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: slope.id, distance });
+        expect(r.ok ? null : r.error).toBeNull();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(left(-distance * Math.hypot(1, SLOPE)), 6);
+    });
+});
