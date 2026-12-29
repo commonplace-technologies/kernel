@@ -29,33 +29,40 @@ const TURN = (5.6 - Math.sqrt(5.6 * 5.6 - 4 * 5.6 * 0.6)) / 11.2;
 /** The width between its two upright points, which a push up or down sweeps, one deep. */
 const WIDTH = bezier(0, 1 - TURN) - bezier(0, TURN);
 
-function arch(scale: number): { ctx: MeshHostContext; mesh: HalfEdgeMesh; face: Face } {
+/** `pieces`: how many edges the outline is in, at each end of the arch. */
+function arch(scale: number, pieces = 1): { ctx: MeshHostContext; mesh: HalfEdgeMesh; face: Face } {
     const mesh = new HalfEdgeMesh();
     const at = (x: number, y: number, z: number) => new Vector3(x, y, z).multiplyScalar(scale);
-    const row = (y: number) => OUTLINE.map(([x, z]) => at(x, y, z));
+    /** The outline from `t = a` to `b`, at `y` (de Casteljau's subdivision, as blossoms). */
+    const piece = (y: number, a: number, b: number) => [[a, a, a], [a, a, b], [a, b, b], [b, b, b]].map((ts) => {
+        const [x, z] = ([0, 1] as const).map((k) => ts.reduce((c, t) => c.slice(1).map((q, n) => c[n] + (q - c[n]) * t), OUTLINE.map((p) => p[k]))[0]);
+        return at(x, y, z);
+    }) as [Vector3, Vector3, Vector3, Vector3];
     // The patch's u runs along the outline, v along y.
     const controls = OUTLINE.flatMap(([x, z]) => [0, 1, 2, 3].map((j) => at(x, j / 3, z)));
     const surface = { kind: 'trimmed-patch' as const, patch: { kind: 'rational-bezier-bicubic-patch' as const, controls, weights: controls.map(() => 1) }, reversed: false };
+    const n = pieces, cuts = Array.from({ length: n }, (_, k) => k);
+    // Vertices 0..n along the outline at y = 0, then n + 1..2n + 1 at y = 1; edges 0..n - 1 and n..2n - 1 along them.
+    const end = (k: number, y: number) => piece(y, k / n, k / n)[0], far = n + 1;
     const r = buildBrepShell(mesh, {
-        vertices: [at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0)],
+        vertices: [0, 1].flatMap((y) => Array.from({ length: n + 1 }, (_, k) => end(k, y))),
         edges: [
-            { from: 0, to: 1, curve: { type: 'bezier-cubic', controls: row(0) as [Vector3, Vector3, Vector3, Vector3] } },
-            { from: 1, to: 2 },
-            { from: 3, to: 2, curve: { type: 'bezier-cubic', controls: row(1) as [Vector3, Vector3, Vector3, Vector3] } },
-            { from: 0, to: 3 },
-            { from: 0, to: 1 },
-            { from: 3, to: 2 },
+            ...[0, 1].flatMap((y) => cuts.map((k) => ({ from: k + y * far, to: k + 1 + y * far, curve: { type: 'bezier-cubic' as const, controls: piece(y, k / n, (k + 1) / n) } }))),
+            { from: n, to: n + far },
+            { from: 0, to: far },
+            { from: 0, to: n },
+            { from: far, to: n + far },
         ],
         faces: [
             { surface, loops: [[
-                { edge: 0, reversed: false, paramTrim: lineTrim([0, 0], [1, 0]) },
-                { edge: 1, reversed: false, paramTrim: lineTrim([1, 0], [1, 1]) },
-                { edge: 2, reversed: true, paramTrim: lineTrim([1, 1], [0, 1]) },
-                { edge: 3, reversed: true, paramTrim: lineTrim([0, 1], [0, 0]) },
+                ...cuts.map((k) => ({ edge: k, reversed: false, paramTrim: lineTrim([k / n, 0], [(k + 1) / n, 0]) })),
+                { edge: 2 * n, reversed: false, paramTrim: lineTrim([1, 0], [1, 1]) },
+                ...cuts.map((k) => ({ edge: 2 * n - 1 - k, reversed: true, paramTrim: lineTrim([(n - k) / n, 1], [(n - k - 1) / n, 1]) })),
+                { edge: 2 * n + 1, reversed: true, paramTrim: lineTrim([0, 1], [0, 0]) },
             ]] },
-            { surface: { kind: 'planar' }, loops: [[{ edge: 4, reversed: false }, { edge: 0, reversed: true }]] },
-            { surface: { kind: 'planar' }, loops: [[{ edge: 2, reversed: false }, { edge: 5, reversed: true }]] },
-            { surface: { kind: 'planar' }, loops: [[{ edge: 3, reversed: false }, { edge: 5, reversed: false }, { edge: 1, reversed: true }, { edge: 4, reversed: true }]] },
+            { surface: { kind: 'planar' }, loops: [[{ edge: 2 * n + 2, reversed: false }, ...cuts.map((k) => ({ edge: n - 1 - k, reversed: true }))]] },
+            { surface: { kind: 'planar' }, loops: [[...cuts.map((k) => ({ edge: n + k, reversed: false })), { edge: 2 * n + 3, reversed: true }]] },
+            { surface: { kind: 'planar' }, loops: [[{ edge: 2 * n + 1, reversed: false }, { edge: 2 * n + 3, reversed: false }, { edge: 2 * n, reversed: true }, { edge: 2 * n + 2, reversed: true }]] },
         ],
     });
     if (isBrepShellRefusal(r)) throw new Error(r.detail);
@@ -83,6 +90,23 @@ describe.each([1, 0.01, 250])('a push along which a freeform face folds back, sc
         else expect(change).toBeCloseTo(-removed(-d), 5);
         // No facets: the arch in at most three pieces, its walls, and the flat faces.
         expect(mesh.faces.size).toBeLessThanOrEqual(12);
+    }, 60_000);
+});
+
+describe('a face that folds back, its outline in more pieces than a Boolean of its sweep takes', () => {
+    it.each([0.3, 0.05])('is pushed out %s, which needs none', async (d) => {
+        const { ctx, mesh, face } = arch(1, 60), before = computeMassProperties(mesh).volume;
+        const r = await pushFaceVerb(ctx, { faceId: face.id, distance: d });
+        expect(r.ok ? null : r.error).toBeNull();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeMassProperties(mesh).volume - before).toBeCloseTo(WIDTH * d, 5);
+    }, 60_000);
+
+    it('is refused at once pushed in, the part as it was', async () => {
+        const { ctx, mesh, face } = arch(1, 60), before = JSON.stringify(mesh.toJSON());
+        const r = await pushFaceVerb(ctx, { faceId: face.id, distance: -0.05 });
+        expect(r.ok).toBe(false);
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
     }, 60_000);
 });
 

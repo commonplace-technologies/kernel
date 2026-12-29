@@ -713,7 +713,7 @@ export function executeOffsetPlan(
             if (plan.by && opts.startState && sweepsOverItself(mesh, face, plan.by)) return runsThrough('through', /* internal */ `face ${face.id} runs into itself along the shift`);
             try {
                 const before = new Set(mesh.faces.keys());
-                const { face: moved } = pushPatch(mesh, face, plan.distance, plan.by);
+                const { face: moved, alone } = pushPatch(mesh, face, plan.distance, plan.by);
                 // A rigid shift (decision) walls each edge along the shift. Where the face
                 // beside an edge lies along the shift too, that wall lies in its plane, on it or
                 // folded against it (ABC 0007-00076768: a flange's curved end pushed out along its
@@ -730,9 +730,9 @@ export function executeOffsetPlan(
                     // As the grow fallback: laid on it only as rule 20 or a curved-rail wall reads it, a declined join keeps the shift.
                     const shifted = crossing || grownFaceLaidOnFace(mesh, before, true) ? null : { json: mesh.toJSON(), top: moved.id };
                     restoreStart(mesh, opts.startState);
-                    const declined: { detail?: string } = {};
+                    const declined: { detail?: string } = alone ? { detail: /* internal */ 'the part that folds back has too many edges to join' } : {};
                     const railSweep = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
-                    if (joinSweptFreeform(mesh, face.id, plan.distance, sweep, railSweep, declined)) return { committed: true, validated: false };
+                    if (!alone && joinSweptFreeform(mesh, face.id, plan.distance, sweep, railSweep, declined)) return { committed: true, validated: false };
                     if (shifted) {
                         mesh.fromJSON(shifted.json);
                         return { committed: true, validated: false, top: mesh.faces.get(shifted.top) ?? null };
