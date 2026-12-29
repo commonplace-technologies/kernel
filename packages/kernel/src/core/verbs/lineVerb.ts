@@ -32,6 +32,7 @@ import { LINE_CODES } from './verbCodes';
 import { VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import { say, sentences } from '../messages/say';
+import { pointTouchNotice } from './pointTouchNotice';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -94,6 +95,8 @@ function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
  * pair, are one point), `invalid-operands` (a closed polyline of fewer
  * than three points, a coordinate that is not finite), `unknown-face` and
  * `not-a-ruled-host` for `surfaceHostFaceId`.
+ * Notice: `point-touch` when a closed polyline meets a solid only at a
+ * corner, so it stays lines.
  * @internal
  */
 export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, run?: VerbRunOptions): VerbOutcome<DrawPolylineOutcome, typeof LINE_CODES> {
@@ -109,6 +112,8 @@ export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, r
         load: [loadRadialRing, ...(params.surfaceHostFaceId ? [loadDevelopedArcEvaluator] : [])],
         mesh: editedMesh(ctx),
         imprint: { kind: 'drawn' },
+        // A closed outline left as lines at a solid's corner says why.
+        notice: (created) => pointTouchNotice(activeMesh(ctx), created),
         check: () => {
             const mesh = activeMesh(ctx);
             const points = params.points.map((p) => {
