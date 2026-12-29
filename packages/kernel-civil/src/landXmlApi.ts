@@ -115,13 +115,21 @@ export interface LandXmlSuperelevation {
     readonly adverse: boolean;
     /** Its control stations, in meters, each where the file gives it. */
     readonly stations: {
+        /** Where the entry starts (`staStart`). */
         readonly start?: number;
+        /** Where the entry ends (`staEnd`). */
         readonly end?: number;
+        /** Where the runout begins, from the normal crown (`BeginRunoutSta`). */
         readonly beginRunout?: number;
+        /** Where the runoff begins, from a level outside lane (`BeginRunoffSta`). */
         readonly beginRunoff?: number;
+        /** Where the full superelevation is reached (`FullSuperSta`). */
         readonly fullSuper?: number;
+        /** Where the runoff ends, leaving the curve (`RunoffSta`). */
         readonly runoff?: number;
+        /** Where the runout starts, leaving the curve (`StartofRunoutSta`). */
         readonly startOfRunout?: number;
+        /** Where the runout ends, back at the normal crown (`EndofRunoutSta`). */
         readonly endOfRunout?: number;
     };
 }

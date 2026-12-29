@@ -100,7 +100,10 @@ function sizeMeters(collection: XmlElement, fileUnits: XmlElement | undefined, l
     return { diameter, width, height, names };
 }
 
-/** Every PipeNetwork under the file's PipeNetworks, read in `frame`. */
+/**
+ * Every PipeNetwork under the file's PipeNetworks, read in `frame`.
+ * @internal
+ */
 export function readPipeNetworks(networks: readonly XmlElement[], frame: LandXmlFrame, fileUnits: XmlElement | undefined): PipeNetworkRead[] {
     return networks.map((net) => {
         const structs = net.children.find((c) => c.name === 'Structs');
@@ -213,7 +216,10 @@ export function readPipeNetworks(networks: readonly XmlElement[], frame: LandXml
     });
 }
 
-/** The center of a solid's bounding box, roughly: the middle of its axis (or of its base, raised half its height). */
+/**
+ * Where a solid is built about: the middle of its axis (for a box, of its base raised half its height).
+ * @internal
+ */
 export function solidCenter(s: PipeSolid): Vec3 {
     const along = (p: Vec3, axis: Vec3, length: number): Vec3 => [p[0] + (axis[0] * length) / 2, p[1] + (axis[1] * length) / 2, p[2] + (axis[2] * length) / 2];
     if (s.kind === 'round') return along(s.base, s.axis, s.length);
