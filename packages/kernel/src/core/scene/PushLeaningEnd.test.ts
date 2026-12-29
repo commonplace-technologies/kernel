@@ -62,7 +62,7 @@ describe('the end of a leaning bar with a spline outline, pushed in', () => {
         const mesh = bar.clone(), before = computeMassProperties(mesh).volume;
         const r = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [endAt(mesh, z).id], distance: -depth * MM });
         expect(r.ok, r.ok ? '' : r.error?.message).toBe(true);
-        expect(validateMesh(mesh, { expectClosed: true })).toEqual([]);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         const want = taken(depth * MM);
         expect(Math.abs(before - computeMassProperties(mesh).volume - want)).toBeLessThan(1e-4 * want);
     }, 60_000);
@@ -80,7 +80,7 @@ describe('half of a lofted wall, pushed in', () => {
         const wall = [...mesh.faces.values()].find((f) => f.surface.kind !== 'planar')!;
         const r = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [wall.id], distance: -share * size });
         expect(r.ok, r.ok ? '' : r.error?.message).toBe(true);
-        expect(validateMesh(mesh, { expectClosed: true })).toEqual([]);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(Math.abs((before - computeMassProperties(mesh).volume) / before - want)).toBeLessThan(1e-5 * want);
     }, 60_000);
 });
