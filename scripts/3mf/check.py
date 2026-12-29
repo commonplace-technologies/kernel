@@ -13,7 +13,9 @@ kernel, in its strict mode, and checks that:
    name, type and triangle count it should have;
 4. a `model` part is manifold and oriented by lib3mf's own test, and
    encloses the volume it should, computed here from lib3mf's vertices;
-5. the base materials carry the display colors they should.
+5. the base materials carry the display colors they should, and each
+   triangle of a part takes the color it should, as lib3mf resolves its
+   material (the triangle's own, or else its part's).
 
 Usage: python scripts/3mf/check.py DIR
 """
@@ -82,6 +84,18 @@ def check(path: Path, expected: dict) -> None:
             v = volume(mesh)
             if abs(v - want["volume"]) > VOLUME_REL * abs(want["volume"]):
                 raise AssertionError(f"{where}: volume {v}, not {want['volume']}")
+        if "triangleColors" in want:
+            counts = {}
+            for i in range(mesh.GetTriangleCount()):
+                p = mesh.GetTriangleProperties(i)
+                if p.ResourceID == 0:
+                    key = "none"
+                else:
+                    c = model.GetBaseMaterialGroupByID(p.ResourceID).GetDisplayColor(p.PropertyIDs[0])
+                    key = f"#{c.Red:02X}{c.Green:02X}{c.Blue:02X}"
+                counts[key] = counts.get(key, 0) + 1
+            if counts != want["triangleColors"]:
+                raise AssertionError(f"{where}: triangle colors {counts}, not {want['triangleColors']}")
     colors = []
     groups = model.GetBaseMaterialGroups()
     while groups.MoveNext():

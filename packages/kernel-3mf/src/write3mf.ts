@@ -110,7 +110,6 @@ export function write3mfBodies(bodies: readonly PlacedModel[], options: ThreeMfW
     const parts: Part[] = [];
     let skippedFaces = 0;
     let triangleCount = 0;
-    let coloredFaces = 0;
     bodies.forEach((b, bodyIndex) => {
         // The kernel's print tessellation: every face over one shared sampling of the edges, so two faces meet
         // on the same corners and the part closes where the body does.
@@ -165,7 +164,6 @@ export function write3mfBodies(bodies: readonly PlacedModel[], options: ThreeMfW
             facesWritten.add(triFace[t]);
         }
         for (const k of ids.values()) if (!facesWritten.has(k)) skippedFaces++;
-        for (const k of facesWritten) if (mesh.faces.get(faceOf[k] ?? '')?.color !== undefined) coloredFaces++;
         if (triangles.length === 0) return;
         triangleCount += triangles.length / 3;
         parts.push({ name: options.names?.[bodyIndex] ?? `body${bodyIndex + 1}`, vertices, triangles, colors, closed: closedAndOriented(triangles) });
@@ -174,7 +172,8 @@ export function write3mfBodies(bodies: readonly PlacedModel[], options: ThreeMfW
     // One base material per color, shared by every part; a part with any color names the gray as its own default.
     const palette = new Map<string, number>();
     for (const p of parts) for (const c of p.colors) if (c !== undefined && !palette.has(c)) palette.set(c, palette.size);
-    const anyColor = palette.size > 0;
+    const colorsWritten = palette.size;
+    const anyColor = colorsWritten > 0;
     if (anyColor && !palette.has(NO_COLOR)) palette.set(NO_COLOR, palette.size);
     const MATERIALS_ID = 1;
     const lines: string[] = [
@@ -209,7 +208,9 @@ export function write3mfBodies(bodies: readonly PlacedModel[], options: ThreeMfW
         lines.push('    </vertices>', '    <triangles>');
         for (let t = 0; t < p.triangles.length; t += 3) {
             const c = p.colors[t / 3] ?? NO_COLOR;
-            const own = base !== undefined && c !== base ? ` p1="${palette.get(c)}"` : '';
+            // The group named again beside the index: the specification lets `p1` stand alone, but lib3mf reads a
+            // triangle's own material only when the triangle names its group too.
+            const own = base !== undefined && c !== base ? ` pid="${MATERIALS_ID}" p1="${palette.get(c)}"` : '';
             lines.push(`     <triangle v1="${p.triangles[t]}" v2="${p.triangles[t + 1]}" v3="${p.triangles[t + 2]}"${own}/>`);
         }
         lines.push('    </triangles>', '   </mesh>', '  </object>');
@@ -230,5 +231,5 @@ export function write3mfBodies(bodies: readonly PlacedModel[], options: ThreeMfW
         },
         { path: '3D/3dmodel.model', bytes: encoder.encode(lines.join('\n')) },
     ]);
-    return { ok: true, bytes, ledger: threeMfWriteLedger(triangleCount, skippedFaces, openModels, coloredFaces, unit) };
+    return { ok: true, bytes, ledger: threeMfWriteLedger(triangleCount, skippedFaces, openModels, colorsWritten, unit) };
 }

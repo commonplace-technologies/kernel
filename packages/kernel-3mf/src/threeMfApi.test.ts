@@ -64,7 +64,8 @@ interface ModelRead {
 /** What the independent reader must find in a file: its unit, each part in order, and the colors of its base materials. */
 interface CheckExpect {
     unit: string;
-    parts: { name: string; type: 'model' | 'surface'; triangles: number; volume?: number }[];
+    /** `triangleColors`: how many triangles of the part take each color (`none` for no material). */
+    parts: { name: string; type: 'model' | 'surface'; triangles: number; volume?: number; triangleColors?: Record<string, number> }[];
     colors: string[];
 }
 
@@ -249,8 +250,16 @@ describe('write3mf', () => {
         // A part with no colors names no material.
         expect(plain.pid).toBeUndefined();
         expect(plain.t.every((t) => t.p1 === undefined)).toBe(true);
-        expect(w.ledger.find((e) => e.subject === 'colors')?.count).toBe(3);
-        leaveForCheck('colors', w.bytes, { unit: 'millimeter', parts: [{ name: 'body1', type: 'model', triangles: 12, volume: 1e9 }, { name: 'body2', type: 'model', triangles: 12, volume: 1e9 }], colors: ['#FF0000', '#0080FF', '#CCCCCC'] });
+        // Two colors written: red (two faces, as `#ff0000` and as `red`) and blue.
+        expect(w.ledger.find((e) => e.subject === 'colors')?.count).toBe(2);
+        leaveForCheck('colors', w.bytes, {
+            unit: 'millimeter',
+            parts: [
+                { name: 'body1', type: 'model', triangles: 12, volume: 1e9, triangleColors: { '#CCCCCC': 6, '#FF0000': 4, '#0080FF': 2 } },
+                { name: 'body2', type: 'model', triangles: 12, volume: 1e9, triangleColors: { none: 12 } },
+            ],
+            colors: ['#FF0000', '#0080FF', '#CCCCCC'],
+        });
     });
 
     it('closes curved parts read from STEP, every edge shared by vertex number, within the chord tolerance of their volume', async () => {

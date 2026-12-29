@@ -51,6 +51,7 @@ const { bytes } = write3mf([{ model }], { names: ['column'] });
 
 A 3MF write always succeeds, so there are no refusal codes. The file is
 checked with the 3MF Consortium's own reader, lib3mf
-(`scripts/3mf/check.py`).
+(`scripts/3mf/check.py`). [What to expect](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3mf/EXPECTATIONS.md) says, in plain
+terms, what it writes, what it leaves out, and how it did on the test parts.
 
 `@commonplace-technologies/kernel` is a peer dependency.

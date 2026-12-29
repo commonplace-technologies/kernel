@@ -34,7 +34,7 @@ export function stlWriteLedger(triangles: number, skippedFaces: number, unit: Le
 /**
  * The ledger of a 3MF write: the triangles, the surfaces and edges 3MF
  * cannot hold, the faces that gave none, the models that are not closed
- * and so went in as surfaces, the colors written, and the unit.
+ * and so went in as surfaces, how many colors were written, and the unit.
  * @internal
  */
 export function threeMfWriteLedger(triangles: number, skippedFaces: number, openModels: number, colors: number, unit: LengthUnit): LedgerEntry[] {
