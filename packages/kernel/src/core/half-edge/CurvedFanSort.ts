@@ -44,6 +44,7 @@ import { incidentFaceCornerArea } from './FanGeometry';
 import * as libm from '../math/fdlibm';
 import { bendsIntoWedge } from './WedgeSide';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { pointAt } from './TrimmedRailCusp';
 
 /** A wire standing further off every candidate surface than this (sin 45°) is not placed here. */
 const MAX_OFF_SURFACE = Math.SQRT1_2;
@@ -325,7 +326,8 @@ export function curvedFanOrder(
     const order: HalfEdge[] = [];
     for (let i = 0; i < chain.length; i++) {
         order.push(chain[i]);
-        for (const b of buckets[i].sort((p, q) => p.key - q.key)) order.push(b.wire);
+        const sec = sectors.find((x) => x.at === i);
+        for (const b of buckets[i].sort((p, q) => (Math.abs(p.key - q.key) > SLACK || !sec ? p.key - q.key : alongTangent(ctx.v.position, p.wire, q.wire, sec)))) order.push(b.wire);
     }
     return order;
 }
@@ -343,4 +345,21 @@ function leavesFlatFace(ctx: CurvedFanContext, w: HalfEdge, face: Face, n: Vecto
     const pts = sampleHalfEdgeUniform(w, 4, ctx.mesh), at = ctx.v.position;
     const band = planarityBand(scaleFor(pts), getPlanarityRel());
     return pts.some((p) => Math.abs(p.clone().sub(at).dot(n)) > band);
+}
+
+/**
+ * The order in a sector of two wires leaving `at` along one tangent: by
+ * where each is at one distance from `at`, an eighth of the nearer far
+ * end's, read in the sector as the tangent is. Two cuts of a cylinder's
+ * wall by upright planes leave a point on its side both straight up, and
+ * part only as they bend (fuzz hunt fb9ff3ce53: placed by the tangent
+ * alone, a cut laid earlier fell in the sector of a piece the later one
+ * split off, and the wall was left undivided in one frame).
+ */
+function alongTangent(at: Vector3, p: HalfEdge, q: HalfEdge, sec: { normal: Vector3; a: Vector3 }): number {
+    const d = Math.min(p.vertex.position.distanceTo(at), q.vertex.position.distanceTo(at)) / 8;
+    const [x, y] = [pointAt(p, at, d), pointAt(q, at, d)];
+    if (!x || !y) return 0;
+    const ax = ccwAngle(sec.a, x.sub(at), sec.normal), ay = ccwAngle(sec.a, y.sub(at), sec.normal);
+    return Number.isFinite(ax) && Number.isFinite(ay) ? ax - ay : 0;
 }

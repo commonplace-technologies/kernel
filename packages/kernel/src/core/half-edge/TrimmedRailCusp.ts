@@ -44,8 +44,11 @@ const HALVINGS = 64;
 /** Bisection steps for the point of an edge at a given distance from the corner. */
 const BISECT_STEPS = 52;
 
-/** The point of `he` (leaving the corner `from` at parameter 0) at distance `d` from it, `null` past its reach. */
-function pointAt(he: HalfEdge, from: Vector3, d: number): Vector3 | null {
+/**
+ * The point of `he` (leaving the corner `from` at parameter 0) at distance `d` from it, `null` past its reach.
+ * @internal
+ */
+export function pointAt(he: HalfEdge, from: Vector3, d: number): Vector3 | null {
     let lo = 0, hi = 1;
     if (!(sampleHalfEdgeAtParameters(he, [1])[0].distanceTo(from) >= d)) return null;
     for (let k = 0; k < BISECT_STEPS; k++) {
