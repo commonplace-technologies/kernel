@@ -14,9 +14,9 @@
 // segment's miss, reported.
 
 import { alignmentFromDesign, hypot2, libm, type Alignment, type HorizontalKind, type HorizontalSegment, type StationEquation, type VerticalSegment } from '@commonplace-technologies/kernel/step-support';
-import { parseDecimal, type Decimal } from './landXmlDecimal';
+import { decimalToNumber, parseDecimal, type Decimal } from './landXmlDecimal';
 import type { LandXmlFrame } from './landXmlFrame';
-import { readPoint } from './landXmlFrame';
+import { readPoint, readTuples } from './landXmlFrame';
 import type { XmlElement } from './landXmlParse';
 
 /**
@@ -59,10 +59,22 @@ export interface AlignmentRead {
     /** Stated segment stations that disagree with the computed ones by more than the file's precision, and by how much at most (meters). */
     readonly stationsOff: number;
     readonly worstStationOff: number;
-    /** Profiles left out: every ProfAlign after the first, and ground profiles (ProfSurf). */
-    readonly profilesLeftOut: number;
+    /** Every profile after the first design profile: further design profiles (ProfAlign) and ground profiles (ProfSurf). */
+    readonly profiles: readonly ProfileRead[];
     /** Elements under the alignment left unread, by name (Cant, Superelevation, CrossSects …). */
     readonly notRead: ReadonlyMap<string, number>;
+}
+
+/**
+ * A profile beside an alignment's first: the alignment with its heights, or why it was not read.
+ * @internal
+ */
+export interface ProfileRead {
+    readonly name: string;
+    /** A ground profile (ProfSurf), as surveyed; else a design profile (ProfAlign). */
+    readonly ground: boolean;
+    readonly alignment?: Alignment;
+    readonly problem?: AlignmentProblem;
 }
 
 type P2 = [number, number];
@@ -235,6 +247,30 @@ function profileOf(prof: XmlElement, frame: LandXmlFrame, distanceAt: (station: 
 }
 
 /**
+ * A ground profile (ProfSurf) as constant grades between its points: each PntList2D a run of station and
+ * elevation pairs, a gap between one list and the next.
+ */
+function groundOf(prof: XmlElement, frame: LandXmlFrame, distanceAt: (station: number) => number): VerticalSegment[] | AlignmentProblem {
+    const out: VerticalSegment[] = [];
+    for (const [i, list] of prof.children.entries()) {
+        if (list.name !== 'PntList2D') {
+            if (list.name === 'Feature') continue;
+            return { why: 'element-not-read', element: list.name, index: i };
+        }
+        const pairs = readTuples(list.text, 2);
+        if (!pairs) return { why: 'bad-number', element: list.name, index: i };
+        const pts = pairs.map(([st, z]) => ({ s: distanceAt(frame.length(decimalToNumber(st))), z: frame.height(z) }));
+        for (let k = 1; k < pts.length; k++) {
+            const a = pts[k - 1], b = pts[k];
+            if (!(b.s > a.s)) return { why: 'bad-number', element: list.name, index: i, detail: 'station' };
+            const g = (b.z - a.z) / (b.s - a.s);
+            out.push({ kind: 'CONSTANTGRADIENT', startDistAlong: a.s, horizontalLength: b.s - a.s, startHeight: a.z, startGradient: g, endGradient: g });
+        }
+    }
+    return out;
+}
+
+/**
  * The distance along `a` at `station`: the first distance that carries it; past either end, the distance
  * the stationing at that end reaches it at (a profile often runs on a little past its alignment's ends).
  */
@@ -253,7 +289,7 @@ function distanceAtStation(a: Alignment, station: number): number {
 export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: number): AlignmentRead {
     const name = el.attrs.name ?? '';
     const notRead = new Map<string, number>();
-    const base = { name, segments: 0, worstMiss: 0, stationsOff: 0, worstStationOff: 0, profilesLeftOut: 0, notRead };
+    const base = { name, segments: 0, worstMiss: 0, stationsOff: 0, worstStationOff: 0, profiles: [], notRead };
     const geom = el.children.find((c) => c.name === 'CoordGeom');
     if (!geom) return { ...base, problem: { why: 'no-segments' } };
     const segs: HorizontalSegment[] = [];
@@ -297,18 +333,29 @@ export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: nu
         }
         along += s.length;
     }
-    // The design profile: the first ProfAlign of the first Profile.
+    // The design profile: the first ProfAlign. Every other profile is read beside it, on the same plan.
     let vertical: VerticalSegment[] | undefined;
-    let profilesLeftOut = 0;
+    const others: { el: XmlElement; ground: boolean }[] = [];
     for (const profile of el.children.filter((c) => c.name === 'Profile')) {
         for (const p of profile.children) {
             if (p.name === 'ProfAlign' && vertical === undefined) {
                 const v = profileOf(p, frame, (station) => distanceAtStation(horizontal, station));
                 if ('why' in v) return { ...base, segments: segs.length, worstMiss, problem: { ...v, element: `${v.element ?? 'ProfAlign'}` } };
                 vertical = v;
-            } else if (p.name === 'ProfAlign' || p.name === 'ProfSurf') profilesLeftOut++;
+            } else if (p.name === 'ProfAlign' || p.name === 'ProfSurf') others.push({ el: p, ground: p.name === 'ProfSurf' });
         }
     }
+    const profiles: ProfileRead[] = others.map(({ el: p, ground }) => {
+        const pname = p.attrs.name ?? '';
+        const v = (ground ? groundOf : profileOf)(p, frame, (station) => distanceAtStation(horizontal, station));
+        if ('why' in v) return { name: pname, ground, problem: v };
+        if (!v.length) return { name: pname, ground, problem: { why: 'no-segments' } };
+        try {
+            return { name: pname, ground, alignment: alignmentFromDesign({ ...design, vertical: v }) };
+        } catch (e) {
+            return { name: pname, ground, problem: { why: 'civil', detail: e instanceof Error ? e.message : String(e) } };
+        }
+    });
     for (const c of el.children) {
         if (!['CoordGeom', 'StaEquation', 'Profile', 'Feature'].includes(c.name)) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
     }
@@ -320,7 +367,7 @@ export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: nu
             return { ...base, segments: segs.length, worstMiss, problem: { why: 'civil', detail: e instanceof Error ? e.message : String(e) } };
         }
     }
-    return { name, alignment, segments: segs.length, worstMiss, stationsOff, worstStationOff, profilesLeftOut, notRead };
+    return { name, alignment, segments: segs.length, worstMiss, stationsOff, worstStationOff, profiles, notRead };
 }
 
 /**

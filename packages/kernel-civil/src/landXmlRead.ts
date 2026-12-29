@@ -4,7 +4,7 @@
 // parameters, and the named points. No body is built here.
 
 import type { ImportDefinition, ImportFace, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { LANDXML_ALIGNMENT_MISS_FLOOR, LANDXML_LENGTH_FLOOR } from '@commonplace-technologies/kernel/step-support';
+import { hypot3, LANDXML_ALIGNMENT_MISS_FLOOR, LANDXML_LENGTH_FLOOR } from '@commonplace-technologies/kernel/step-support';
 import { readAlignment, type AlignmentRead } from './landXmlAlignment';
 import type { Decimal } from './landXmlDecimal';
 import { writtenDecimals } from './landXmlDecimal';
@@ -25,8 +25,10 @@ export interface SurfaceRead {
     readonly missing: number;
     readonly breaklineEdges: number;
     readonly breaklineSegmentsOff: number;
-    /** Why no definition: a grid surface, or no faces. */
-    readonly notBuilt?: 'grid' | 'no-faces';
+    /** Grid cells whose four corners do not lie in one plane, each split into two triangles. */
+    readonly split: number;
+    /** Why no definition: no faces. */
+    readonly notBuilt?: 'no-faces';
 }
 
 /**
@@ -168,7 +170,7 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
     // Half the last digit the file writes, in meters; never finer than a micrometer.
     const precision = Math.max(0.5 * 10 ** -decimals * units.meters, LANDXML_LENGTH_FLOOR);
 
-    const surfaces = surfaceEls.map((s, i) => readSurface(s, i, frame, pnts.get(s)!, notRead));
+    const surfaces = surfaceEls.map((s, i) => readSurface(s, i, frame, pnts.get(s)!, notRead, precision));
     // An alignment's segments may miss their stated ends by the rounding of the points that fix them, which a
     // short spiral's tangent through its PI magnifies: allowed ten times the file's precision, and a millimeter.
     const alignments = alignmentEls.map((a) => readAlignment(a, frame, Math.max(10 * precision, LANDXML_ALIGNMENT_MISS_FLOOR)));
@@ -187,14 +189,24 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
     return { ok: true, unit: units.linear, crs, origin, surfaces, alignments, points, precision, notRead };
 }
 
+const dist = (a: Vec3, b: Vec3) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** How far `d` lies off the plane through `a`, `b` and `c`. */
+function offPlane(a: Vec3, b: Vec3, c: Vec3, d: Vec3): number {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const len = hypot3(n[0], n[1], n[2]);
+    return len > 0 ? Math.abs(n[0] * (d[0] - a[0]) + n[1] * (d[1] - a[1]) + n[2] * (d[2] - a[2])) / len : dist(a, d);
+}
+
 /** One Surface: its TIN as triangles about its own center, breaklines kept as edges. */
-function readSurface(s: XmlElement, index: number, frame: LandXmlFrame, byId: Map<string, Decimal[]>, notRead: Map<string, number>): SurfaceRead {
+function readSurface(s: XmlElement, index: number, frame: LandXmlFrame, byId: Map<string, Decimal[]>, notRead: Map<string, number>, precision: number): SurfaceRead {
     const name = s.attrs.name ?? '';
     const def = s.children.find((c) => c.name === 'Definition');
-    const base = { name, at: [0, 0, 0] as Vec3, triangles: 0, hidden: 0, missing: 0, breaklineEdges: 0, breaklineSegmentsOff: 0 };
+    const base = { name, at: [0, 0, 0] as Vec3, triangles: 0, hidden: 0, missing: 0, breaklineEdges: 0, breaklineSegmentsOff: 0, split: 0 };
     for (const c of s.children) if (c.name !== 'Definition' && c.name !== 'SourceData' && c.name !== 'Feature') add(notRead, c.name);
-    if (!def || def.attrs.surfType === 'grid') return { ...base, notBuilt: 'grid' };
-    const faces = def.children.find((c) => c.name === 'Faces');
+    if (!def) return { ...base, notBuilt: 'no-faces' };
+    // A Definition may hold its faces in several Faces elements.
+    const faces = def.children.filter((c) => c.name === 'Faces').flatMap((c) => c.children);
     // Points in the file's frame, then about the surface's center.
     const placed = new Map<string, Vec3>();
     let lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -207,20 +219,29 @@ function readSurface(s: XmlElement, index: number, frame: LandXmlFrame, byId: Ma
     const at: Vec3 = placed.size ? [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2] : [0, 0, 0];
     const local = (p: Vec3): Vec3 => [p[0] - at[0], p[1] - at[1], p[2] - at[2]];
     const tris: { ids: string[]; face: ImportFace }[] = [];
-    let hidden = 0, missing = 0;
-    for (const f of faces?.children ?? []) {
+    let hidden = 0, missing = 0, split = 0;
+    const push = (ids: string[], pts: Vec3[]) => {
+        // Faced up: LandXML gives a face no side, and programs write them either way round.
+        const ring = pts.map(local);
+        let area = 0;
+        for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; area += a[0] * b[1] - b[0] * a[1]; }
+        tris.push(area < 0 ? { ids: [...ids].reverse(), face: { outer: ring.reverse() } } : { ids, face: { outer: ring } });
+    };
+    for (const f of faces) {
         if (f.name !== 'F') continue;
         if (f.attrs.i === '1') { hidden++; continue; }
         const ids = f.text.trim().split(/\s+/);
         const pts = ids.map((id) => placed.get(id));
-        if (ids.length < 3 || pts.some((p) => !p)) { missing++; continue; }
-        // Faced up: LandXML gives a face no side, and programs write them either way round.
-        const ring = (pts as Vec3[]).map(local);
-        let area = 0;
-        for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; area += a[0] * b[1] - b[0] * a[1]; }
-        tris.push(area < 0 ? { ids: [...ids].reverse(), face: { outer: ring.reverse() } } : { ids, face: { outer: ring } });
+        if (ids.length < 3 || ids.length > 4 || pts.some((p) => !p)) { missing++; continue; }
+        const [a, b, c, d] = pts as Vec3[];
+        // A grid cell: one face when its corners lie in one plane, else two triangles split along its shorter diagonal.
+        if (d && offPlane(a, b, c, d) > precision) {
+            split++;
+            if (dist(a, c) <= dist(b, d)) { push([ids[0], ids[1], ids[2]], [a, b, c]); push([ids[0], ids[2], ids[3]], [a, c, d]); }
+            else { push([ids[0], ids[1], ids[3]], [a, b, d]); push([ids[1], ids[2], ids[3]], [b, c, d]); }
+        } else push(ids, pts as Vec3[]);
     }
-    if (!tris.length) return { ...base, at, hidden, missing, notBuilt: 'no-faces' };
+    if (!tris.length) return { ...base, at, hidden, missing, split, notBuilt: 'no-faces' };
     // Breaklines: each segment between two of the surface's points that is an edge of its triangles keeps the
     // triangles either side from merging there, as an IFC terrain's breaklines do.
     // By plan position: a TIN has one point over each place, and a breakline may be written without heights.
@@ -258,5 +279,5 @@ function readSurface(s: XmlElement, index: number, frame: LandXmlFrame, byId: Ma
         name,
         faces: tris.map((t, k) => (onLine.has(k) ? { ...t.face, mergeGroup: ++group } : t.face)),
     };
-    return { name, definition, at, triangles: tris.length, hidden, missing, breaklineEdges, breaklineSegmentsOff };
+    return { name, definition, at, triangles: tris.length, hidden, missing, breaklineEdges, breaklineSegmentsOff, split };
 }

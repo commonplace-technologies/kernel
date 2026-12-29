@@ -77,13 +77,12 @@ export const LANDXML_EN = {
         message: "State a station that differs from the one their place along the alignment gives, by up to {$off :distance}. Stations come from the alignment's start station and its station equations.",
         params: { off: 'distance' },
     },
-    'ledger.read.landxml-profiles': { message: "Left out: only an alignment's first design profile (ProfAlign) is read, and ground profiles (ProfSurf) are not." },
     'ledger.read.landxml-alignment-refused': {
         message: 'Not read. {$why}',
         note: 'why: a sentence from this catalog saying why (landxml.alignment-…, or a civil refusal).',
         params: { why: 'text' },
     },
-    'ledger.read.landxml-grid': { message: 'Are grid surfaces, which this importer does not read.' },
+    'ledger.read.landxml-grid-split': { message: 'Have four corners that do not lie in one plane, so each was split into two triangles along its shorter diagonal. The file does not say which diagonal its program meant.' },
     // The length units LandXML names that the file writers' terms do not.
     'term.unit-km': { message: 'kilometers' },
     'term.unit-ftUS': { message: 'US survey feet' },

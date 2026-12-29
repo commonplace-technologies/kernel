@@ -46,6 +46,28 @@ export interface LandXmlAlignment {
     readonly alignment: Alignment | null;
     /** Why it was not read: one plain sentence. */
     readonly refused?: string;
+    /**
+     * Its other profiles: design profiles after the first, which `alignment` carries, and ground
+     * profiles. Each is the same plan with that profile's heights.
+     */
+    readonly profiles: readonly LandXmlProfile[];
+}
+
+/**
+ * A profile of an alignment beside its first design profile.
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlProfile {
+    /** The profile's name, as the file states it. */
+    readonly name: string;
+    /** True for a ground profile, as surveyed; false for a design profile. */
+    readonly ground: boolean;
+    /** The alignment with this profile's heights, or null where it was not read. */
+    readonly alignment: Alignment | null;
+    /** Why it was not read: one plain sentence. */
+    readonly refused?: string;
 }
 
 /**
@@ -175,13 +197,15 @@ function readerLedger(read: Extract<ReturnType<typeof readLandXmlFile>, { ok: tr
     entry({ effect: 'lost', subject: 'triangles', count: sum((s) => s.missing), detail: sentences(say('ledger.read.landxml-missing')) });
     entry({ effect: 'kept', subject: 'breakline segments', count: sum((s) => s.breaklineEdges), detail: sentences(say('ledger.read.landxml-breaklines')) });
     entry({ effect: 'lost', subject: 'breakline segments', count: sum((s) => s.breaklineSegmentsOff), detail: sentences(say('ledger.read.landxml-breaklines-off')) });
-    entry({ effect: 'lost', subject: 'surfaces', count: read.surfaces.filter((s) => s.notBuilt === 'grid').length, detail: sentences(say('ledger.read.landxml-grid')) });
+    entry({ effect: 'changed', subject: 'grid cells', count: sum((s) => s.split), detail: sentences(say('ledger.read.landxml-grid-split')) });
     const readOnes = alignments.filter((a) => !a.problem);
     entry({ effect: 'kept', subject: 'alignment segments', count: readOnes.reduce((n, a) => n + a.segments, 0), detail: sentences(say('ledger.read.landxml-segments', { miss: readOnes.reduce((m, a) => Math.max(m, a.worstMiss), 0) })) });
     entry({ effect: 'changed', subject: 'alignment segments', count: readOnes.reduce((n, a) => n + a.stationsOff, 0), detail: sentences(say('ledger.read.landxml-stations', { off: readOnes.reduce((m, a) => Math.max(m, a.worstStationOff), 0) })) });
-    entry({ effect: 'lost', subject: 'profiles', count: alignments.reduce((n, a) => n + a.profilesLeftOut, 0), detail: sentences(say('ledger.read.landxml-profiles')) });
     for (const a of alignments) {
         if (a.problem) entry({ effect: 'lost', subject: a.name || 'alignment', count: 1, detail: sentences(say('ledger.read.landxml-alignment-refused', { why: alignmentSentence(a.problem) })) });
+        for (const p of a.profiles) {
+            if (p.problem) entry({ effect: 'lost', subject: p.name || 'profile', count: 1, detail: sentences(say('ledger.read.landxml-alignment-refused', { why: alignmentSentence(p.problem) })) });
+        }
     }
     const notRead = new Map(read.notRead);
     for (const a of alignments) for (const [k, n] of a.notRead) notRead.set(k, (notRead.get(k) ?? 0) + n);
@@ -224,9 +248,14 @@ export async function readLandXml(file: string | Uint8Array, options: LandXmlRea
     const built = buildSurfaces(read.surfaces, read.precision);
     ticker.check();
     ticker.progress('build', 1, 1);
-    const alignments: LandXmlAlignment[] = read.alignments.map((a) => (a.alignment
-        ? { name: a.name, alignment: a.alignment }
-        : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!) }));
+    const alignments: LandXmlAlignment[] = read.alignments.map((a) => {
+        const profiles = a.profiles.map((p): LandXmlProfile => (p.alignment
+            ? { name: p.name, ground: p.ground, alignment: p.alignment }
+            : { name: p.name, ground: p.ground, alignment: null, refused: alignmentSentence(p.problem!) }));
+        return a.alignment
+            ? { name: a.name, alignment: a.alignment, profiles }
+            : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!), profiles };
+    });
     const ledger = [
         ...readerLedger(read, read.alignments),
         // Each surface is placed by its matrix, so the builder's note that none was read does not apply;

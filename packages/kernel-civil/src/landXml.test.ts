@@ -34,13 +34,13 @@ const counted = (r: Extract<LandXmlReadResult, { ok: true }>, subject: string, e
     r.ledger.filter((e) => e.subject === subject && e.effect === effect).reduce((n, e) => n + (e.count ?? 0), 0);
 
 /** A TIN: points by id as [east, north, height], faces by ids (a leading '!' hides one). */
-function surface(name: string, points: Record<string, readonly [number, number, number]>, faces: readonly string[], breaklines: readonly (readonly (readonly [number, number, number])[])[] = []): string {
+function surface(name: string, points: Record<string, readonly [number, number, number]>, faces: readonly string[], breaklines: readonly (readonly (readonly [number, number, number])[])[] = [], type = 'TIN'): string {
     const pnts = Object.entries(points).map(([id, [e, n, z]]) => `<P id="${id}">${n} ${e} ${z}</P>`).join('');
     const fs = faces.map((f) => (f.startsWith('!') ? `<F i="1">${f.slice(1)}</F>` : `<F>${f}</F>`)).join('');
     const brk = breaklines.length
         ? `<SourceData><Breaklines>${breaklines.map((b) => `<Breakline><PntList3D>${b.map(([e, n, z]) => `${n} ${e} ${z}`).join(' ')}</PntList3D></Breakline>`).join('')}</Breaklines></SourceData>`
         : '';
-    return `<Surface name="${name}">${brk}<Definition surfType="TIN"><Pnts>${pnts}</Pnts><Faces>${fs}</Faces></Definition></Surface>`;
+    return `<Surface name="${name}">${brk}<Definition surfType="${type}"><Pnts>${pnts}</Pnts><Faces>${fs}</Faces></Definition></Surface>`;
 }
 
 describe('the file and its frame', () => {
@@ -129,6 +129,16 @@ describe('surfaces', () => {
         expect(counted(r, 'triangles', 'kept')).toBe(1);
         expect(counted(r, 'triangles', 'lost')).toBe(1);
         expect(meshOf(r.surfaces[0].model).faces.size).toBe(1);
+    });
+
+    it('reads a grid: a flat cell as one face, a warped one as two triangles along its shorter diagonal', async () => {
+        const grid = { 1: [0, 0, 10], 2: [10, 0, 10], 3: [20, 0, 10], 4: [0, 10, 10], 5: [10, 10, 10], 6: [20, 10, 13] } as const;
+        const r = await read(landXml(`<Surfaces>${surface('G', grid, ['1 2 5 4', '2 3 6 5'], [], 'grid')}</Surfaces>`));
+        expect(counted(r, 'grid cells', 'changed')).toBe(1);
+        const mesh = meshOf(r.surfaces[0].model);
+        // The warped cell splits along 3-5 (√200, shorter than 2-6, √209); its flat half joins the flat cell.
+        expect(mesh.faces.size).toBe(2);
+        expect([...mesh.faces.values()].map((f) => mesh.getFaceVertices(f).length).sort()).toEqual([3, 5]);
     });
 
     it('keeps a breakline as an edge between triangles that lie in one plane', async () => {
@@ -220,6 +230,26 @@ describe('alignments', () => {
         const al = r.alignments[0].alignment!;
         expect(al.heightAt(120).height).toBeCloseTo(atPvi, 9);
         expect(al.heightAt(0).height).toBeCloseTo(curve.startsWith('<CircCurve') ? 100.6 : 100, 9);
+    });
+
+    it('reads every other profile beside the first: a second design profile and a ground profile with a gap', async () => {
+        const r = await read(landXml(`<Alignments><Alignment name="P" length="240" staStart="0"><CoordGeom>
+            <Line length="240"><Start>${xy([0, 0])}</Start><End>${xy([240, 0])}</End></Line>
+        </CoordGeom><Profile>
+            <ProfAlign name="Design"><PVI>0 100</PVI><PVI>240 104.8</PVI></ProfAlign>
+            <ProfAlign name="Option B"><PVI>0 100</PVI><PVI>240 101.2</PVI></ProfAlign>
+            <ProfSurf name="Existing"><PntList2D>0 99 50 99.5 100 99.2</PntList2D><PntList2D>150 98 240 99</PntList2D></ProfSurf>
+        </Profile></Alignment></Alignments>`), [E0, N0, 0]);
+        const a = r.alignments[0];
+        expect(a.alignment!.heightAt(120).height).toBeCloseTo(102.4, 9);
+        expect(a.profiles.map((p) => [p.name, p.ground])).toEqual([['Option B', false], ['Existing', true]]);
+        expect(a.profiles[0].alignment!.heightAt(120).height).toBeCloseTo(100.6, 9);
+        const ground = a.profiles[1].alignment!;
+        expect(ground.heightAt(75).height).toBeCloseTo(99.35, 9);
+        expect(ground.heightAt(195).height).toBeCloseTo(98.5, 9);
+        // The ground was not surveyed between stations 100 and 150: a gap, not a guess. (The grade break at 50 is listed too.)
+        expect(ground.profileGaps.map((g) => g.distanceAlong)).toEqual([50, 150]);
+        expect(ground.profileGaps[1].jump).toBeCloseTo(50, 9);
     });
 
     it('refuses an alignment it cannot read exactly, saying why, and reads the rest', async () => {
