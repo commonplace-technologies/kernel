@@ -1,6 +1,6 @@
 /**
  * The trim curves of a Rhino Brep, read from its openNURBS archive
- * (owner ruling 2026-10-18, "Sew and trim", part 2).
+ * ("Sew and trim", part 2).
  *
  * rhino3dm exposes a Brep's trims (`BrepTrim`: edge, direction, ends) but
  * not the trim's own curve in its face's (u, v): the 2D curve openNURBS

@@ -1,8 +1,7 @@
 /**
  * The `.3dm` import end to end, on files rhino3dm itself writes in the
  * test (no third-party fixture file is committed: the McNeel example
- * files carry no stated license). `importThreeDm.corpus.test.ts` runs the
- * same import over a local corpus by hand.
+ * files carry no stated license).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Box3, Matrix4, Vector3 } from 'three';

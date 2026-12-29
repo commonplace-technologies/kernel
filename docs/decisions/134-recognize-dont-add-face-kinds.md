@@ -89,5 +89,5 @@ exactly because of their representation, with counts. Not before.
 
 `packages/kernel/src/core/math/RailPairCircular.ts`, `packages/kernel/src/core/half-edge/FaceKindTier.ts`,
 and the STEP reader and writer in `packages/kernel-step/src/`. D5:
-`packages/kernel/src/core/half-edge/RecognizedSurface.ts`, `packages/kernel-step/src/RecognizedExport.ts`
+`packages/kernel/src/core/half-edge/RecognizedSurface.ts`, `packages/kernel/src/core/io/brep/RecognizedExport.ts`
 and the fuzzer `tests/core/tests/fuzz/step-round-trip/`.

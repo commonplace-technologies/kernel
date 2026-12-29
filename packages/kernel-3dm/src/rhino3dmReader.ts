@@ -16,7 +16,7 @@
  *   to a pole (ADR-035 Phase 5), and so is every other curved face of its
  *   Brep. A Brep of one open such face goes into the IR as an
  *   `ImportSurfaceFace`, standing free; any other such Brep as an
- *   `ImportShell` (owner ruling 2026-10-18, "Sew and trim";
+ *   `ImportShell` ("Sew and trim";
  *   `brepShell.ts`): its faces on its own edges, each NURBS face's
  *   edges its surface's boundary, a surface closed on itself cut in two
  *   along the middle. The kernel builds it as one shell (`buildBrepShell`).

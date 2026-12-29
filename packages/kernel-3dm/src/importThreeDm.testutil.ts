@@ -1,8 +1,7 @@
 /**
  * The `.3dm` import as the reader's tests drive it: rhino3dm, the import
  * checker and the build, with every stage's output kept (`read3dm` keeps
- * only the bodies). Ported with the tests from Modeler's
- * `importThreeDm.ts`; the header check is `isThreeDm`.
+ * only the bodies). The header check is `isThreeDm`.
  */
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../../kernel/src/core/io/generated-import/checkedImport';
 import type { CheckedThreeDm, OracleCheckedThreeDm } from '../../kernel/src/core/io/generated-import/checkedImport';

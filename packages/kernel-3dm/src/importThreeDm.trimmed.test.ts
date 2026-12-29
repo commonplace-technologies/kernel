@@ -1,5 +1,5 @@
 /**
- * "Sew and trim", part 2 (owner ruling 2026-10-18): a trimmed Rhino NURBS
+ * "Sew and trim", part 2: a trimmed Rhino NURBS
  * face comes in as an exact trimmed face (`trimmed-patch` on its NURBS
  * surface, ADR-006's parametric-trim addendum), its trims read from the
  * Brep's own archive, and a Brep of such faces as one exact shell.

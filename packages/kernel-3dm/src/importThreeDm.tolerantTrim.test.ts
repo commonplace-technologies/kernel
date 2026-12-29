@@ -3,7 +3,7 @@
  * an imported trimmed NURBS face's half-edge carries its trim curve and
  * the tolerance the reader measured (`paramTrim.tolerance`). Here that
  * tolerance is wider than the patch band (1e-9 of the patch's size): the
- * solid of `importThreeDm.trimmedConsumers.test.ts`, its top surface
+ * solid of the trimmed-face tests, its top surface
  * raised by a thousandth of a millimeter (a tenth of the file's
  * tolerance), so each of its edges strays from it by that much, and each
  * trim says so.
@@ -14,8 +14,8 @@
  * failed, and an exact Boolean's result lost the trims of the edges it
  * split. The tolerance never grows. A cut across the straying edge ends
  * at a vertex on it; the other solid's vertex there becomes that vertex
- * when the result is sewn, so it is judged by the edge's tube too (owner
- * ruling 2026-11-13, amending ADR-041(b); it used to refuse).
+ * when the result is sewn, so it is judged by the edge's tube too (amending
+ * ADR-041(b); it used to refuse).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadRhino3dm } from './rhino3dmLoad';

@@ -1,5 +1,5 @@
 /**
- * ADR-035 Phase 5: a NURBS face reaches Modeler through the `.3dm` import.
+ * ADR-035 Phase 5: a NURBS face comes in through the `.3dm` import.
  * An untrimmed bicubic surface that is a Rhino object of its own becomes
  * a `nurbs-surface-bicubic` face; every other curved face still comes in
  * as facets, and the ledger says why. Fixtures are written by rhino3dm in
@@ -250,7 +250,7 @@ function joined(mesh: HalfEdgeMesh) {
 const brepOf = (s: any) => rh.Brep.createFromSurface(s);
 const down = (mm: number) => new rh.LineCurve(p3([0, 0, 0]), p3([0, 0, -mm]));
 
-describe('importThreeDm — joined NURBS faces, one shell per Brep (owner ruling 2026-10-18)', () => {
+describe('importThreeDm — joined NURBS faces, one shell per Brep', () => {
     it('an open Brep of a bicubic bump and four flat walls comes in as one open shell, the bump exact and joined', async () => {
         const doc = newFile();
         doc.objects.addBrep(brepOf(bump(4)).faces.get(0).createExtrusion(down(500), false), named('Open'));
