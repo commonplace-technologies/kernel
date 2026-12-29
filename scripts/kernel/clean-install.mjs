@@ -124,7 +124,8 @@ try {
         }
         const tarballs = readdirSync(dir).filter((f) => f.endsWith('.tgz'));
         specs = PACKAGES.map((p) => {
-            const found = tarballs.filter((f) => new RegExp(`^commonplace-technologies-${p}-\\d`).test(f));
+            // The name, then the version's major.minor: `kernel-3mf-0.2.1.tgz` is not a tarball of `kernel`.
+            const found = tarballs.filter((f) => new RegExp(`^commonplace-technologies-${p}-\\d+\\.\\d+\\.`).test(f));
             if (found.length !== 1) fail(`${dir} holds ${found.length} tarballs of ${p}, not one`);
             return join(dir, found[0]);
         });
