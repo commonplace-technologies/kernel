@@ -20,6 +20,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { verticesAt } from '../half-edge/CoincidentVertices';
 import { faceOnSweptCurve, sheetOnSweptLine, sweptQuadFilled, type Post } from '../half-edge/SweptQuad';
 import { openEditCheck } from '../half-edge/ScopedValidation';
+import { pairClosedShell } from '../half-edge/ClosedShellPairs';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
 import { isPlaneResolveRejection } from '../half-edge/PlaneResolve';
 import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge } from '../half-edge/RadialRingCore';
@@ -851,7 +852,9 @@ export function ladderFin(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vector3): st
         const [postA, postB] = [postUp(mesh, a, sketchDrawSegment(mesh, a, aCopy), aCopy), postUp(mesh, b, sketchDrawSegment(mesh, b, bCopy), bCopy)];
         const now = mesh.halfEdges.get(rail.id) === rail ? rail : edgeLyingAt(mesh, foot);
         if (!now) throw new Error(NOT_SKINNED);
-        return sweptFace(mesh, now, foot, delta, postA, postB, aCopy, bCopy)?.id ?? null;
+        const fin = sweptFace(mesh, now, foot, delta, postA, postB, aCopy, bCopy);
+        if (fin) pairClosedShell(mesh, [fin]);
+        return fin?.id ?? null;
     }
 
     // A copy's end that lands on a vertex there already (the top corner
