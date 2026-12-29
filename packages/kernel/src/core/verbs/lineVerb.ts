@@ -112,7 +112,7 @@ export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, r
         load: [loadRadialRing, ...(params.surfaceHostFaceId ? [loadDevelopedArcEvaluator] : [])],
         mesh: editedMesh(ctx),
         imprint: { kind: 'drawn' },
-        // A closed outline left as lines at a solid's corner says why (kernel issue 1551).
+        // A closed outline left as lines at a solid's corner says why.
         notice: (created) => pointTouchNotice(activeMesh(ctx), created),
         check: () => {
             const mesh = activeMesh(ctx);

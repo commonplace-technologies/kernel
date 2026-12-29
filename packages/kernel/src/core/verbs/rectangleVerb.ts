@@ -136,7 +136,7 @@ export function drawRectangle(ctx: MeshVerbContext, params: DrawRectangleParams,
         load: [loadRadialRing],
         mesh: editedMesh(ctx),
         imprint: { kind: 'drawn' },
-        // A closed outline left as lines at a solid's corner says why (kernel issue 1551).
+        // A closed outline left as lines at a solid's corner says why.
         notice: (created) => pointTouchNotice(activeMesh(ctx), created),
         check: () => ({ mesh: activeMesh(ctx), corners: cornersOf(params) }),
         body: (_notify, { mesh, corners }) => {

@@ -1,4 +1,4 @@
-// Kernel issue 1551: an outline that meets a solid only at a corner stays
+// An outline that meets a solid only at a corner stays
 // lines (ADR-110 ruling 5); the draw verb says so with a `point-touch`
 // warning instead of returning `ok` with nothing to tell the host.
 import { describe, expect, it } from 'vitest';
@@ -16,7 +16,7 @@ async function box(): Promise<Model> {
     return model;
 }
 
-describe('a closed outline meeting a solid only at a corner (issue 1551)', () => {
+describe('a closed outline meeting a solid only at a corner', () => {
     it('Rectangle stays lines and says why', async () => {
         const a = await draw.rectangle(await box(), rectangle);
         expect(a.ok).toBe(true);

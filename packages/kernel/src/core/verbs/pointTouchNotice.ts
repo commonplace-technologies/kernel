@@ -1,6 +1,6 @@
 /**
  * The notice a draw verb gives when the outline it drew closes but stays
- * lines, because a corner of it is a corner of a solid (kernel issue 1551).
+ * lines, because a corner of it is a corner of a solid.
  * @internal
  */
 import type { HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
