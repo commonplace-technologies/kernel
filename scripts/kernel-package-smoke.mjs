@@ -50,6 +50,9 @@ const stlManifest = JSON.parse(readFileSync(join(STL_DIST, 'package.json'), 'utf
 // The DXF package, built the same way.
 const DXF_DIST = join(ROOT, 'dist-kernel-dxf');
 const dxfManifest = JSON.parse(readFileSync(join(DXF_DIST, 'package.json'), 'utf8'));
+// The glTF package, built the same way.
+const GLTF_DIST = join(ROOT, 'dist-kernel-gltf');
+const gltfManifest = JSON.parse(readFileSync(join(GLTF_DIST, 'package.json'), 'utf8'));
 // The civil package, built the same way.
 const CIVIL_DIST = join(ROOT, 'dist-kernel-civil');
 const civilManifest = JSON.parse(readFileSync(join(CIVIL_DIST, 'package.json'), 'utf8'));
@@ -79,8 +82,9 @@ try {
     cpSync(FOLD_DIST, join(modules, foldManifest.name), { recursive: true });
     cpSync(STL_DIST, join(modules, stlManifest.name), { recursive: true });
     cpSync(DXF_DIST, join(modules, dxfManifest.name), { recursive: true });
+    cpSync(GLTF_DIST, join(modules, gltfManifest.name), { recursive: true });
     cpSync(CIVIL_DIST, join(modules, civilManifest.name), { recursive: true });
-    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies)]) {
+    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(gltfManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
     // The entry, its lane-free twin, the math classes and the STEP package's, and no declaration
@@ -109,6 +113,7 @@ import { readIfc } from '${ifcManifest.name}';
 import { readFold, writeFold } from '${foldManifest.name}';
 import { readStl, writeStl } from '${stlManifest.name}';
 import { drawDxf, readDxf, writeDxf } from '${dxfManifest.name}';
+import { writeGltf } from '${gltfManifest.name}';
 import { alignmentFromDesign } from '${civilManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
@@ -282,6 +287,16 @@ const dxfDrawn = await drawDxf(dxfModel, dxfRead.drawing);
 check(dxfDrawn.drawnCount === 2 && query(dxfModel).counts().faceCount === 2, 'drawDxf did not draw the square and its hole');
 console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dxfManifest.name}');
 
+// glTF: a 1 m cube written as a GLB, Y up, its six faces' own four corners each.
+const gltfCube = new Model();
+check((await draw.cuboid(gltfCube, box(0, 1))).ok, 'draw.cuboid was refused for the glTF cube');
+const glb = writeGltf([{ model: gltfCube }]).bytes;
+const glbView = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+const glbJson = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + glbView.getUint32(12, true))));
+check(glbView.getUint32(0, true) === 0x46546c67 && glbView.getUint32(8, true) === glb.byteLength && glbJson.asset.version === '2.0'
+    && glbJson.accessors[glbJson.meshes[0].primitives[0].attributes.POSITION].count === 24, 'writeGltf did not write the cube');
+console.log('kernel-package-smoke: a cube written as glTF through', '${gltfManifest.name}');
+
 // Civil: a straight and a quarter circle of radius 100, its end, a station and a point's offset.
 const road = alignmentFromDesign({ startStation: 1000, horizontal: [
     { kind: 'LINE', start: [0, 0], startDirection: 0, length: 50 },
@@ -299,6 +314,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
     // the files the build kept for what they register (plan 132 W5), the
     // STEP package's is `false`.
+    if (gltfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${gltfManifest.name} declares sideEffects ${JSON.stringify(gltfManifest.sideEffects)}, not false`);
     if (civilManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${civilManifest.name} declares sideEffects ${JSON.stringify(civilManifest.sideEffects)}, not false`);
     if (dxfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${dxfManifest.name} declares sideEffects ${JSON.stringify(dxfManifest.sideEffects)}, not false`);
     if (stlManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${stlManifest.name} declares sideEffects ${JSON.stringify(stlManifest.sideEffects)}, not false`);
@@ -308,7 +324,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, civilManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, gltfManifest, civilManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part

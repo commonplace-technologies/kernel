@@ -1,6 +1,6 @@
 # Releasing
 
-All eight packages share one version and are released together, once a
+All nine packages share one version and are released together, once a
 week, on Friday, with everything merged on `main` that week:
 
 - `@commonplace-technologies/kernel`

@@ -2,7 +2,7 @@
 
 A modeling kernel for architecture based on paper surfaces: flat, ruled and
 developable faces that can be cut from sheet and laid flat exactly. It is
-eight packages, written in TypeScript, that run in a browser or in Node
+nine packages, written in TypeScript, that run in a browser or in Node
 with no native code and no server:
 
 - `@commonplace-technologies/kernel`: the model, the verbs that edit it,
@@ -17,8 +17,9 @@ with no native code and no server:
   (FOLD crease patterns and folded states),
   `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
   triangle mesh came from recovered, and `paperFit` from a mesh to paper
-  pieces) and `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
-  in and out).
+  pieces), `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
+  in and out) and `@commonplace-technologies/kernel-gltf` (glTF out, for
+  the web, AR and renderers).
 - `@commonplace-technologies/kernel-civil`: road, rail and path
   alignments, evaluated exactly.
 - `@commonplace-technologies/kernel-mcp`: an MCP server that lets an AI
@@ -76,8 +77,9 @@ from its test corpus today:
 [STEP](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-step/EXPECTATIONS.md),
 [IFC](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-ifc/EXPECTATIONS.md),
 [FOLD](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md),
-[STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md) and
-[DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md).
+[STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md),
+[DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md) and
+[glTF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-gltf/EXPECTATIONS.md).
 
 The package README (`packages/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed
@@ -89,7 +91,7 @@ lines. `examples/kernel/` has runnable scripts and a testbed
 npm run docs:api:kernel
 ```
 
-writes the generated reference for all eight packages to
+writes the generated reference for all nine packages to
 `docs/api/kernel-reference/` (open its `index.html`). It is built from the
 packages' own entries (`packages/kernel/src/kernel/index.ts`, `packages/kernel-step/src/index.ts`
 and the rest) and their doc comments, so it lists exactly what a package

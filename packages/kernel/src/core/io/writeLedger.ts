@@ -42,3 +42,23 @@ export function foldWriteLedger(note: string | undefined, unit: LengthUnit): Led
     L.push(entry({ effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.write.units', { unit: `term.unit-${unit}` })) }));
     return L;
 }
+
+/**
+ * The ledger of a glTF write: the triangles, the surfaces and edges glTF
+ * cannot hold, the faces that gave none, the colors written as materials,
+ * the turn from Z up to Y up, and the unit (meters, which glTF fixes).
+ * @internal
+ */
+export function gltfWriteLedger(triangles: number, skippedFaces: number, colors: number): LedgerEntry[] {
+    const L: LedgerEntry[] = [
+        entry({ effect: 'changed', subject: 'faces', reversible: 'from-source', detail: sentences(say('ledger.write.triangles', { triangles })) }),
+        entry({ effect: 'lost', subject: 'surfaces', reversible: 'from-source', detail: sentences(say('ledger.write.gltf-holds-triangles')) }),
+    ];
+    if (skippedFaces > 0) {
+        L.push(entry({ effect: 'lost', subject: 'faces', count: skippedFaces, reversible: 'from-source', detail: sentences(say('ledger.write.faces-no-triangles')) }));
+    }
+    if (colors > 0) L.push(entry({ effect: 'kept', subject: 'colors', count: colors, reversible: 'exact', detail: sentences(say('ledger.write.gltf-materials')) }));
+    L.push(entry({ effect: 'changed', subject: 'axes', reversible: 'exact', detail: sentences(say('ledger.write.gltf-y-up')) }));
+    L.push(entry({ effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.write.units', { unit: 'term.unit-m' })) }));
+    return L;
+}
