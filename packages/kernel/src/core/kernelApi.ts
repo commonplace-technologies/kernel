@@ -601,6 +601,7 @@ export function unfold(model: Model, faceIds?: readonly string[], options: Unfol
      */
     readonly features?: readonly SheetFeature[];
 } = {}): PatternImpl {
+    checkFaceIdsArgument('unfold', faceIds);
     const mesh = meshOf(model);
     const { features, ...rest } = options;
     const pattern = unfoldFaces(mesh, faceIds, rest);
@@ -642,7 +643,18 @@ export type UnfoldOptions = UnfoldOptionsImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export function paperModel(model: Model, faceIds?: readonly string[], options: PaperOptionsImpl = {}): PaperModelImpl {
+    checkFaceIdsArgument('paperModel', faceIds);
     return paperModelImpl(meshOf(model), faceIds, options);
+}
+
+/**
+ * Plain JavaScript can pass the options where the face ids go
+ * (`paperModel(model, { paper })`), which TypeScript catches: say which
+ * argument is which instead of failing inside the kernel (#1554).
+ */
+function checkFaceIdsArgument(name: string, faceIds: unknown): void {
+    if (faceIds === undefined || Array.isArray(faceIds)) return;
+    throw new TypeError(`${name}: the second argument is the face ids (an array, or undefined for every face), and the third the options.`);
 }
 
 /**
