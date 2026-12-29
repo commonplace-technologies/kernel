@@ -51,6 +51,35 @@ export interface LandXmlAlignment {
      * profiles. Each is the same plan with that profile's heights.
      */
     readonly profiles: readonly LandXmlProfile[];
+    /** Its superelevation, as the file states it: control stations and a full rate, not a cross slope along it. */
+    readonly superelevation: readonly LandXmlSuperelevation[];
+}
+
+/**
+ * One superelevated stretch of an alignment, as the file states it. LandXML
+ * gives the stations where the cross slope starts and ends changing and the
+ * full rate, but not the lane widths or the normal crown that fix the
+ * cross slope between them, so the reader builds no cant from it.
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlSuperelevation {
+    /** The full superelevation rate, as rise over run (the file's percent over 100). */
+    readonly rate: number;
+    /** True where the file marks it adverse: sloping down toward the outside of the curve. */
+    readonly adverse: boolean;
+    /** Its control stations, in meters, each where the file gives it. */
+    readonly stations: {
+        readonly start?: number;
+        readonly end?: number;
+        readonly beginRunout?: number;
+        readonly beginRunoff?: number;
+        readonly fullSuper?: number;
+        readonly runoff?: number;
+        readonly startOfRunout?: number;
+        readonly endOfRunout?: number;
+    };
 }
 
 /**
@@ -252,9 +281,10 @@ export async function readLandXml(file: string | Uint8Array, options: LandXmlRea
         const profiles = a.profiles.map((p): LandXmlProfile => (p.alignment
             ? { name: p.name, ground: p.ground, alignment: p.alignment }
             : { name: p.name, ground: p.ground, alignment: null, refused: alignmentSentence(p.problem!) }));
+        const superelevation = a.superelevation;
         return a.alignment
-            ? { name: a.name, alignment: a.alignment, profiles }
-            : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!), profiles };
+            ? { name: a.name, alignment: a.alignment, profiles, superelevation }
+            : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!), profiles, superelevation };
     });
     const ledger = [
         ...readerLedger(read, read.alignments),

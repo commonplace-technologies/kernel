@@ -61,6 +61,8 @@ export interface AlignmentRead {
     readonly worstStationOff: number;
     /** Every profile after the first design profile: further design profiles (ProfAlign) and ground profiles (ProfSurf). */
     readonly profiles: readonly ProfileRead[];
+    /** Its superelevation, as the file states it. */
+    readonly superelevation: readonly SuperelevationRead[];
     /** Elements under the alignment left unread, by name (Cant, Superelevation, CrossSects …). */
     readonly notRead: ReadonlyMap<string, number>;
 }
@@ -76,6 +78,24 @@ export interface ProfileRead {
     readonly alignment?: Alignment;
     readonly problem?: AlignmentProblem;
 }
+
+/**
+ * One Superelevation element: its control stations (meters, as stations) and full rate (rise over run).
+ * @internal
+ */
+export interface SuperelevationRead {
+    readonly rate: number;
+    readonly adverse: boolean;
+    readonly stations: Readonly<Partial<Record<SuperelevationStation, number>>>;
+}
+
+/** The control stations a Superelevation element names, by their LandXML element (or attribute). */
+const SUPERELEVATION_STATIONS = {
+    start: 'staStart', end: 'staEnd',
+    beginRunout: 'BeginRunoutSta', beginRunoff: 'BeginRunoffSta', fullSuper: 'FullSuperSta',
+    runoff: 'RunoffSta', startOfRunout: 'StartofRunoutSta', endOfRunout: 'EndofRunoutSta',
+} as const;
+type SuperelevationStation = keyof typeof SUPERELEVATION_STATIONS;
 
 type P2 = [number, number];
 
@@ -270,6 +290,20 @@ function groundOf(prof: XmlElement, frame: LandXmlFrame, distanceAt: (station: n
     return out;
 }
 
+/** A Superelevation element as stated, or a problem when its full rate is not a number. */
+function superelevationOf(el: XmlElement, frame: LandXmlFrame, index: number): SuperelevationRead | AlignmentProblem {
+    const child = (name: string) => el.children.find((c) => c.name === name)?.text.trim();
+    const rate = num(child('FullSuperelev'));
+    if (rate === undefined) return { why: 'bad-number', element: 'Superelevation', index, detail: 'FullSuperelev' };
+    const stations: Partial<Record<SuperelevationStation, number>> = {};
+    for (const [key, source] of Object.entries(SUPERELEVATION_STATIONS) as [SuperelevationStation, string][]) {
+        const v = num(key === 'start' || key === 'end' ? el.attrs[source] : child(source));
+        if (v !== undefined) stations[key] = frame.length(v);
+    }
+    // LandXML states the rate in percent.
+    return { rate: rate / 100, adverse: child('AdverseSE') === 'adverse', stations };
+}
+
 /**
  * The distance along `a` at `station`: the first distance that carries it; past either end, the distance
  * the stationing at that end reaches it at (a profile often runs on a little past its alignment's ends).
@@ -289,7 +323,7 @@ function distanceAtStation(a: Alignment, station: number): number {
 export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: number): AlignmentRead {
     const name = el.attrs.name ?? '';
     const notRead = new Map<string, number>();
-    const base = { name, segments: 0, worstMiss: 0, stationsOff: 0, worstStationOff: 0, profiles: [], notRead };
+    const base = { name, segments: 0, worstMiss: 0, stationsOff: 0, worstStationOff: 0, profiles: [], superelevation: [], notRead };
     const geom = el.children.find((c) => c.name === 'CoordGeom');
     if (!geom) return { ...base, problem: { why: 'no-segments' } };
     const segs: HorizontalSegment[] = [];
@@ -356,8 +390,16 @@ export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: nu
             return { name: pname, ground, problem: { why: 'civil', detail: e instanceof Error ? e.message : String(e) } };
         }
     });
+    const superelevation: SuperelevationRead[] = [];
+    for (const [i, c] of el.children.entries()) {
+        if (c.name !== 'Superelevation') continue;
+        const se = superelevationOf(c, frame, i);
+        // One without a full rate is left out and counted; it does not cost the alignment.
+        if ('why' in se) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
+        else superelevation.push(se);
+    }
     for (const c of el.children) {
-        if (!['CoordGeom', 'StaEquation', 'Profile', 'Feature'].includes(c.name)) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
+        if (!['CoordGeom', 'StaEquation', 'Profile', 'Superelevation', 'Feature'].includes(c.name)) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
     }
     let alignment = horizontal;
     if (vertical?.length) {
@@ -367,7 +409,7 @@ export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: nu
             return { ...base, segments: segs.length, worstMiss, problem: { why: 'civil', detail: e instanceof Error ? e.message : String(e) } };
         }
     }
-    return { name, alignment, segments: segs.length, worstMiss, stationsOff, worstStationOff, profiles, notRead };
+    return { name, alignment, segments: segs.length, worstMiss, stationsOff, worstStationOff, profiles, superelevation, notRead };
 }
 
 /**

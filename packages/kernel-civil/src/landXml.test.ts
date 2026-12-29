@@ -252,6 +252,20 @@ describe('alignments', () => {
         expect(ground.profileGaps[1].jump).toBeCloseTo(50, 9);
     });
 
+    it('reports superelevation as the file states it, in meters and rise over run', async () => {
+        const r = await read(landXml(`<Alignments><Alignment name="S" length="240" staStart="0"><CoordGeom>
+            <Line length="240"><Start>${xy([0, 0])}</Start><End>${xy([240, 0])}</End></Line>
+        </CoordGeom><Superelevation staStart="10" staEnd="230"><BeginRunoutSta>10</BeginRunoutSta><BeginRunoffSta>30</BeginRunoffSta>
+            <FullSuperSta>70</FullSuperSta><FullSuperelev>6</FullSuperelev><RunoffSta>170</RunoffSta><StartofRunoutSta>210</StartofRunoutSta>
+            <EndofRunoutSta>230</EndofRunoutSta><AdverseSE>non-adverse</AdverseSE></Superelevation>
+            <Superelevation><FullSuperelev>not a number</FullSuperelev></Superelevation></Alignment></Alignments>`), [E0, N0, 0]);
+        expect(r.alignments[0].superelevation).toEqual([{
+            rate: 0.06, adverse: false,
+            stations: { start: 10, end: 230, beginRunout: 10, beginRunoff: 30, fullSuper: 70, runoff: 170, startOfRunout: 210, endOfRunout: 230 },
+        }]);
+        expect(counted(r, 'Superelevation', 'lost')).toBe(1);
+    });
+
     it('refuses an alignment it cannot read exactly, saying why, and reads the rest', async () => {
         const r = await read(landXml(`<Alignments>
             <Alignment name="Bad spiral" length="50"><CoordGeom><Spiral length="50" radiusStart="INF" radiusEnd="100" rot="cw" spiType="revBiquadratic"><Start>${xy([0, 0])}</Start><PI>${xy([25, 0])}</PI><End>${xy([50, -1])}</End></Spiral></CoordGeom></Alignment>
