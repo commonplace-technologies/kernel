@@ -642,11 +642,14 @@ function fillCellBeside(
     // edges at a corner, leaves that corner: `FootOnEdge.ts`.)
     const rejoinFeet = separateFeetAtCorners(mesh, loop, frame, ctx.planeTol, mesh.loopWalkBound(), held === null);
     // (A loose line of the loop at a corner, in another fan there than the
-    // loop's other edge, moves to that edge's fan.)
+    // loop's other edge, moves to that edge's fan. Which faces across the
+    // loop lie in the plane is read before its rings are sorted: until the
+    // loop is threaded, the loop of a face across it can be broken.)
     const loose = new Set(loop.filter(isDetachedWire));
+    const acrossInPlane = new Set(loop.map((h) => h.twin!.face).filter((f): f is Face => !!f && Math.abs(flatFaceNormal(mesh, f)?.dot(frame.normal) ?? 0) >= -AGAINST_IN_PLANE_COS));
     setHalfEdgeFace([...loop, ...holes.flat()], face);
     resortRings(mesh, [...loop, ...holes.flat()]);
-    const rejoinFans = joinLoopFans(mesh, loop, loose, (f) => Math.abs(flatFaceNormal(mesh, f)?.dot(frame.normal) ?? 0) >= -AGAINST_IN_PLANE_COS);
+    const rejoinFans = joinLoopFans(mesh, loop, loose, (f) => f === face || acrossInPlane.has(f));
     const bound = mesh.loopWalkBound();
     const all = [...new Set(loop.map((h) => h.vertex)), ...holes.flatMap((hl) => hl.map((h) => h.vertex))];
     // (Tried again: a sheet that only touches the loop's corner, standing in
