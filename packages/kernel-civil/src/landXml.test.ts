@@ -142,14 +142,16 @@ describe('surfaces', () => {
         expect([...mesh.faces.values()].map((f) => mesh.getFaceVertices(f).length).sort()).toEqual([3, 5]);
     });
 
-    it('keeps the boundaries and data points the file states, as lines and points', async () => {
-        const source = '<Boundaries><Boundary name="Edge" bndType="outer" edgeTrim="true"><PntList2D>0 0 0 10 10 10 10 0</PntList2D></Boundary></Boundaries>'
+    it('keeps the boundaries and data points the file states, as lines and points, a short segment kept and a repeated point left out', async () => {
+        const source = '<Boundaries><Boundary name="Edge" bndType="outer" edgeTrim="true"><PntList2D>0 0 0 2000 2000 2000 2000 2000 2000.0005 2000 2000 0</PntList2D></Boundary></Boundaries>'
             + '<DataPoints><PntList3D>2 3 10 4 5 10</PntList3D></DataPoints>';
         const r = await read(landXml(`<Surfaces>${surface('S', square, ['1 2 3', '1 3 4'], [], 'TIN', source)}</Surfaces>`));
         const [s0] = r.surfaces;
         expect(s0.boundaries.map((b) => [b.name, b.kind])).toEqual([['Edge', 'outer']]);
-        expect(meshOf(s0.boundaries[0].model).vertices.size).toBe(4);
+        // The half-millimeter segment is kept, in a line two kilometers across.
+        expect(meshOf(s0.boundaries[0].model).vertices.size).toBe(5);
         expect(meshOf(s0.boundaries[0].model).faces.size).toBe(0);
+        expect(counted(r, 'Edge', 'changed')).toBe(1);
         expect(s0.points).toEqual([[3, 2, 10], [5, 4, 10]]);
     });
 
@@ -250,7 +252,7 @@ describe('alignments', () => {
         </CoordGeom><Profile>
             <ProfAlign name="Design"><PVI>0 100</PVI><PVI>240 104.8</PVI></ProfAlign>
             <ProfAlign name="Option B"><PVI>0 100</PVI><PVI>240 101.2</PVI></ProfAlign>
-            <ProfSurf name="Existing"><PntList2D>0 99 50 99.5 100 99.2</PntList2D><PntList2D>150 98 240 99</PntList2D></ProfSurf>
+            <ProfSurf name="Existing"><PntList2D>0 99 50 99.5 100 99.2</PntList2D><PntList2D>150 98 240 99 240 99</PntList2D></ProfSurf>
         </Profile></Alignment></Alignments>`), [E0, N0, 0]);
         const a = r.alignments[0];
         expect(a.alignment!.heightAt(120).height).toBeCloseTo(102.4, 9);

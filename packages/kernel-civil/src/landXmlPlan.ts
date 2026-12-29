@@ -107,14 +107,25 @@ export function planCenter(pieces: readonly PlanPiece[]): Vec3 {
  * lines). Or the refusal's code, when the kernel would not draw a piece.
  * @internal
  */
-export async function drawPlan(pieces: readonly PlanPiece[], at: Vec3, faces: boolean): Promise<{ model: Model } | { refused: string }> {
+export async function drawPlan(pieces: readonly PlanPiece[], at: Vec3, faces: boolean): Promise<{ model: Model; welded: number } | { refused: string }> {
     const mesh = new HalfEdgeMesh();
     const ctx = meshVerbContext(mesh);
     const local = (p: Vec3): Vec3 => [p[0] - at[0], p[1] - at[1], p[2] - at[2]];
+    let welded = 0;
     for (const p of pieces) {
         if (p.kind === 'line') {
-            const drawn = await drawPolyline(ctx, { points: p.points.map(local) });
-            if (!drawn.ok) return { refused: drawn.error?.code ?? 'refused' };
+            const points = p.points.map(local);
+            const drawn = await drawPolyline(ctx, { points });
+            if (drawn.ok) continue;
+            if (drawn.error?.code !== 'zero-length-segment') return { refused: drawn.error?.code ?? 'refused' };
+            // A segment shorter than the weld of the whole line: drawn one segment at a time, each its own
+            // operand, so a short one keeps its length. One with none (a point written twice) is left out.
+            for (let i = 1; i < points.length; i++) {
+                const one = await drawPolyline(ctx, { points: [points[i - 1], points[i]] });
+                if (one.ok) continue;
+                if (one.error?.code !== 'zero-length-segment') return { refused: one.error?.code ?? 'refused' };
+                welded++;
+            }
             continue;
         }
         const halves = Math.abs(p.sweep) > Math.PI ? 2 : 1;
@@ -132,5 +143,5 @@ export async function drawPlan(pieces: readonly PlanPiece[], at: Vec3, faces: bo
     }
     // A closed flat outline closes a face; a plan feature is its lines, not an area.
     if (!faces && mesh.faces.size) await eraseEntities(ctx, { entityIds: [...mesh.faces.keys()] });
-    return { model: modelOf(mesh) };
+    return { model: modelOf(mesh), welded };
 }

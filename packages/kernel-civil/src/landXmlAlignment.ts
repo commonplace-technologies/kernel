@@ -295,6 +295,8 @@ function groundOf(prof: XmlElement, frame: LandXmlFrame, distanceAt: (station: n
         const pts = pairs.map(([st, z]) => ({ s: distanceAt(frame.length(decimalToNumber(st))), z: frame.height(z) }));
         for (let k = 1; k < pts.length; k++) {
             const a = pts[k - 1], b = pts[k];
+            // A point written twice over adds nothing; a step in height at one station is refused below.
+            if (b.s === a.s && b.z === a.z) continue;
             if (!(b.s > a.s)) return { why: 'bad-number', element: list.name, index: i, detail: 'station' };
             const g = (b.z - a.z) / (b.s - a.s);
             out.push({ kind: 'CONSTANTGRADIENT', startDistAlong: a.s, horizontalLength: b.s - a.s, startHeight: a.z, startGradient: g, endGradient: g });

@@ -111,6 +111,7 @@ export const LANDXML_EN = {
     'ledger.read.landxml-missing': { message: 'Name a point the surface does not list, and were left out; the rest of the surface is kept.' },
     'ledger.read.landxml-breaklines': { message: 'Kept as edges between the triangles either side, so the surface is never merged across them.' },
     'ledger.read.landxml-connections': { message: 'Are only where pipes join (Connection), with no body: no solid is built for them, and the pipes still run to their centers.' },
+    'ledger.read.landxml-welded': { message: 'Segments with no length (a point written twice in a row), left out.' },
     'ledger.read.landxml-channels': { message: 'Are open channels (Channel), each built as its section from the invert up, the room the water has: their banks and any wall thickness are not built.' },
     'ledger.read.landxml-breaklines-off': { message: "Do not lie along an edge of the surface's triangles, so they change nothing in the surface as the file triangulates it." },
     'ledger.read.landxml-segments': {

@@ -366,6 +366,7 @@ async function drawPlans(reads: readonly PlanRead[], faces: boolean, ledger: Led
         const at = planCenter(r.pieces);
         const drawn = await drawPlan(r.pieces, at, faces);
         if ('refused' in drawn) { refuse(r.name, sentences(say('landxml.plan-not-drawn', { code: drawn.refused }))); continue; }
+        if (drawn.welded > 0) ledger.push({ stage: 'adapter', effect: 'changed', subject: r.name || (faces ? 'parcel' : 'feature'), count: drawn.welded, reversible: 'from-source', detail: sentences(say('ledger.read.landxml-welded')) });
         out.push({ name: r.name, model: drawn.model, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 1] });
     }
     return out;
