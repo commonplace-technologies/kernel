@@ -1,5 +1,5 @@
 /**
- * The edit lane stays off a host's first paint (`EditLane.ts`, issue 763).
+ * The edit lane stays off a host's first paint (`EditLane.ts`).
  *
  * A host that loads the lane lazily keeps `HalfEdgeMesh` and the face
  * drawing on its first paint. A bundler places a module by static
