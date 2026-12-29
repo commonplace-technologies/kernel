@@ -165,6 +165,30 @@ function standsOneSide(a: HalfEdgeMesh, ha: HalfEdge, b: HalfEdgeMesh, fb: Face,
     });
 }
 
+/**
+ * Whether `fb` is flat and the two faces of `a` at its edge `ha` lie, each
+ * whole, on one side of its plane, the same side: the edge rests on the
+ * face, and neither face passes through it. Where a face of `a` is tangent
+ * to `fb` along the edge, its normal there tells no side, and its outline
+ * does: a pocket's round wall that touches a kept wall along its lip, the
+ * pocket's mouth square to that wall (fuzz hunt fb9ff3ce53).
+ */
+function restsOnFlatFace(a: HalfEdgeMesh, ha: HalfEdge, b: HalfEdgeMesh, fb: Face, hb: HalfEdge, tol: number): boolean {
+    if (!ha.face || !ha.twin?.face) return false;
+    const p0 = sampleHalfEdgeUniform(hb, 2, b)[1], nb = normalNear(b, fb, p0);
+    if (!nb) return false;
+    const off = (q: Vector3) => q.clone().sub(p0).dot(nb);
+    const outline = (m: HalfEdgeMesh, f: Face) => m.getFaceHalfEdges(f).flatMap((h) => sampleHalfEdgeUniform(h, 8, m));
+    if (!outline(b, fb).every((q) => Math.abs(off(q)) <= tol)) return false;
+    const sides = [ha.face, ha.twin.face].map((f) => {
+        const ds = outline(a, f).map(off);
+        if (ds.every((d) => d >= -tol) && ds.some((d) => d > tol)) return 1;
+        if (ds.every((d) => d <= tol) && ds.some((d) => d < -tol)) return -1;
+        return 0;
+    });
+    return sides[0] !== 0 && sides[0] === sides[1];
+}
+
 /** The normal of `face` at `p`, near it, either way round: a grid patch's own (its outline's Newell normal is not), else `frontNormalNear`. */
 function normalNear(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 | null {
     if (!isGridSurface(face.surface)) return frontNormalNear(mesh, face, p);
@@ -249,7 +273,7 @@ export function takeTouchingStubs(
         const hb = b.halfEdges.get(pr.b), ha = a.halfEdges.get(pr.a);
         if (!hb || !ha || !hasLooseEnd(hb)) continue;
         const fb = faceUnder(b, hb, tol);
-        if (!fb || !((!keptB(fb) && tangentAlong(a, ha, b, fb, hb, tol)) || standsOneSide(a, ha, b, fb, hb))) continue;
+        if (!fb || !((!keptB(fb) && tangentAlong(a, ha, b, fb, hb, tol)) || standsOneSide(a, ha, b, fb, hb) || restsOnFlatFace(a, ha, b, fb, hb, tol))) continue;
         out.add(pr.b);
         wires.push(hb);
     }
