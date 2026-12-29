@@ -12,17 +12,23 @@
 import { Vector3 } from '../math/linear';
 import { FACE_PLANARITY } from '../math/tolerances/halfEdge';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+
+/** Spans a curved edge of a cap's outline is read in; the curve's middle over each says how far off it they stand. */
+const OUTLINE_SPANS = 512;
 
 /**
  * Where a cap was: its plane (a point on it and its unit normal) and its
- * corners in loop order.
+ * outline in loop order, its corners and points along its curved edges;
+ * `band`, how far a point on the outline can read off it.
  * @internal
  */
 export interface SheetCap {
     readonly point: Vector3;
     readonly normal: Vector3;
     readonly corners: readonly Vector3[];
+    readonly band: number;
 }
 
 /**
@@ -63,17 +69,18 @@ export function capSheetLoops(mesh: HalfEdgeMesh, faceId: string): SheetCap[] | 
             loop.push(h);
             h = h.next;
         }
-        if (h !== start || loop.length < 3) return null;
+        if (h !== start || (loop.length < 3 && loop.every((e) => e.curve.type === 'line'))) return null;
         loops.push(loop);
     }
-    const flat = loops.map((loop) => flatLoop(loop.map((h) => h.vertex)));
+    const flat = loops.map((loop) => flatLoop(mesh, loop));
+    if (flat.includes('bulges')) return null;
     // A loop that does not lie flat is capped by triangles between its corners (ear clipping); one that
     // spans no area (its corners on a line or a point) cannot be.
     if (loops.some((loop, i) => !cappable(mesh, loop.map((h) => h.vertex), !!flat[i]))) return null;
     const caps: SheetCap[] = [];
     for (let i = 0; i < loops.length; i++) {
         const loop = loops[i];
-        const cap = flat[i];
+        const cap = flat[i] as SheetCap | null;
         if (cap) {
             closeBottomFromNullFaceLoop(mesh, loop[0]);
             const face = loop[0].face!;
@@ -176,7 +183,7 @@ function earCap(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): SheetCap[] | nul
         face.surface = { kind: 'planar' };
         mesh.reindexFace(face);
         const tri = mesh.getFaceVertices(face).map((v) => v.position.clone());
-        caps.push({ point: tri[0].clone(), normal: newellNormal(tri).normalize(), corners: tri });
+        caps.push({ point: tri[0].clone(), normal: newellNormal(tri).normalize(), corners: tri, band: FACE_PLANARITY });
     }
     return caps;
 }
@@ -257,23 +264,35 @@ export function deleteFacesAndLeftovers(mesh: HalfEdgeMesh, faces: ReadonlySet<s
     if (bare.size > 0) mesh.deleteEntities(bare);
 }
 
-/** The loop's plane, by Newell's method, when every corner lies on it. */
-function flatLoop(vs: readonly Vertex[]): SheetCap | null {
-    const corners = vs.map((v) => v.position.clone());
-    const normal = new Vector3();
-    const point = new Vector3();
-    for (let i = 0; i < corners.length; i++) {
-        const a = corners[i];
-        const b = corners[(i + 1) % corners.length];
-        normal.x += (a.y - b.y) * (a.z + b.z);
-        normal.y += (a.z - b.z) * (a.x + b.x);
-        normal.z += (a.x - b.x) * (a.y + b.y);
-        point.add(a);
+/**
+ * The loop's plane, by Newell's method over its outline, when all of it
+ * lies there; `bulges` when only a curved edge between the corners leaves
+ * the corners' plane (neither a flat face nor triangles between the
+ * corners close that); `null` when the corners lie in no one plane.
+ */
+function flatLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): SheetCap | 'bulges' | null {
+    const outline: Vector3[] = [];
+    let band = FACE_PLANARITY;
+    for (const h of loop) {
+        if (h.curve.type === 'line') { outline.push(h.vertex.position.clone()); continue; }
+        const along = sampleHalfEdgeUniform(h, 2 * OUTLINE_SPANS + 1, mesh);
+        for (let i = 2; i < along.length; i += 2) {
+            outline.push(along[i].clone());
+            band = Math.max(band, along[i - 1].distanceTo(along[i - 2].clone().add(along[i]).multiplyScalar(0.5)));
+        }
     }
+    const whole = capPlane(outline, band);
+    if (whole || loop.every((h) => h.curve.type === 'line')) return whole;
+    return capPlane(loop.map((h) => h.vertex.position.clone()), band) ? 'bulges' : null;
+}
+
+/** The plane of the closed polygon `corners`, by Newell's method, when each of them lies on it. */
+function capPlane(corners: readonly Vector3[], band: number): SheetCap | null {
+    const normal = newellNormal(corners);
     if (normal.lengthSq() === 0) return null;
-    normal.normalize();
-    point.divideScalar(corners.length);
-    const cap = { point, normal, corners };
+    const point = new Vector3();
+    for (const p of corners) point.add(p);
+    const cap = { point: point.divideScalar(corners.length), normal: normal.normalize(), corners, band };
     return corners.every((p) => Math.abs(offPlane(cap, p)) <= FACE_PLANARITY) ? cap : null;
 }
 
@@ -296,7 +315,7 @@ function inCap(cap: SheetCap, p: Vector3): boolean {
         const len2 = ex * ex + ey * ey;
         const t = len2 > 0 ? ((p[u] - b[u]) * ex + (p[w] - b[w]) * ey) / len2 : 0;
         const dx = b[u] + t * ex - p[u], dy = b[w] + t * ey - p[w];
-        if (t >= 0 && t <= 1 && dx * dx + dy * dy <= FACE_PLANARITY * FACE_PLANARITY) return true;
+        if (t >= 0 && t <= 1 && dx * dx + dy * dy <= cap.band * cap.band) return true;
         if ((a[w] > p[w]) !== (b[w] > p[w]) && p[u] < ((b[u] - a[u]) * (p[w] - a[w])) / (b[w] - a[w]) + a[u]) inside = !inside;
     }
     return inside;
