@@ -11,7 +11,7 @@ import { Vector3 } from '../math/linear';
 import { ladderFin } from '../scene/OffsetLadder';
 import { findSolidShells } from './DisjointShells';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
-import { validateMesh } from './MeshValidator';
+import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { edgeStoresRadialRing, loadRadialRing } from './RadialRingCore';
 
 beforeAll(async () => { await loadRadialRing(); });
@@ -127,4 +127,21 @@ describe('a prism whose first walls face as the sheets beside them do', () => {
         expect(solidSizes(mesh)).toEqual([5]);
         expect(volumeOf(mesh)).toBeCloseTo(volume, 6);
     });
+});
+
+it('a shell with a twisted face is measured by its true shape, and faces out', () => {
+    const mesh = new HalfEdgeMesh();
+    // (Its corners read by triangles from the wrong one enclose nothing: it
+    // stayed inside out, and the public call refused the drawing.)
+    draw(mesh,
+        [[0, 1, 1], [2, 3, 1], [2, 3, -1], [0.5, 1.5, -1], [0.5, 1.5, -3], [0, 1, -3], [0, 1, 1]],
+        [[0, 1, 1], [3, 1, 1], [0, -2, 1], [0, 1, 1]],
+        [[0, 1, 1], [4, 1, 1], [3, 3, 1], [0, 1, 1]],
+        [[-1, 1, 1], [1, 1, 1], [1, 2, 1], [-1, 2, 1], [-1, 1, 1]],
+        [[4, 1, 1], [5, 1, 1], [7, 4, 1], [4, 1, 1]],
+        [[0, 1, 1], [3, 1, 1], [1, 3, 3], [0, 1, 1]]);
+    expect(solidSizes(mesh)).toEqual([3]);
+    expect(validateMesh(mesh, '+1')).toEqual([]);
+    expect(mesh.faces.size).toBe(9);
+    expect(computeSignedVolume(mesh)).toBeCloseTo(1.5, 6);
 });
