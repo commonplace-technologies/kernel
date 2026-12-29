@@ -225,6 +225,7 @@ export interface SolidImprintOptions {
     inPlace?: boolean;
     /** The weld band, world units. Defaults to the imprint's own (scale-relative). */
     tol?: number;
+    /** A is an open sheet, not a closed solid. */ openA?: boolean;
 }
 
 const refuse = (reason: SolidImprintRefusal, message: string): SolidImprintResult => ({ kind: 'refused', reason, message });
@@ -730,7 +731,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     if (seatBezierEnds(a, tol) + seatBezierEnds(b, tol) > 0) for (const p of partners) p.curve = p.a.curve;
     for (const [name, mesh, lentVertexTubes] of [['A', a, lent.a], ['B', b, lent.b]] as const) {
         dropStaleTrims(mesh); // the operands came in with none: a corner above was moved off one
-        const errs = validateMesh(mesh, undefined, { expectClosed: true, lentVertexTubes });
+        const errs = validateMesh(mesh, undefined, { expectClosed: !(opts.openA && name === 'A'), lentVertexTubes });
         if (errs.length > 0) {
             const why = `Operand ${name} after the imprint: ${errs.slice(0, 3).map(String).join('; ')}`;
             return refuse(failsOnlyOverCap(mesh, errs) ? 'tolerance-over-cap' : 'invalid', why);
@@ -972,10 +973,10 @@ function splitRegionPiece(
  * Classify every piece of both cut operands against the other (ADR-118
  * D2 step 2; see the module doc). Refuses, naming the piece, when a piece
  * has no interior point, a point cannot be classified, or an `on`
- * piece's sense cannot be read.
+ * piece's sense cannot be read. `readA` reads points against A (`sheetClassifier`).
  * @internal
  */
-export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: 'imprinted' }>): PieceClassifyResult {
+export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: 'imprinted' }>, readA = shellClassifier): PieceClassifyResult {
     const lineEdges = new Set(r.lineContacts.flatMap((c) => [c.a, c.b]).flatMap((s) => ('edge' in s ? [s.edge, s.edge.twin] : [])));
     const isSeam = (h: HalfEdge) => r.partnerOf(h) !== null || (h.twin !== null && r.partnerOf(h.twin) !== null) || lineEdges.has(h);
     // Each operand stands still while the pieces are classified: its faces are read once, for every point asked of it.
@@ -986,7 +987,7 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
     const scaleCap = Math.min(shapeSpan([r.a]) || Infinity, shapeSpan([r.b]) || Infinity);
     const classify: Classify = (mesh, p) => {
         let c = held.get(mesh);
-        if (!c) { c = shellClassifier(mesh, { scaleCap }, true); held.set(mesh, c); }
+        if (!c) { c = (mesh === r.a ? readA : shellClassifier)(mesh, { scaleCap }, true); held.set(mesh, c); }
         return c(p);
     };
     classify.weld = weldOnTest(r.tol, r.record);

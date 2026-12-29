@@ -27,9 +27,11 @@ import { carryHostTolerances } from '../half-edge/CutterTolerances';
 import { foldHairWalls } from '../half-edge/SeamStubContract';
 import { toleranceContext } from '../ToleranceContext';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
-import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
+import { loadExactBooleanEngine, meshDifference, meshUnion, sheetBooleanExactly } from './MeshBoolean';
 import { emptyRefitReport } from './RefitReportStart';
 import { carrySheetsOntoResult, cutSheets } from './SheetImprint';
+import { findDisjointFaceShells } from '../half-edge/DisjointShells';
+import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
 import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
 import { beyondRefit } from './RefitReach';
@@ -77,11 +79,31 @@ export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveR
     return booleanExactly(mesh, tool, meshUnion);
 }
 
-/** `op(mesh, tool)` exact first, the re-fitted BSP after; written into `mesh`, or why not. */
+/** Whether `mesh` is one open sheet and nothing else: no closed solid, no wire, no second sheet. */
+function isOneOpenSheet(mesh: HalfEdgeMesh): boolean {
+    let open = false;
+    for (const h of mesh.halfEdges.values()) {
+        if (h.face) continue;
+        if (!h.twin?.face) return false;
+        open = true;
+    }
+    return open && !meshStoresRadialRing(mesh) && findDisjointFaceShells(mesh).length === 1;
+}
+
+/**
+ * `op(mesh, tool)` exact first, the re-fitted BSP after; written into `mesh`, or why not. An open sheet has no
+ * inside for either to read: `tool` is joined to it or cut from it clear of its open edge (`PrepareExactOptions.openA`).
+ */
 function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference, sheetJoinWithin?: number): CarveRefusal | null {
     const report = emptyRefitReport();
     foldHairWalls(tool, toleranceContext.linear);
     carryHostTolerances(mesh, tool);
+    if (isOneOpenSheet(mesh)) {
+        const r = sheetBooleanExactly(mesh, tool, op === meshUnion ? 'union' : 'difference');
+        if (!r.ok) return { emptied: false, detail: r.detail };
+        mesh.fromJSON(r.mesh.toJSON());
+        return null;
+    }
     // Past a face the re-fit cannot take in good time only the exact engine runs (`RefitReach.ts`).
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
     const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly, sheetJoinWithin });

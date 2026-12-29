@@ -66,6 +66,7 @@ import {
 import { takeTouchingStubs } from '../half-edge/ImprintLineContact';
 import { hasWallBetweenTrims, turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
+import { sheetResultProblem } from './SheetBounds';
 import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
@@ -82,6 +83,7 @@ import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { faceIntersectionSolverOrNull } from '../math/FaceIntersection';
 import { curveIntersectionSolverOrNull } from '../math/CurveIntersection';
 import type { SolidSide } from '../half-edge/ExactSolidClassify';
+import { sheetClassifier } from '../half-edge/OpenSheetSide';
 import { healSeams, loopHalves } from './FlatFaceHeal';
 import { pairUsesBySide } from '../half-edge/PinchedEdgePairing';
 import { keepsPiece, type BooleanOp } from './Recombine';
@@ -166,7 +168,7 @@ export type ExactBooleanResult =
     | {
         kind: 'exact';
         mesh: HalfEdgeMesh;
-        /** The result's enclosed volume (`computeSignedVolume`). */
+        /** The result's enclosed volume (`computeSignedVolume`); 0 for an open sheet's (`PrepareExactOptions.openA`). */
         volume: number;
         stats: ExactBooleanStats;
         timings: ExactBooleanTimings;
@@ -216,6 +218,8 @@ export interface PreparedExactBoolean {
      */
     volumeA?: number;
     volumeB?: number;
+    /** A is an open sheet (`PrepareExactOptions.openA`): it has no `volumeA`. */
+    openA?: boolean;
     /** The imprint's weld: how far off its plane a cut piece of a flat face may lie and stay flat. */
     tol?: number;
     /** The operands' faces that were not flat before the cut, by id (`notFlatFaceIds`). */
@@ -306,6 +310,13 @@ export interface PrepareExactOptions {
      * and are not to be read afterwards.
      */
     consume?: boolean;
+    /**
+     * A is an open sheet, not a closed solid: B is joined to it or cut from
+     * it beside the sheet, where its faces have a front and a back
+     * (`sheetClassifier`). Refused (`open-boundary`) where the result would
+     * lose any of the sheet's open edge: what is inside is not decided there.
+     */
+    openA?: boolean;
 }
 
 /**
@@ -328,6 +339,11 @@ function prepare(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions): P
         // stand: most refusals come from those, and need none (ABC 00069097: 45 s). An imprint in place cuts the operand it would measure.
         const late: (() => string | null)[] = [];
         for (const [i, m] of [a, b].entries()) {
+            if (i === 0 && opts.openA) {
+                const errs = validateMesh(m);
+                if (errs.length > 0) return refused({ stage: 'input', reason: 'not-closed' }, `Operand ${'AB'[i]}: ${errs.slice(0, 2).join('; ')}`);
+                continue;
+            }
             const wait = opts.consume !== true && plainlyFacesOut(m);
             const errs = validateMesh(m, wait ? undefined : '+1', { expectClosed: true, signedVolume: (v) => { volumes[i] = v; } });
             if (errs.length > 0) return refused({ stage: 'input', reason: 'not-closed' }, `Operand ${'AB'[i]}: ${errs.slice(0, 2).join('; ')}`);
@@ -338,13 +354,13 @@ function prepare(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions): P
         const notFlat = notFlatFaceIds([a, b]);
         const flat = flatFaceIds([a, b]);
         const idsA = new Set(a.faces.keys()), idsB = new Set(b.faces.keys());
-        const { value: imp, log } = recordFaceLineage(() => imprintSolids(a, b, { inPlace: opts.consume === true }));
+        const { value: imp, log } = recordFaceLineage(() => imprintSolids(a, b, { inPlace: opts.consume === true, openA: opts.openA }));
         const t1 = now();
         if (imp.kind === 'refused') return refused({ stage: 'imprint', reason: imp.reason }, imp.message, { imprint: t1 - t0 });
         const pieceOfA = piecesOf(imp.a, idsA, log), pieceOfB = piecesOf(imp.b, idsB, log);
         flattenWeldedQuads(imp.a, notFlat, imp.tol, { flat, pieceOf: (id) => pieceOfA.get(id) });
         flattenWeldedQuads(imp.b, notFlat, imp.tol, { flat, pieceOf: (id) => pieceOfB.get(id) });
-        const cls = classifyImprintedPieces(imp);
+        const cls = classifyImprintedPieces(imp, opts.openA ? sheetClassifier : undefined);
         const t2 = now();
         const timings = { imprint: t1 - t0, classify: t2 - t1 };
         if (cls.kind === 'refused') return refused({ stage: 'classify', reason: cls.reason }, `Face ${cls.face.id}: ${cls.message}`, timings);
@@ -364,6 +380,7 @@ function prepare(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions): P
             timings,
             volumeA: volumes[0],
             volumeB: volumes[1],
+            openA: opts.openA,
             tol: imp.tol,
             notFlat,
             flat,
@@ -550,11 +567,12 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // Every kept half whose other side was dropped must be joined at a seam.
     const joined = new Set<HalfEdge>();
     for (const { x, y } of joins) { joined.add(x); joined.add(y); }
-    const halves: HalfEdge[] = [];
+    const halves: HalfEdge[] = [], rim: HalfEdge[] = [];
     for (const [mesh, faces] of [[ca, keptA], [cb, keptB]] as const) {
         for (const f of faces) {
             for (const h of loopHalves(mesh, f)) {
                 halves.push(h);
+                if (p.openA && h.twin && !h.twin.face) { rim.push(h.twin); continue; }
                 if (!kept(h.twin) && !joined.has(h)) {
                     return refused({ stage: 'sew', reason: 'open-boundary' },
                         /* internal */ `A kept piece (${f.id}) has an edge whose other side was dropped, and the edge is no seam.`);
@@ -562,6 +580,12 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             }
         }
     }
+
+    // An open sheet keeps its open edge whole, the loops along it as they were.
+    if (p.openA && rim.length !== [...ca.halfEdges.values()].filter((h) => !h.face && h.twin?.face).length) {
+        return refused({ stage: 'sew', reason: 'open-boundary' }, /* internal */ 'The Boolean reaches an open edge of the sheet.');
+    }
+    halves.push(...rim);
 
     // A joined seam's vertex at whichever side's point lies nearer the faces there (`SeamVertexPoint.ts`).
     const movedA = seamVerticesOntoBothSides(vmap, ca, cb, halves, rigidSpan([ca, cb]));
@@ -807,6 +831,14 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
 
         // Validate.
         t = now();
+        if (p.openA) {
+            const wrong = validateMesh(mesh), bad = wrong.length > 0 ? null : sheetResultProblem(op, p.a, mesh, p.volumeB ?? computeSignedVolume(p.b));
+            timings.validate = now() - t;
+            if (wrong.length > 0) return refused({ stage: 'validate', reason: 'invalid' }, wrong.slice(0, 3).join('; '), timings);
+            if (bad) return refused({ stage: 'validate', reason: bad.reason }, bad.message, timings);
+            const stats = { imprint: p.stats, keptA: s.keptA, keptB: s.keptB, joined: s.joined, healed };
+            return { kind: 'exact', mesh, volume: 0, stats, timings: { imprint: 0, classify: 0, sew: 0, heal: 0, validate: 0, ...timings } };
+        }
         let counts: EulerPoincareCounts | null = null;
         let measured: number | null = null;
         const errs = validateMesh(mesh, '+1', {
@@ -870,7 +902,7 @@ export function exactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, op
     if (ha && hb && (ha !== a || hb !== b)) return exactBoolean(ha, hb, op, { ...opts, consume: true });
     // Shells too far apart for any band of the whole to reach across are
     // cut cluster by cluster, each at its own scale (`BooleanGroups.ts`).
-    const groups = separateGroups(a, b);
+    const groups = opts.openA ? null : separateGroups(a, b);
     if (groups) return exactBooleanByGroups(groups, op, exactBooleanWhole);
     return exactBooleanWhole(a, b, op, opts);
 }
