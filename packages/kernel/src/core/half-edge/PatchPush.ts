@@ -20,7 +20,7 @@ import { makeQuadRuledSurface } from './FaceSurface';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
 import { faceFrame, frameNormalAt, patchFacesLoop, reversePatchU, tubeSurfaceAt, type FaceFrame } from './PlaneResolveFrames';
 import { setEdgeCurve } from './RadialRingCore';
-import { pushForwardPart } from './FoldedPush';
+import { MOST_EDGES, pushForwardPart } from './FoldedPush';
 import { FreeformShiftRejection, shiftFreeformFace } from './FreeformShift';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
@@ -75,13 +75,14 @@ export function patchPushLimit(frame: TubeFrame): number {
  * Push `face` (a piece of a sphere or torus) by `distance` along its
  * outward normals, with a side wall along each edge. Returns the moved
  * face and the walls. With `by`, a freeform face is shifted by it instead
- * (`shiftFreeformFace`, decision: rigid, shape unchanged).
+ * (`shiftFreeformFace`, decision: rigid, shape unchanged); `alone` where what
+ * it sweeps is not to be joined to the solid ({@link shiftOrRefuse}).
  * @throws {PatchPushRejection} when the face is no such piece, the
  *   distance would turn it inside out, or a wall would lie across the
  *   face beside it; the mesh is then untouched.
  * @internal
  */
-export function pushPatch(mesh: HalfEdgeMesh, face: Face, distance: number, by?: Vector3): { face: Face; walls: readonly Face[] } {
+export function pushPatch(mesh: HalfEdgeMesh, face: Face, distance: number, by?: Vector3): { face: Face; walls: readonly Face[]; alone?: boolean } {
     if (!(Math.abs(distance) > 0)) throw new PatchPushRejection(say('curved-push.zero-distance'));
     if (by) return shiftOrRefuse(mesh, face, by);
     const frame = pushablePatchFrame(mesh, face);
@@ -100,12 +101,15 @@ export function pushPatch(mesh: HalfEdgeMesh, face: Face, distance: number, by?:
     return { face: live.face, walls: live.walls };
 }
 
-/** {@link shiftFreeformFace}, of the part that faces along `by` where the face folds back along it; its refusal a {@link PatchPushRejection}. */
-function shiftOrRefuse(mesh: HalfEdgeMesh, face: Face, by: Vector3): { face: Face; walls: readonly Face[] } {
+/**
+ * {@link shiftFreeformFace}, of the part that faces along `by` where the face folds back along it; its refusal a
+ * {@link PatchPushRejection}. `alone`: that part has too many edges for a Boolean of what it sweeps ({@link MOST_EDGES}).
+ */
+function shiftOrRefuse(mesh: HalfEdgeMesh, face: Face, by: Vector3): { face: Face; walls: readonly Face[]; alone?: boolean } {
     try {
         const shift = (part: Face) => shiftFreeformFace(mesh, part, by);
-        const ahead = by.lengthSq() > 0 ? pushForwardPart(mesh, face, by.clone().normalize(), shift) : 'unused';
-        return ahead === 'unused' || ahead === false ? shift(mesh.faces.get(face.id)!) : ahead;
+        const ahead = by.lengthSq() > 0 ? pushForwardPart(mesh, face, by.clone().normalize(), shift, Infinity) : 'unused';
+        return ahead === 'unused' || ahead === false ? shift(mesh.faces.get(face.id)!) : { ...ahead, alone: ahead.walls.length > MOST_EDGES };
     } catch (err) {
         throw err instanceof FreeformShiftRejection ? new PatchPushRejection(err.said) : err;
     }
