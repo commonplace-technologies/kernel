@@ -26,8 +26,11 @@ export const PARAM_EPS = TOLERANCES.railSurfaceParam;
  */
 export const TANGENT_SIN = CURVE_SURFACE_TANGENT_SIN;
 const DAMPING = TOLERANCES.curveSurfaceDamping;
-/** The largest trace step, as a fraction of the scale. */
-const STEP_FRACTION = 1 / 24;
+/**
+ * The largest trace step, as a fraction of the scale.
+ * @internal
+ */
+export const STEP_FRACTION = 1 / 24;
 /** A trace step may turn the tangent by at most this (radians). */
 const MAX_TURN = 0.2, MAX_TURN_COS = libm.cos(MAX_TURN);
 /** Steps per traced half-branch. */
@@ -60,6 +63,8 @@ export interface MarchPair {
     scale: number;
     /** Whether a point of each surface lies on its face's own outline: an imported face can end short of its surface's bounds. */
     onOutline?: readonly [(P: Vector3) => boolean, (P: Vector3) => boolean];
+    /** The same within {@link tangentReach}. */
+    nearOutline?: readonly [(P: Vector3) => boolean, (P: Vector3) => boolean];
 }
 
 /**

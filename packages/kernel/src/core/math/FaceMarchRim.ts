@@ -4,7 +4,7 @@
  * @internal
  */
 import { projectToSurface } from './CurveSurfaceSolve';
-import { betweenNodes, bounds, coord, evAt, node, onSharedRim, sinAt, TANGENT_SIN, withCoord, type Branch, type MarchPair, type Node4 } from './FaceMarch';
+import { betweenNodes, bounds, coord, evAt, node, onSharedRim, sinAt, STEP_FRACTION, TANGENT_SIN, withCoord, type Branch, type MarchPair, type Node4 } from './FaceMarch';
 
 /** Samples along a rim searched for the point where the two surfaces are tangent, and halvings that refine it. */
 const RIM_SAMPLES = 64, RIM_HALVINGS = 60;
@@ -75,6 +75,33 @@ export function endOnRim(cx: MarchPair, x: Node4, y: Node4, band: number): { fro
 }
 
 /**
+ * How far from a point where two surfaces are tangent they stay within the
+ * tolerance of each other.
+ * @internal
+ */
+export const tangentReach = (cx: Pick<MarchPair, 'tol' | 'scale'>): number => Math.sqrt(cx.tol * cx.scale);
+
+/**
+ * Whether `b`, traced from a seed on or beside a rim both faces hold, sets
+ * out along that rim and then stalls or leaves it: the outline the two
+ * share, taken for a crossing. Close by where their other curve meets it
+ * the surfaces are so nearly one that the walk can step off the rim by less
+ * than {@link tangentReach} and go on beside it, or onto the other curve,
+ * which is traced from a seed of its own (ABC-0007 00077087). A branch
+ * along the rim from bound to bound is the outline whole, and kept.
+ * @internal
+ */
+export function straysFromRim(cx: MarchPair, seed: Node4, b: Branch): boolean {
+    const on = (n: Node4) => !!cx.nearOutline?.every((near) => near(n.P)), at = b.nodes.indexOf(seed);
+    if (at < 0 || !on(seed)) return false;
+    let lo = at, hi = at;
+    while (lo > 0 && on(b.nodes[lo - 1])) lo--;
+    while (hi < b.nodes.length - 1 && on(b.nodes[hi + 1])) hi++;
+    const along = Math.max(b.nodes[lo].P.distanceTo(seed.P), b.nodes[hi].P.distanceTo(seed.P));
+    return along > STEP_FRACTION * cx.scale / 8 && (lo > 0 || hi < b.nodes.length - 1 || !!b.ends?.includes('stalled'));
+}
+
+/**
  * `b` with each end that lies on a rim both faces hold, the surfaces tangent
  * there, moved to the point of the rim where they are (`endOnRim`). Beside
  * it the two surfaces are so nearly one that a step's own solve may stop
@@ -88,7 +115,7 @@ export function settleRimEnds(cx: MarchPair, b: Branch): Branch {
     for (const last of [false, true]) {
         const n = last ? [...nodes].reverse() : nodes, y = n[0];
         if (!onSharedRim(cx, y, y.P) || sinAt(evAt(cx, y)) > TANGENT_SIN) continue;
-        const near = Math.sqrt(cx.tol * cx.scale), k = n.findIndex((q) => q.P.distanceTo(y.P) > near);
+        const near = tangentReach(cx), k = n.findIndex((q) => q.P.distanceTo(y.P) > near);
         const end = k > 0 ? endOnRim(cx, n[k], y, cx.tol) : null;
         if (!end || end === 'free' || end.to.P.distanceTo(y.P) > near) continue;
         nodes = last ? [...n.slice(k).reverse(), end.to] : [end.to, ...n.slice(k)];
