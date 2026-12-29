@@ -56,6 +56,59 @@ Units are meters and radians in a local plane (east, north), with headings
 counterclockwise from east, as IFC states them. The package does no map
 projection: convert survey coordinates to a local frame first.
 
+## Reading LandXML
+
+`readLandXml` reads a LandXML 1.2 file (and InfraModel, its Finnish
+profile): its terrain surfaces, its alignments and its named points.
+
+```ts
+import { readLandXml } from '@commonplace-technologies/kernel-civil';
+
+const site = await readLandXml(bytes);
+if (!site.ok) throw new Error(site.error.message);
+
+site.surfaces;    // [{ name, model, matrix }]: each TIN, placed by its matrix
+site.alignments;  // [{ name, alignment }] or [{ name, alignment: null, refused }]
+site.points;      // [{ name, code, description, position }]
+site.origin;      // [east, north, height], in the file's unit
+site.unit;        // 'meter', 'foot', 'USSurveyFoot', …
+site.crs;         // 'EPSG:3067', as the file states it, or null
+site.ledger;      // what was kept, changed and left out
+```
+
+- **Where things are.** Survey coordinates are millions of meters from
+  their grid's origin, where a double keeps only a few digits after the
+  point. So the reader takes an `origin` off every coordinate as the file
+  writes it, in decimal, before turning it into a number: the lower corner
+  of the file's points, rounded down to a whole 100 units, unless you pass
+  one (`readLandXml(bytes, { origin })`), as you would to put two files of
+  one site in one frame. Everything returned is in meters from that
+  origin, with x east, y north and z up. The coordinate system is reported
+  as the file states it and not applied; a file in latitude and longitude
+  is refused.
+- **Surfaces.** Each TIN becomes a model about its own center, with a
+  matrix that places it. Triangles lying in one plane are joined, except
+  across a breakline, which stays an edge. Hidden triangles are left out
+  and counted. A grid surface is not read, and is counted.
+- **Alignments.** Lines, arcs and spirals (clothoid, cubic parabola, Bloss,
+  cosine, sine and biquadratic, which LandXML names for the Helmert curve)
+  become the same alignment `alignmentFromDesign` builds, with the file's
+  start station and station equations. The first design profile becomes
+  its vertical layout: grades between PVIs, with symmetric and
+  unsymmetric parabolas and circular arcs. An alignment that can't be read
+  exactly comes back with `alignment: null` and a sentence saying why;
+  the rest of the file is still read.
+
+LandXML states each segment by its points and its length and radii, and
+the two need not agree to the last digit. The reader builds each segment
+from its start, length and radii, then turns it about its start to meet
+the end point the file states, and the ledger gives the largest miss left.
+A segment that misses its end by more than the file's precision allows
+(a millimeter at least) is refused, not stretched to fit. Direction
+attributes are not read: programs write them in different conventions.
+
+See [What to expect from kernel-civil's LandXML reader](EXPECTATIONS.md).
+
 ## How exact
 
 Transition curves are integrated by 16-point Gauss–Legendre quadrature on

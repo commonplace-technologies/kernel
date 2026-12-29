@@ -1,0 +1,329 @@
+// A LandXML alignment as kernel-civil's design parameters: its horizontal
+// geometry (CoordGeom: Line, Curve, Spiral), its stationing (staStart,
+// StaEquation) and its design profile (the first ProfAlign: PVI with
+// ParaCurve, UnsymParaCurve and CircCurve).
+//
+// A segment's start, end and other points are what the file fixes; its
+// direction attributes are not read, since programs write them in
+// different conventions (LandXML 1.2 says counterclockwise from north,
+// and many writers use a clockwise azimuth). Each segment's start
+// direction comes from its own points (the chord of a line, the radius
+// of an arc, the tangent through a spiral's PI), and is then turned about
+// the start so the segment's computed end lies on the line to its stated
+// end. What is left (the stated end against the computed one) is the
+// segment's miss, reported.
+
+import { alignmentFromDesign, hypot2, libm, type Alignment, type HorizontalKind, type HorizontalSegment, type StationEquation, type VerticalSegment } from '@commonplace-technologies/kernel/step-support';
+import { parseDecimal, type Decimal } from './landXmlDecimal';
+import type { LandXmlFrame } from './landXmlFrame';
+import { readPoint } from './landXmlFrame';
+import type { XmlElement } from './landXmlParse';
+
+/**
+ * LandXML spiral types and the IFC 4.3 horizontal kinds they are.
+ * @internal
+ */
+export const LANDXML_SPIRALS: Readonly<Record<string, HorizontalKind>> = {
+    clothoid: 'CLOTHOID',
+    cubicParabola: 'CUBIC',
+    bloss: 'BLOSSCURVE',
+    cosine: 'COSINECURVE',
+    sinusoid: 'SINECURVE',
+    biquadratic: 'HELMERTCURVE',
+    biquadraticParabola: 'HELMERTCURVE',
+};
+
+/**
+ * Why an alignment was not read: a code for the kind of reason and its words' parameters.
+ * @internal
+ */
+export interface AlignmentProblem {
+    readonly why: 'element-not-read' | 'spiral-not-read' | 'bad-number' | 'missing-point' | 'misses-end' | 'no-segments' | 'civil';
+    readonly element?: string;
+    readonly index?: number;
+    readonly detail?: string;
+    readonly miss?: number;
+}
+
+/**
+ * An alignment read, or why not; with what the read noticed on the way.
+ * @internal
+ */
+export interface AlignmentRead {
+    readonly name: string;
+    readonly alignment?: Alignment;
+    readonly problem?: AlignmentProblem;
+    /** Segments read, and the largest distance, in meters, between a stated end and the computed one. */
+    readonly segments: number;
+    readonly worstMiss: number;
+    /** Stated segment stations that disagree with the computed ones by more than the file's precision, and by how much at most (meters). */
+    readonly stationsOff: number;
+    readonly worstStationOff: number;
+    /** Profiles left out: every ProfAlign after the first, and ground profiles (ProfSurf). */
+    readonly profilesLeftOut: number;
+    /** Elements under the alignment left unread, by name (Cant, Superelevation, CrossSects …). */
+    readonly notRead: ReadonlyMap<string, number>;
+}
+
+type P2 = [number, number];
+
+const num = (s: string | undefined): number | undefined => {
+    if (s === undefined) return undefined;
+    const d = parseDecimal(s);
+    return d === undefined ? undefined : Number(`${d.digits}e${d.exponent}`);
+};
+
+/** A radius as LandXML writes it: a number, or INF for a straight (null). */
+const radius = (s: string | undefined): number | null | undefined => {
+    if (s === undefined) return undefined;
+    if (/^\s*[+-]?INF\s*$/i.test(s)) return null;
+    return num(s);
+};
+
+const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
+const len = (a: P2) => hypot2(a[0], a[1]);
+const angleOf = (a: P2) => libm.atan2(a[1], a[0]);
+
+/** The end of a single horizontal segment, as kernel-civil computes it. */
+function segmentEnd(seg: HorizontalSegment): P2 {
+    const a = alignmentFromDesign({ horizontal: [seg] });
+    const p = a.at(a.length).point;
+    return [p[0], p[1]];
+}
+
+/**
+ * The horizontal segment one CoordGeom element states, turned to meet its
+ * stated end, and its miss; or why it cannot be read.
+ */
+function horizontalOf(el: XmlElement, frame: LandXmlFrame, index: number): { seg: HorizontalSegment; miss: number; staStart?: number } | AlignmentProblem {
+    const pointOf = (name: string): P2 | undefined => {
+        const c = el.children.find((x) => x.name === name);
+        const t = c && readPoint(c.text);
+        if (!t) return undefined;
+        const p = frame.point(t.slice(0, 2));
+        return [p[0], p[1]];
+    };
+    const start = pointOf('Start'), end = pointOf('End');
+    if (!start || !end) return { why: 'missing-point', element: el.name, index };
+    const statedLength = num(el.attrs.length);
+    const lengthM = statedLength === undefined ? undefined : frame.length(statedLength);
+    const staStart = num(el.attrs.staStart);
+    let seg: HorizontalSegment;
+    switch (el.name) {
+        case 'Line': {
+            const chord = sub(end, start);
+            seg = { kind: 'LINE', start, startDirection: angleOf(chord), length: lengthM ?? len(chord) };
+            break;
+        }
+        case 'Curve': {
+            const center = pointOf('Center');
+            if (!center) return { why: 'missing-point', element: el.name, index };
+            const cw = el.attrs.rot === 'cw';
+            const r0 = sub(start, center), r1 = sub(end, center);
+            const r = num(el.attrs.radius) !== undefined ? frame.length(num(el.attrs.radius)!) : len(r0);
+            if (!(r > 0)) return { why: 'bad-number', element: el.name, index, detail: 'radius' };
+            // The angle swept, the way the arc turns, in (0, 2π].
+            let sweep = angleOf(r1) - angleOf(r0);
+            if (cw) sweep = -sweep;
+            while (sweep <= 0) sweep += 2 * Math.PI;
+            const turn = cw ? -1 : 1;
+            seg = { kind: 'CIRCULARARC', start, startDirection: angleOf(r0) + (turn * Math.PI) / 2, startRadius: turn * r, endRadius: turn * r, length: lengthM ?? r * sweep };
+            break;
+        }
+        case 'Spiral': {
+            const kind = LANDXML_SPIRALS[el.attrs.spiType ?? 'clothoid'];
+            if (!kind) return { why: 'spiral-not-read', element: el.attrs.spiType, index };
+            const pi = pointOf('PI');
+            if (!pi) return { why: 'missing-point', element: el.name, index };
+            const r0 = radius(el.attrs.radiusStart), r1 = radius(el.attrs.radiusEnd);
+            if (r0 === undefined || r1 === undefined || lengthM === undefined) return { why: 'bad-number', element: el.name, index, detail: 'radiusStart, radiusEnd, length' };
+            const turn = el.attrs.rot === 'cw' ? -1 : 1;
+            const signed = (r: number | null) => (r === null ? null : turn * frame.length(r));
+            seg = { kind, start, startDirection: angleOf(sub(pi, start)), startRadius: signed(r0), endRadius: signed(r1), length: lengthM };
+            break;
+        }
+        default:
+            return { why: 'element-not-read', element: el.name, index };
+    }
+    if (!Object.values(seg).every((v) => typeof v !== 'number' || Number.isFinite(v))) return { why: 'bad-number', element: el.name, index };
+    // Turned about its start so its end lies on the chord to the stated end.
+    const computed = segmentEnd(seg);
+    const want = sub(end, start), got = sub(computed, start);
+    if (len(want) > 0 && len(got) > 0) {
+        seg = { ...seg, startDirection: seg.startDirection + angleOf(want) - angleOf(got) };
+    }
+    const turned = segmentEnd(seg);
+    return { seg, miss: len(sub(turned, end)), ...(staStart !== undefined ? { staStart } : {}) };
+}
+
+/**
+ * The profile of an alignment from a ProfAlign: its PVIs (station,
+ * elevation) with the vertical curves at them, as kernel-civil's vertical
+ * segments; distances along from stations by the alignment's own
+ * stationing.
+ */
+function profileOf(prof: XmlElement, frame: LandXmlFrame, distanceAt: (station: number) => number): VerticalSegment[] | AlignmentProblem {
+    interface Pvi { s: number; z: number; curve?: { kind: 'para'; lin: number; lout: number } | { kind: 'circ'; r: number } }
+    const pvis: Pvi[] = [];
+    for (const [i, el] of prof.children.entries()) {
+        const words = el.text.trim().split(/\s+/);
+        if (!['PVI', 'ParaCurve', 'UnsymParaCurve', 'CircCurve'].includes(el.name)) {
+            if (el.name === 'Feature') continue;
+            return { why: 'element-not-read', element: el.name, index: i };
+        }
+        const st = num(words[0]), zd = words[1] !== undefined ? parseDecimal(words[1]) : undefined;
+        if (st === undefined || zd === undefined || words.length !== 2) return { why: 'bad-number', element: el.name, index: i };
+        const d = distanceAt(frame.length(st));
+        const p: Pvi = { s: d, z: frame.height(zd) };
+        if (el.name === 'ParaCurve') {
+            const L = num(el.attrs.length);
+            if (L === undefined) return { why: 'bad-number', element: el.name, index: i, detail: 'length' };
+            p.curve = { kind: 'para', lin: frame.length(L) / 2, lout: frame.length(L) / 2 };
+        } else if (el.name === 'UnsymParaCurve') {
+            const a = num(el.attrs.lengthIn), b = num(el.attrs.lengthOut);
+            if (a === undefined || b === undefined) return { why: 'bad-number', element: el.name, index: i, detail: 'lengthIn, lengthOut' };
+            p.curve = { kind: 'para', lin: frame.length(a), lout: frame.length(b) };
+        } else if (el.name === 'CircCurve') {
+            const r = num(el.attrs.radius);
+            if (r === undefined || r === 0) return { why: 'bad-number', element: el.name, index: i, detail: 'radius' };
+            // Programs sign the radius by crest or sag; the grades either side fix which it is.
+            p.curve = { kind: 'circ', r: frame.length(Math.abs(r)) };
+        }
+        pvis.push(p);
+    }
+    if (pvis.length < 2) return [];
+    const grade = (a: Pvi, b: Pvi) => (b.z - a.z) / (b.s - a.s);
+    const out: VerticalSegment[] = [];
+    // `at` is where the profile read so far ends.
+    let at = pvis[0].s;
+    for (let i = 1; i < pvis.length; i++) {
+        const prev = pvis[i - 1], p = pvis[i], next = pvis[i + 1];
+        const g1 = grade(prev, p);
+        // A curve at the last PVI has no second grade and is not read; the profile ends there.
+        const c = next ? p.curve : undefined;
+        const g2 = next ? grade(p, next) : g1;
+        // How far before and after the PVI the curve runs, measured horizontally.
+        let curveIn = 0, curveOut = 0;
+        if (c?.kind === 'para') { curveIn = c.lin; curveOut = c.lout; }
+        else if (c?.kind === 'circ') {
+            // The tangent points lie a tangent length T = R·tan(Δθ/2) along each grade from the PVI.
+            const t1 = libm.atan(g1), t2 = libm.atan(g2);
+            const tangent = c.r * libm.tan(Math.abs(t2 - t1) / 2);
+            curveIn = tangent * libm.cos(t1);
+            curveOut = tangent * libm.cos(t2);
+        }
+        const tangentEnd = p.s - curveIn;
+        if (tangentEnd > at) {
+            out.push({ kind: 'CONSTANTGRADIENT', startDistAlong: at, horizontalLength: tangentEnd - at, startHeight: prev.z + g1 * (at - prev.s), startGradient: g1, endGradient: g1 });
+        }
+        if (!c) { at = Math.max(at, p.s); continue; }
+        const startHeight = p.z - g1 * curveIn;
+        if (c.kind === 'para' && curveIn === curveOut) {
+            out.push({ kind: 'PARABOLICARC', startDistAlong: tangentEnd, horizontalLength: curveIn + curveOut, startHeight, startGradient: g1, endGradient: g2 });
+        } else if (c.kind === 'para') {
+            // An unsymmetrical curve: two parabolic arcs meeting under the PVI, on the tangent joining the
+            // midpoints of the two grades' runs, whose grade is (g1·Lin + g2·Lout)/(Lin + Lout).
+            const gm = (g1 * curveIn + g2 * curveOut) / (curveIn + curveOut);
+            out.push({ kind: 'PARABOLICARC', startDistAlong: tangentEnd, horizontalLength: curveIn, startHeight, startGradient: g1, endGradient: gm });
+            out.push({ kind: 'PARABOLICARC', startDistAlong: p.s, horizontalLength: curveOut, startHeight: startHeight + ((g1 + gm) / 2) * curveIn, startGradient: gm, endGradient: g2 });
+        } else {
+            out.push({ kind: 'CIRCULARARC', startDistAlong: tangentEnd, horizontalLength: curveIn + curveOut, startHeight, startGradient: g1, endGradient: g2, radiusOfCurvature: c.r });
+        }
+        at = p.s + curveOut;
+    }
+    return out;
+}
+
+/**
+ * The distance along `a` at `station`: the first distance that carries it; past either end, the distance
+ * the stationing at that end reaches it at (a profile often runs on a little past its alignment's ends).
+ */
+function distanceAtStation(a: Alignment, station: number): number {
+    const ds = a.distancesAt(station);
+    if (ds.length) return ds[0];
+    const startOff = station - a.stationAt(0);
+    if (startOff < 0) return startOff;
+    return a.length + (station - a.stationAt(a.length));
+}
+
+/**
+ * Read one `Alignment` element in `frame`.
+ * @internal
+ */
+export function readAlignment(el: XmlElement, frame: LandXmlFrame, precision: number): AlignmentRead {
+    const name = el.attrs.name ?? '';
+    const notRead = new Map<string, number>();
+    const base = { name, segments: 0, worstMiss: 0, stationsOff: 0, worstStationOff: 0, profilesLeftOut: 0, notRead };
+    const geom = el.children.find((c) => c.name === 'CoordGeom');
+    if (!geom) return { ...base, problem: { why: 'no-segments' } };
+    const segs: HorizontalSegment[] = [];
+    const stated: (number | undefined)[] = [];
+    let worstMiss = 0;
+    for (const [i, c] of geom.children.entries()) {
+        if (c.name === 'Feature') continue;
+        const h = horizontalOf(c, frame, i);
+        if ('why' in h) return { ...base, problem: h };
+        segs.push(h.seg);
+        stated.push(h.staStart);
+        worstMiss = Math.max(worstMiss, h.miss);
+    }
+    if (!segs.length) return { ...base, problem: { why: 'no-segments' } };
+    if (worstMiss > precision) return { ...base, segments: segs.length, worstMiss, problem: { why: 'misses-end', miss: worstMiss } };
+    const staStart = num(el.attrs.staStart);
+    const stationEquations: StationEquation[] = [];
+    for (const eq of el.children.filter((c) => c.name === 'StaEquation')) {
+        const internal = num(eq.attrs.staInternal), ahead = num(eq.attrs.staAhead), back = num(eq.attrs.staBack);
+        if (internal === undefined || ahead === undefined) return { ...base, problem: { why: 'bad-number', element: 'StaEquation', detail: 'staInternal, staAhead' } };
+        stationEquations.push({
+            distanceAlong: frame.length(internal - (staStart ?? 0)),
+            station: frame.length(ahead),
+            ...(back !== undefined ? { incomingStation: frame.length(back) } : {}),
+        });
+    }
+    let horizontal: Alignment;
+    const design = { horizontal: segs, startStation: frame.length(staStart ?? 0), ...(stationEquations.length ? { stationEquations } : {}) };
+    try {
+        horizontal = alignmentFromDesign(design);
+    } catch (e) {
+        return { ...base, segments: segs.length, worstMiss, problem: { why: 'civil', detail: e instanceof Error ? e.message : String(e) } };
+    }
+    // Each segment's stated station against the one its place along gives.
+    let stationsOff = 0, worstStationOff = 0, along = 0;
+    for (const [i, s] of segs.entries()) {
+        const st = stated[i];
+        if (st !== undefined) {
+            const off = Math.abs(horizontal.stationAt(Math.min(along, horizontal.length)) - frame.length(st));
+            if (off > precision) { stationsOff++; worstStationOff = Math.max(worstStationOff, off); }
+        }
+        along += s.length;
+    }
+    // The design profile: the first ProfAlign of the first Profile.
+    let vertical: VerticalSegment[] | undefined;
+    let profilesLeftOut = 0;
+    for (const profile of el.children.filter((c) => c.name === 'Profile')) {
+        for (const p of profile.children) {
+            if (p.name === 'ProfAlign' && vertical === undefined) {
+                const v = profileOf(p, frame, (station) => distanceAtStation(horizontal, station));
+                if ('why' in v) return { ...base, segments: segs.length, worstMiss, problem: { ...v, element: `${v.element ?? 'ProfAlign'}` } };
+                vertical = v;
+            } else if (p.name === 'ProfAlign' || p.name === 'ProfSurf') profilesLeftOut++;
+        }
+    }
+    for (const c of el.children) {
+        if (!['CoordGeom', 'StaEquation', 'Profile', 'Feature'].includes(c.name)) notRead.set(c.name, (notRead.get(c.name) ?? 0) + 1);
+    }
+    let alignment = horizontal;
+    if (vertical?.length) {
+        try {
+            alignment = alignmentFromDesign({ ...design, vertical });
+        } catch (e) {
+            return { ...base, segments: segs.length, worstMiss, problem: { why: 'civil', detail: e instanceof Error ? e.message : String(e) } };
+        }
+    }
+    return { name, alignment, segments: segs.length, worstMiss, stationsOff, worstStationOff, profilesLeftOut, notRead };
+}
+
+/**
+ * @internal
+ */
+export type { Decimal };
