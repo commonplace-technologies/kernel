@@ -221,6 +221,27 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
  * @internal
  */
 export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet } = {}): string[] {
+    return crossingPairs(mesh, opts).map(([f, g]) => `Faces ${f} and ${g}: share no edge and pass through each other (rule 45)`);
+}
+
+/**
+ * Whether two faces of `mesh` pass through each other that did not in
+ * `start`, the mesh the edit began from (read only where `mesh` has a
+ * crossing at all). A mesh read from a file may run through itself far from
+ * the edit; that is not the edit's doing. A pair is known by its face ids:
+ * a crossing face that the edit cut in pieces counts as a new one.
+ * @internal
+ */
+export function crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh): boolean {
+    const now = crossingPairs(mesh, {});
+    if (now.length === 0) return false;
+    const key = ([f, g]: readonly [string, string]) => (f < g ? `${f}|${g}` : `${g}|${f}`);
+    const had = new Set(crossingPairs(start(), {}).map(key));
+    return now.some((pair) => !had.has(key(pair)));
+}
+
+/** The ids of each pair of faces {@link checkFacesMeet} names. */
+function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet }): [string, string][] {
     const positions = [...mesh.vertices.values()].map((v) => v.position);
     if (positions.length === 0) return [];
     // A loop, not a spread: a spread over every vertex overflows the call stack on a large model.
@@ -270,7 +291,7 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?
     }
     const shellOf = (r: FaceRead): Face => find(r.face);
     reads.sort((x, y) => x.lo.x - y.lo.x);
-    const errors: string[] = [];
+    const pairs: [string, string][] = [];
     for (let i = 0; i < reads.length; i++) {
         const f = reads[i];
         for (let j = i + 1; j < reads.length; j++) {
@@ -283,20 +304,20 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?
             const shared = [...f.vertices].filter((v) => g.vertices.has(v)
                 || [...g.vertices].some((w) => w.position.distanceTo(v.position) <= corner + vertexTolerance(v) + vertexTolerance(w)));
             if (!crosses(mesh, f, g, corner, shared, corner)) continue;
-            errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and pass through each other (rule 45)`);
+            pairs.push([f.face.id, g.face.id]);
             if (opts.met) for (const [r, o] of [[f, g], [g, f]]) {
                 const reached = Math.max(opts.met.get(r.face.id)?.reached ?? 0, trianglesWithin(r, o, corner).length);
                 opts.met.set(r.face.id, { read: r.tris.length / 9, reached });
             }
         }
     }
-    return errors;
+    return pairs;
 }
 
 /**
  * Rule 45's reading, for `FacesMeetCore`.
  * @internal
  */
-export const FACES_MEET_IMPL: FacesMeetImpl = { checkFacesMeet };
+export const FACES_MEET_IMPL: FacesMeetImpl = { checkFacesMeet, crossesAnew };
 
 registerFacesMeetImpl(FACES_MEET_IMPL);

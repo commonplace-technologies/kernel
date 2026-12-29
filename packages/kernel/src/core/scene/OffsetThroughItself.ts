@@ -33,7 +33,7 @@ import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import { pushCylinderWallPastReach, type CarverOrLoading, type ExactCarver } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
-import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
+import { meshAtStart, restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
 import { sweptBesideRoundWall } from './BesideRoundWall';
 import { wallsStandSquare } from './OffsetFaceWalls';
 import { frustumSolid, slideFrustum } from './OffsetPastEvent';
@@ -124,7 +124,7 @@ export function pushThroughItself(
     if (drill && shell && face) {
         const solid = solidPartOf(mesh, [shell]);
         const wall = solid.faces.get(input.faceId);
-        if (wall && pushCylinderWallPastReach(solid, wall, input.distance, () => drill, () => undefined) === true && meet.checkFacesMeet(solid).length === 0) {
+        if (wall && pushCylinderWallPastReach(solid, wall, input.distance, () => drill, () => undefined) === true && !meet.crossesAnew(solid, () => mesh)) {
             putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
             return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
         }
@@ -136,7 +136,7 @@ export function pushThroughItself(
     const solid = solidPartOf(mesh, [shell]);
     const refusal = input.distance > 0 ? drill.fuseSolidExactly(solid, slab.mesh) : drill.carveCutterExactly(solid, slab.mesh);
     if (refusal) return notJoined(refusal.detail);
-    if (meet.checkFacesMeet(solid).length > 0) return refused();
+    if (meet.crossesAnew(solid, () => mesh)) return refused();
     // The slab's far cap stands for the pushed face: its id and its color.
     const top = solid.faces.get(slab.topId);
     if (top) {
@@ -204,7 +204,7 @@ function sheetThroughItself(
  * sheet had at the start, `startFaces`; `startJSON` is that start).
  * `false` (the mesh in some state the caller restores) when the imprint
  * is not loaded, no such shell is left, or the result is not valid or
- * still crosses itself.
+ * crosses itself where the start did not.
  */
 function cutPastSheet(
     mesh: HalfEdgeMesh,
@@ -220,7 +220,7 @@ function cutPastSheet(
         && computeSignedVolume(solidPartOf(mesh, [shell])) < 0);
     if (inside.length === 0) return false;
     deleteFacesAndLeftovers(mesh, new Set(inside.flatMap((shell) => [...shell])));
-    return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
+    return !meet.crossesAnew(mesh, () => meshAtStart(startJSON)) && validateMesh(mesh).length === 0;
 }
 
 /** The faces across the edges of `faceId`, holes' edges too. */
