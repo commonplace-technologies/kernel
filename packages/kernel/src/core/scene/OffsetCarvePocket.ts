@@ -15,6 +15,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { cutterDepthInAir, cutterSpanInAir, densifiedOuterBoundary, isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { composePolyhedralSyncIfReady, liveComposerReady } from '../half-edge/LiveComposer';
 import { closedShellsBeside, onOpenSheet } from '../half-edge/ShellParts';
+import { onSheetAlone } from './CappedSheetSlab';
 import { findSolidShells } from '../half-edge/DisjointShells';
 import { detectSubRegionDispatch } from '../half-edge/SubRegionDispatch';
 import { wallAboveOutline } from '../half-edge/SubRegionReach';
@@ -276,7 +277,7 @@ export function carvePocketIntoSolid(
     // An open sheet (a box with no floor) has no inside for the composer: the exact Boolean cuts it, clear of its open edge.
     if (distance < 0 && !past && onOpenSheet(host, face)) {
         const drill = carver();
-        if (drill && drill !== 'loading' && drill.carveCutterExactly(host, (leaned ?? sweptMesh).clone()) === null) {
+        if (drill && drill !== 'loading' && onSheetAlone(host, face.id, (sheet) => drill.carveCutterExactly(sheet, (leaned ?? sweptMesh).clone()) === null)) {
             keepRimIds(host, rim);
             return true;
         }
