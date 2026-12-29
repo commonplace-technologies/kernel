@@ -28,6 +28,8 @@ export type FacesMet = Map<string, { read: number; reached: number }>;
 export interface FacesMeetImpl {
     /** Rule 45's messages, one per pair of faces that share no edge and pass through each other. */
     checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet }): string[];
+    /** Whether faces of `mesh` pass through each other that did not in the mesh `start` gives. */
+    crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh): boolean;
 }
 
 let registered: FacesMeetImpl | null = null;
