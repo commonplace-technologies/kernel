@@ -24,6 +24,7 @@ import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
 import { placedMesh } from '@commonplace-technologies/kernel/step-support';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
+import { APPROXIMATION_REL, PARAM_RESOLUTION, RESOLUTION_REL, RHINO_WRITE_CLOSED_NET_REL, RHINO_WRITE_POLE_SPEED_SQ, RHINO_WRITE_STALLED_STEP_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { writeEntry as entry } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
@@ -101,7 +102,7 @@ const INVERSION_LOST_REL = 10;
 /** Grid points nearest a point tried as starts, besides the domain's corners. */
 const INVERSION_STARTS = 6;
 /** A parameter direction this much slower than the other (squared) is a pole's. */
-const POLE_REL = 1e-20;
+const POLE_REL = RHINO_WRITE_POLE_SPEED_SQ;
 
 type V2 = [number, number];
 type Pole = { side: 'u0' | 'u1' | 'v0' | 'v1'; at: Vector3 };
@@ -449,7 +450,7 @@ class BrepBuilder {
         const ci = this.brep.addEdgeCurve(c3);
         c3.delete();
         const start = this.vertex(he.twin!.vertex), end = this.vertex(he.vertex);
-        const edge = this.brep.edges.add(start, end, ci, Math.max(gap, this.geom.localTolerance * 1e-6));
+        const edge = this.brep.edges.add(start, end, ci, Math.max(gap, this.geom.localTolerance * APPROXIMATION_REL));
         const out = { edge, curve: world, runsWith: he, exact: e.kind === 'exact' };
         for (const x of usesOf(he)) this.edges.set(x, out);
         return out;
@@ -503,12 +504,12 @@ class BrepBuilder {
     private singular(from: V2, to: V2, surf: SurfaceOut, loop: any, at: { id: string; position: Vector3 }): void {
         const du = Math.abs(to[0] - from[0]), dv = Math.abs(to[1] - from[1]);
         const span = Math.max(surf.dom.u1 - surf.dom.u0, surf.dom.v1 - surf.dom.v0);
-        if (du + dv <= 1e-9 * span || !samePole(from, to, surf)) return;
+        if (du + dv <= PARAM_RESOLUTION * span || !samePole(from, to, surf)) return;
         const line: Nurbs = { degree: 1, knots: [0, 0, 1, 1], controls: [new Vector3(from[0], from[1], 0), new Vector3(to[0], to[1], 0)], weights: null };
         const c2 = nurbsCurve(this.rh, line, 2);
         const ci = this.brep.addTrimCurve(c2);
         c2.delete();
-        const eps = 1e-9 * span;
+        const eps = PARAM_RESOLUTION * span;
         const iso = Math.abs(from[0] - surf.dom.u0) <= eps && du <= eps ? this.rh.IsoStatus.West
             : Math.abs(from[0] - surf.dom.u1) <= eps && du <= eps ? this.rh.IsoStatus.East
             : Math.abs(from[1] - surf.dom.v0) <= eps && dv <= eps ? this.rh.IsoStatus.South
@@ -569,7 +570,7 @@ class BrepBuilder {
         for (let k = 1; k < g.kv.length - 1; k++) ns.knotsV.set(k - 1, g.kv[k]);
         const index = this.brep.addSurface(ns);
         const dom = { u0: g.ku[0], u1: g.ku[g.ku.length - 1], v0: g.kv[0], v1: g.kv[g.kv.length - 1] };
-        const near = (a: Vector3, b: Vector3) => a.distanceTo(b) <= this.geom.localTolerance * 1e-3 * (this.geom.scale ?? 1) + 1e-12;
+        const near = (a: Vector3, b: Vector3) => a.distanceTo(b) <= this.geom.localTolerance * RHINO_WRITE_CLOSED_NET_REL * (this.geom.scale ?? 1) + UNIT_ZERO;
         const closedU = g.rows[0].every((p, j) => near(p, g.rows[nu - 1][j]));
         const closedV = g.rows.every((r) => near(r[0], r[nv - 1]));
         const at = (u: number, v: number): Vector3 => { const q = ns.pointAt(u, v); return new Vector3(q.X, q.Y, q.Z); };
@@ -602,7 +603,7 @@ class BrepBuilder {
                     const nu2 = clamp(u + du, dom.u0, dom.u1), nv2 = clamp(v + dv, dom.v0, dom.v1);
                     const nd = at(nu2, nv2).distanceToSquared(p);
                     if (nd <= d) {
-                        moved = Math.abs(nu2 - u) > 1e-15 * (dom.u1 - dom.u0) || Math.abs(nv2 - v) > 1e-15 * (dom.v1 - dom.v0);
+                        moved = Math.abs(nu2 - u) > RHINO_WRITE_STALLED_STEP_REL * (dom.u1 - dom.u0) || Math.abs(nv2 - v) > RHINO_WRITE_STALLED_STEP_REL * (dom.v1 - dom.v0);
                         u = nu2; v = nv2; d = nd;
                         break;
                     }
@@ -712,8 +713,8 @@ class BrepBuilder {
                     const k = Math.min(n - 1, Math.floor(t * n));
                     const f = t * n - k;
                     // Between samples: found on the surface from the nearer one.
-                    if (f <= 1e-12) return new Vector3(pts[k][0], pts[k][1], 0);
-                    if (f >= 1 - 1e-12) return new Vector3(pts[k + 1][0], pts[k + 1][1], 0);
+                    if (f <= UNIT_ZERO) return new Vector3(pts[k][0], pts[k][1], 0);
+                    if (f >= 1 - UNIT_ZERO) return new Vector3(pts[k + 1][0], pts[k + 1][1], 0);
                     const near = f < 0.5 ? k : k + 1;
                     const q = unwrap(surf.invert(evalNurbs(curves[i], t), pts[near], off[i][near]), pts[near], surf);
                     return new Vector3(q[0], q[1], 0);
@@ -741,7 +742,7 @@ class BrepBuilder {
     private seamFreeStart(world: Vector3[][], surf: SurfaceOut): number {
         if (!surf.closedU && !surf.closedV) return 0;
         const { u0, u1, v0, v1 } = surf.dom;
-        const eu = 1e-6 * (u1 - u0), ev = 1e-6 * (v1 - v0);
+        const eu = APPROXIMATION_REL * (u1 - u0), ev = APPROXIMATION_REL * (v1 - v0);
         for (let i = 0; i < world.length; i++) {
             const mid = world[i][world[i].length >> 1];
             const [u, v] = surf.invert(mid, null);
@@ -755,7 +756,7 @@ class BrepBuilder {
     /** A parameter tolerance that keeps a trim within the file's tolerance of its edge, from the surface's speed. */
     private uvTolerance(surf: SurfaceOut, pts: readonly V2[]): number {
         let speed = 0;
-        const h = 1e-6 * Math.max(surf.dom.u1 - surf.dom.u0, surf.dom.v1 - surf.dom.v0);
+        const h = APPROXIMATION_REL * Math.max(surf.dom.u1 - surf.dom.u0, surf.dom.v1 - surf.dom.v0);
         for (const [u, v] of [pts[0], pts[pts.length >> 1], pts[pts.length - 1]]) {
             const uu = Math.min(surf.dom.u1 - h, Math.max(surf.dom.u0, u)), vv = Math.min(surf.dom.v1 - h, Math.max(surf.dom.v0, v));
             const p = surf.at(uu, vv);
@@ -834,7 +835,7 @@ function fixPoles(samples: V2[][], world: Vector3[][], surf: SurfaceOut): void {
         const n = pts.length - 1;
         for (const k of [0, n]) {
             for (const { side: s, at: p } of sides) {
-                if (w[k].distanceTo(p) > 1e-9 * (1 + p.length())) continue;
+                if (w[k].distanceTo(p) > RESOLUTION_REL * (1 + p.length())) continue;
                 const inner = pts[k === 0 ? 1 : n - 1];
                 if (s === 'u0' || s === 'u1') pts[k] = [s === 'u0' ? u0 : u1, inner[1]];
                 else pts[k] = [inner[0], s === 'v0' ? v0 : v1];
@@ -849,7 +850,7 @@ function polesOf(at: (u: number, v: number) => Vector3, d: { u0: number; u1: num
     for (const side of ['u0', 'u1', 'v0', 'v1'] as const) {
         const pts = [0, 0.5, 1].map((s) => side === 'u0' ? at(d.u0, d.v0 + s * (d.v1 - d.v0)) : side === 'u1' ? at(d.u1, d.v0 + s * (d.v1 - d.v0))
             : side === 'v0' ? at(d.u0 + s * (d.u1 - d.u0), d.v0) : at(d.u0 + s * (d.u1 - d.u0), d.v1));
-        const eps = 1e-12 * (1 + pts[0].length());
+        const eps = UNIT_ZERO * (1 + pts[0].length());
         if (pts[0].distanceTo(pts[1]) <= eps && pts[0].distanceTo(pts[2]) <= eps) out.push({ side, at: pts[0] });
     }
     return out;
@@ -858,7 +859,7 @@ function polesOf(at: (u: number, v: number) => Vector3, d: { u0: number; u1: num
 /** Are two parameter points both on one pole's side? */
 function samePole(a: V2, b: V2, surf: SurfaceOut): boolean {
     const { u0, u1, v0, v1 } = surf.dom;
-    const eu = 1e-9 * (u1 - u0), ev = 1e-9 * (v1 - v0);
+    const eu = PARAM_RESOLUTION * (u1 - u0), ev = PARAM_RESOLUTION * (v1 - v0);
     return surf.poles.some(({ side }) => side === 'u0' ? Math.abs(a[0] - u0) <= eu && Math.abs(b[0] - u0) <= eu
         : side === 'u1' ? Math.abs(a[0] - u1) <= eu && Math.abs(b[0] - u1) <= eu
         : side === 'v0' ? Math.abs(a[1] - v0) <= ev && Math.abs(b[1] - v0) <= ev
@@ -867,7 +868,7 @@ function samePole(a: V2, b: V2, surf: SurfaceOut): boolean {
 
 /** A trim along one surface parameter (a seam, a side, a rim on a surface of revolution) as the straight line it is. */
 function isoLine(pts: readonly V2[], surf: SurfaceOut): Nurbs | null {
-    const eu = 1e-9 * (surf.dom.u1 - surf.dom.u0), ev = 1e-9 * (surf.dom.v1 - surf.dom.v0);
+    const eu = PARAM_RESOLUTION * (surf.dom.u1 - surf.dom.u0), ev = PARAM_RESOLUTION * (surf.dom.v1 - surf.dom.v0);
     const a = pts[0], b = pts[pts.length - 1];
     const constU = pts.every((p) => Math.abs(p[0] - a[0]) <= eu);
     const constV = pts.every((p) => Math.abs(p[1] - a[1]) <= ev);

@@ -143,11 +143,11 @@ export interface Rhino3dmModule {
  * @internal
  */
 export const UNITS: Record<string, [ImportLengthUnit, number, string]> = {
-    Angstroms: ['mm', 1e-7, 'ångströms'], Nanometers: ['mm', 1e-6, 'nanometers'], Microns: ['mm', 1e-3, 'microns'],
+    Angstroms: ['mm', 1 / 1e7, 'ångströms'], Nanometers: ['mm', 1 / 1e6, 'nanometers'], Microns: ['mm', 1 / 1e3, 'microns'],
     Millimeters: ['mm', 1, 'millimeters'], Centimeters: ['cm', 1, 'centimeters'], Decimeters: ['cm', 10, 'decimeters'],
     Meters: ['m', 1, 'meters'], Dekameters: ['m', 10, 'dekameters'], Hectometers: ['m', 100, 'hectometers'],
     Kilometers: ['m', 1e3, 'kilometers'], Megameters: ['m', 1e6, 'megameters'], Gigameters: ['m', 1e9, 'gigameters'],
-    Microinches: ['in', 1e-6, 'microinches'], Mils: ['in', 1e-3, 'mils'], Inches: ['in', 1, 'inches'], Feet: ['ft', 1, 'feet'],
+    Microinches: ['in', 1 / 1e6, 'microinches'], Mils: ['in', 1 / 1e3, 'mils'], Inches: ['in', 1, 'inches'], Feet: ['ft', 1, 'feet'],
     Yards: ['ft', 3, 'yards'], Miles: ['ft', 5280, 'miles'], PrinterPoints: ['in', 1 / 72, 'printer points'],
     PrinterPicas: ['in', 1 / 6, 'printer picas'], NauticalMiles: ['m', 1852, 'nautical miles'],
     AstronomicalUnits: ['m', 1.495978707e11, 'astronomical units'], LightYears: ['m', 9.4607304725808e15, 'light years'],
