@@ -359,7 +359,7 @@ export type TransformValue = TransformValueImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export const offset = publicVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>, {
-    /** `push` only, beside a face that leans: `'follow'`, that face holds its plane; `'straight'`, the push goes straight. Left out, a whole face's sides follow and a part's go straight. */ readonly sides?: 'straight' | 'follow';
+    /** `push` only, beside a face that leans: `'follow'`, that face holds its plane; `'straight'`, the push goes straight. Left out, a whole face's sides follow, but beside a face that slopes from it by a degree or less they go straight, as a part's do. */ readonly sides?: 'straight' | 'follow';
 }>('offset', (ctx, params, run) => {
     const parsed = offsetParams.safeParse(params);
     return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);

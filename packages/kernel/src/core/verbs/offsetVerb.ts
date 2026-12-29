@@ -131,7 +131,7 @@ export const offsetCheckParams = z
             .describe(
                 '`push` only, and not with `shear`: what becomes of the sides of the push beside a face that leans off the pushed one. '
                 + '`follow`: that face holds its plane, and the pushed face widens or narrows along it. `straight`: the sides go straight along the '
-                + 'push. Left out, the sides of a whole face follow and those of a part of a face go straight.',
+                + 'push. Left out, the sides of a whole face follow, those of a part of a face go straight, and so do those of a face beside one that slopes from it by a degree or less.',
             ),
         toward: vec3
             .optional()
