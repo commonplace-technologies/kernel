@@ -37,6 +37,28 @@ export const LANDXML_EN = {
         params: { crs: 'id' },
     },
 
+    // One plan feature or parcel.
+    'landxml.plan-spiral': {
+        message: 'Its Spiral (item {$segment :integer}) is not drawn: the kernel draws lines and arcs, and a spiral is neither.',
+        note: SEGMENT_NOTE,
+        params: { segment: 'number' },
+    },
+    'landxml.plan-arc-not-level': {
+        message: 'Its Curve (item {$segment :integer}) has ends at different heights, so it is not a flat arc.',
+        note: SEGMENT_NOTE,
+        params: { segment: 'number' },
+    },
+    'landxml.plan-arc-radius': {
+        message: 'Its Curve (item {$segment :integer}) has a start and an end at different distances from its center, so it is not an arc.',
+        note: SEGMENT_NOTE,
+        params: { segment: 'number' },
+    },
+    'landxml.plan-not-drawn': {
+        message: 'The kernel did not draw it ({$code}).',
+        note: 'code: the drawing verb\'s refusal code.',
+        params: { code: 'id' },
+    },
+
     // One alignment.
     'landxml.alignment-element': {
         message: 'Its {$element} (item {$segment :integer}) is not read by this importer.',

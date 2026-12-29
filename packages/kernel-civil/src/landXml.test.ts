@@ -282,6 +282,31 @@ describe('alignments', () => {
     });
 });
 
+describe('plan features and parcels', () => {
+    it('draws a feature as lines and arcs, a parcel as its outline and face, and refuses a spiral', async () => {
+        const r = await read(landXml(`<PlanFeatures><PlanFeature name="Rail"><CoordGeom>
+                <Line><Start>${xy([0, 0])}</Start><End>${xy([10, 0])}</End></Line>
+                <Curve rot="ccw"><Start>${xy([10, 0])}</Start><Center>${xy([10, 5])}</Center><End>${xy([15, 5])}</End></Curve>
+            </CoordGeom></PlanFeature>
+            <PlanFeature name="Ramp"><CoordGeom><Spiral length="10" radiusStart="INF" radiusEnd="50" rot="cw"><Start>${xy([0, 0])}</Start><PI>${xy([5, 0])}</PI><End>${xy([10, -0.3])}</End></Spiral></CoordGeom></PlanFeature>
+        </PlanFeatures>
+        <Parcels><Parcel name="Lot 1"><CoordGeom>
+            <Line><Start>${xy([0, 0])}</Start><End>${xy([20, 0])}</End></Line><Line><Start>${xy([20, 0])}</Start><End>${xy([20, 30])}</End></Line>
+            <Line><Start>${xy([20, 30])}</Start><End>${xy([0, 30])}</End></Line><Line><Start>${xy([0, 30])}</Start><End>${xy([0, 0])}</End></Line>
+        </CoordGeom></Parcel></Parcels>`), [E0, N0, 0]);
+        expect(r.features.map((f) => f.name)).toEqual(['Rail']);
+        const rail = meshOf(r.features[0].model);
+        expect(rail.faces.size).toBe(0);
+        expect(rail.edges.size).toBeGreaterThanOrEqual(2);
+        // Placed about its own center: the box of its ends and the arc's center.
+        expect(r.features[0].matrix.slice(12, 14)).toEqual([7.5, 2.5]);
+        expect(counted(r, 'Ramp', 'lost')).toBe(1);
+        expect(r.ledger.find((e) => e.subject === 'Ramp')?.detail).toContain('spiral');
+        expect(r.parcels.map((p) => p.name)).toEqual(['Lot 1']);
+        expect(meshOf(r.parcels[0].model).faces.size).toBe(1);
+    });
+});
+
 describe('real files', () => {
     it('reads Aplitop\'s alignment with spirals and its profile (buildingSMART unit test, CC BY 4.0)', async () => {
         const r = await read(fixture('UT-Alignment-Aplitop-1.xml'));

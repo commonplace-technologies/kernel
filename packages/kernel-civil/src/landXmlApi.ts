@@ -8,7 +8,8 @@ import type { Alignment, LedgerEntry, Model, PlacedModel, ReadProgress, ReadSign
 import { loadKernel, ReadTicker, refusalFields, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import type { AlignmentProblem, AlignmentRead } from './landXmlAlignment';
 import { buildSurfaces } from './landXmlBuild';
-import { readLandXmlFile, type LandXmlProblem } from './landXmlRead';
+import { drawPlan, planCenter, type PlanProblem } from './landXmlPlan';
+import { readLandXmlFile, type LandXmlProblem, type PlanRead } from './landXmlRead';
 
 /**
  * A terrain surface (a TIN) read: its name, its triangles as a kernel
@@ -100,6 +101,37 @@ export interface LandXmlProfile {
 }
 
 /**
+ * A plan feature: a guard rail, a tree line, a footprint or any other plan
+ * line the file names, as the kernel's own lines and arcs (wires).
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlFeature extends PlacedModel {
+    /** The feature's name, as the file states it. */
+    readonly name: string;
+    /** Its lines and arcs, in meters about their own center. A 2D feature lies at the origin's height. */
+    readonly model: Model;
+    /** Where it stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
+}
+
+/**
+ * A parcel: its outline, and the flat face the outline closes.
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlParcel extends PlacedModel {
+    /** The parcel's name, as the file states it. */
+    readonly name: string;
+    /** Its outline's lines and arcs and the face they close, in meters about their own center. A 2D outline lies at the origin's height. */
+    readonly model: Model;
+    /** Where it stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
+}
+
+/**
  * A named point (a LandXML CgPoint): its name, code and description as
  * the file states them, and where it is, in meters east, north and up
  * from the result's `origin` (two numbers for a point the file gives no
@@ -163,6 +195,10 @@ export type LandXmlReadResult =
           readonly alignments: readonly LandXmlAlignment[];
           /** The named points. */
           readonly points: readonly LandXmlPoint[];
+          /** The plan features. */
+          readonly features: readonly LandXmlFeature[];
+          /** The parcels. */
+          readonly parcels: readonly LandXmlParcel[];
           /** The point every result coordinate is measured from: east, north and height, in the file's unit. */
           readonly origin: readonly [number, number, number];
           /** The file's length unit, as LandXML names it. */
@@ -210,6 +246,32 @@ const UNIT_TERMS: Readonly<Record<string, string>> = {
 };
 /** Where a LandXML file states its unit. */
 const UNITS_BASIS = /* internal */ 'LandXML Units';
+
+/** A plan problem's sentence. */
+function planSentence(p: PlanProblem): string {
+    const segment = p.index, element = p.element;
+    switch (p.why) {
+        case 'spiral': return sentences(say('landxml.plan-spiral', { segment }));
+        case 'arc-not-level': return sentences(say('landxml.plan-arc-not-level', { segment }));
+        case 'arc-radius': return sentences(say('landxml.plan-arc-radius', { segment }));
+        case 'missing-point': return sentences(say('landxml.alignment-point', { element, segment }));
+        case 'element-not-read': return sentences(say('landxml.alignment-element', { element, segment }));
+    }
+}
+
+/** Plan features or parcels drawn, each refused one in the ledger with why. */
+async function drawPlans(reads: readonly PlanRead[], faces: boolean, ledger: LedgerEntry[]): Promise<{ name: string; model: Model; matrix: number[] }[]> {
+    const out: { name: string; model: Model; matrix: number[] }[] = [];
+    const refuse = (name: string, why: string) => ledger.push({ stage: 'adapter', effect: 'lost', subject: name || (faces ? 'parcel' : 'feature'), count: 1, reversible: 'from-source', detail: sentences(say('ledger.read.landxml-alignment-refused', { why })) });
+    for (const r of reads) {
+        if (!r.pieces) { refuse(r.name, planSentence(r.problem!)); continue; }
+        const at = planCenter(r.pieces);
+        const drawn = await drawPlan(r.pieces, at, faces);
+        if ('refused' in drawn) { refuse(r.name, sentences(say('landxml.plan-not-drawn', { code: drawn.refused }))); continue; }
+        out.push({ name: r.name, model: drawn.model, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 1] });
+    }
+    return out;
+}
 
 /** The ledger of what the reader itself noticed, before the build's. */
 function readerLedger(read: Extract<ReturnType<typeof readLandXmlFile>, { ok: true }>, alignments: readonly AlignmentRead[]): LedgerEntry[] {
@@ -292,8 +354,12 @@ export async function readLandXml(file: string | Uint8Array, options: LandXmlRea
         // and the builder sees meters only, so the reader's own units entry stands in for its.
         ...built.ledger.filter((e) => e.subject !== 'placement' && e.subject !== 'units'),
     ];
+    const features = await drawPlans(read.features, false, ledger);
+    const parcels = await drawPlans(read.parcels, true, ledger);
     return {
         ok: true,
+        features,
+        parcels,
         surfaces: built.built.map((s) => ({ name: s.name, model: s.model, matrix: s.matrix })),
         alignments,
         points: read.points,

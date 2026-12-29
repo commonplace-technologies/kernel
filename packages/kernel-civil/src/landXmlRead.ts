@@ -9,6 +9,7 @@ import { readAlignment, type AlignmentRead } from './landXmlAlignment';
 import type { Decimal } from './landXmlDecimal';
 import { writtenDecimals } from './landXmlDecimal';
 import { defaultOrigin, LandXmlFrame, readPoint, readTuples, readUnits, type UnitsProblem } from './landXmlFrame';
+import { planPieces, type PlanPiece, type PlanProblem } from './landXmlPlan';
 import { decodeXml, parseXml, XmlError, type XmlElement } from './landXmlParse';
 
 /**
@@ -43,6 +44,16 @@ export interface PointRead {
 }
 
 /**
+ * A plan feature or parcel read: its pieces in the file frame, or why not.
+ * @internal
+ */
+export interface PlanRead {
+    readonly name: string;
+    readonly pieces?: readonly PlanPiece[];
+    readonly problem?: PlanProblem;
+}
+
+/**
  * Everything a LandXML file holds that the reader reads, or why it reads nothing.
  * @internal
  */
@@ -55,6 +66,9 @@ export type LandXmlRead =
           readonly surfaces: readonly SurfaceRead[];
           readonly alignments: readonly AlignmentRead[];
           readonly points: readonly PointRead[];
+          /** Plan features (PlanFeature) and parcels (Parcel), each its plan geometry or why not. */
+          readonly features: readonly PlanRead[];
+          readonly parcels: readonly PlanRead[];
           /** The finest step the file writes coordinates in, in meters (half its last digit). */
           readonly precision: number;
           /** Elements present and not read, by name. */
@@ -76,7 +90,7 @@ export type LandXmlProblem =
 const GEOGRAPHIC_EPSG = new Set(['4326', '4979', '4258', '4269', '4283', '4617', '4937', '4167', '6318', '7844', '4152', '4189']);
 
 /** Elements of a LandXML file this reader reads; every other top-level element is counted as not read. */
-const READ_TOP = new Set(['Units', 'CoordinateSystem', 'Surfaces', 'Alignments', 'CgPoints', 'Project', 'Application', 'FeatureDictionary']);
+const READ_TOP = new Set(['Units', 'CoordinateSystem', 'Surfaces', 'Alignments', 'CgPoints', 'PlanFeatures', 'Parcels', 'Project', 'Application', 'FeatureDictionary']);
 
 /** The root's own elements with their prefix taken off, when the file writes LandXML's namespace with one. */
 function unprefixed(root: XmlElement): XmlElement {
@@ -133,6 +147,9 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
     const surfaceEls = root.children.filter((c) => c.name === 'Surfaces').flatMap((s) => s.children.filter((c) => c.name === 'Surface'));
     const alignmentEls = root.children.filter((c) => c.name === 'Alignments').flatMap((s) => s.children.filter((c) => c.name === 'Alignment'));
     const pointEls = root.children.filter((c) => c.name === 'CgPoints').flatMap((s) => all(s, 'CgPoint'));
+    const featureEls = root.children.filter((c) => c.name === 'PlanFeatures').flatMap((s) => all(s, 'PlanFeature'));
+    const parcelEls = root.children.filter((c) => c.name === 'Parcels').flatMap((s) => all(s, 'Parcel'));
+    const geomOf = (el: XmlElement) => el.children.find((c) => c.name === 'CoordGeom');
     const written: Decimal[][] = [];
     let decimals = 0;
     const note = (text: string) => {
@@ -165,6 +182,14 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
         const t = readPoint(p.text);
         if (t) { written.push(t); note(p.text); }
     }
+    for (const el of [...featureEls, ...parcelEls]) {
+        for (const c of geomOf(el)?.children ?? []) {
+            for (const q of c.children) {
+                const t = q.name === 'PntList2D' || q.name === 'PntList3D' ? readTuples(q.text, q.name === 'PntList3D' ? 3 : 2) : readPoint(q.text) && [readPoint(q.text)!];
+                if (t) for (const x of t) written.push(x);
+            }
+        }
+    }
     const origin = options.origin ?? defaultOrigin(written);
     const frame = new LandXmlFrame(units, origin);
     // Half the last digit the file writes, in meters; never finer than a micrometer.
@@ -186,7 +211,15 @@ export function readLandXmlFile(bytes: Uint8Array | string, options: { origin?: 
             position: t.length > 2 ? [x, y, z] : [x, y],
         });
     }
-    return { ok: true, unit: units.linear, crs, origin, surfaces, alignments, points, precision, notRead };
+    const plan = (el: XmlElement): PlanRead => {
+        const name = el.attrs.name ?? '';
+        const geom = geomOf(el);
+        if (!geom) return { name, problem: { why: 'missing-point', element: el.name, index: 0 } };
+        const pieces = planPieces(geom, frame, precision);
+        return 'why' in pieces ? { name, problem: pieces } : { name, pieces };
+    };
+    const features = featureEls.map(plan), parcels = parcelEls.map(plan);
+    return { ok: true, unit: units.linear, crs, origin, surfaces, alignments, points, features, parcels, precision, notRead };
 }
 
 const dist = (a: Vec3, b: Vec3) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
