@@ -231,7 +231,13 @@ export function adoptSketchPlane(
                 continue;
             }
             for (const x of [p, q]) {
-                if (x.clone().sub(line[0]).cross(line[1]).length() > planeTol) return null;
+                if (x.clone().sub(line[0]).cross(line[1]).length() <= planeTol) continue;
+                // (Nor a face of the plane itself that runs out of a local
+                // adoption's reach: the part read is no bend, its edges a
+                // constraint. Not on the ground: there it cost a face, in
+                // drawing 4740 of the random drawings.)
+                if (near && frame !== SKETCH_FRAME && mesh.getFaceVertices(he.face!, 'outer').every(inPlane)) break;
+                return null;
             }
         }
     }
