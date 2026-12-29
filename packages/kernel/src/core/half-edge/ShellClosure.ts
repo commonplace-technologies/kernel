@@ -19,7 +19,7 @@
  * - only shells the draw closed (a line drawn on a solid that was already
  *   closed never turns it over: a void Context's shell stays negative);
  * - only polyhedral shells (straight edges, flat or ruled faces), measured
- *   by their corners; a curved shell is left to the normalizer, which
+ *   face by face; a curved shell is left to the normalizer, which
  *   measures it on the composer's soup;
  * - never a shell that overlaps another closed shell of the mesh (a solid
  *   with a void drawn inside it has two shells wound opposite ways, and
@@ -27,9 +27,9 @@
  *   other faces at a vertex, nor one with a zero-volume (flat) interior.
  */
 import { Vector3 } from '../math/linear';
+import { activeWeldTolerance } from './Cutter';
+import { computeFaceFlux, computeFaceSurfaceArea } from './FaceArea';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
-import { getPlanarityRel } from './useExactTopology';
 import { reverseFreeSheet } from './MeshReverse';
 
 interface Scope {
@@ -114,37 +114,18 @@ function* loopHalfEdges(f: Face, cap: number): Generator<HalfEdge | null> {
     }
 }
 
-/** 6 × the signed volume, and the area, of a closed polyhedral shell, by corner fans about its centroid. */
-function measure(shell: readonly Face[], cap: number): { volume6: number; area: number; points: Vector3[] } {
+/** The signed volume, the area and the corners of a closed polyhedral shell, by each face's own shape. */
+function measure(mesh: HalfEdgeMesh, shell: readonly Face[], cap: number): { volume: number; area: number; points: Vector3[] } {
     const points: Vector3[] = [];
-    for (const f of shell) for (const h of loopHalfEdges(f, cap)) if (h) points.push(h.vertex.position);
-    const c = new Vector3();
-    for (const p of points) c.add(p);
-    c.multiplyScalar(1 / Math.max(points.length, 1));
-    let volume6 = 0;
+    let volume = 0;
     let area = 0;
-    const a = new Vector3();
-    const b = new Vector3();
+    const from = shell[0].outerLoop!.vertex.position;
     for (const f of shell) {
-        for (const start of [f.outerLoop, ...f.innerLoops]) {
-            if (!start) continue;
-            const loop: Vector3[] = [];
-            let h: HalfEdge = start;
-            let steps = 0;
-            do {
-                loop.push(h.vertex.position);
-                h = h.next!;
-            } while (h !== start && ++steps <= cap);
-            for (let i = 1; i + 1 < loop.length; i++) {
-                a.subVectors(loop[i], loop[0]);
-                b.subVectors(loop[i + 1], loop[0]);
-                const cross = a.clone().cross(b);
-                area += cross.length() / 2;
-                volume6 += loop[0].clone().sub(c).dot(cross);
-            }
-        }
+        for (const h of loopHalfEdges(f, cap)) if (h) points.push(h.vertex.position);
+        volume += computeFaceFlux(mesh, f, from) / 3;
+        area += computeFaceSurfaceArea(mesh, f);
     }
-    return { volume6, area, points };
+    return { volume, area, points };
 }
 
 function boxOf(points: readonly Vector3[]): { min: Vector3; max: Vector3 } {
@@ -181,11 +162,10 @@ function orientShellOf(mesh: HalfEdgeMesh, face: Face): void {
     const cap = mesh.halfEdges.size + 1;
     const shell = closedShellOf(face, cap);
     if (shell === null) return;
-    const { volume6, area, points } = measure(shell, cap);
-    if (volume6 >= 0) return;
-    // A flat (zero-volume) shell has no inside to face.
-    const band = planarityBand(scaleFor(points), getPlanarityRel());
-    if (-volume6 / 6 <= band * area) return;
+    const { volume, area, points } = measure(mesh, shell, cap);
+    // A flat (zero-volume) shell has no inside to face. (Flat within the
+    // weld tolerance: a thin plate has one.)
+    if (volume >= -activeWeldTolerance() * area) return;
     const box = boxOf(points);
     if (overlapsAnotherClosedShell(mesh, new Set(shell), box, cap)) return;
     reverseFreeSheet(mesh, face);

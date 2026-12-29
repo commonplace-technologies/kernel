@@ -555,7 +555,7 @@ function orientSheet(mesh: HalfEdgeMesh, face: Face, shared: readonly HalfEdge[]
  * else: exactly two edges, straight, running on in a line, with the same
  * face on each side of both (the two halves of what was one edge). The
  * edge is made whole again (`killVertex` keeps the original two
- * half-edges) and the faces beside it get back the descriptor the split
+ * half-edges) and all faces on it get back the descriptor the split
  * took (`SplitDescriptorMemo`). Returns whether it did.
  * @internal
  */
@@ -569,7 +569,7 @@ export function healPassThrough(mesh: HalfEdgeMesh, v: Vertex): boolean {
     const da = a.vertex.position.clone().sub(v.position).normalize();
     const db = b.vertex.position.clone().sub(v.position).normalize();
     if (da.dot(db) > -1 + PAR) return false;
-    const faces = [a.face, a.twin.face].filter((f): f is Face => !!f);
+    const faces = facesAroundEdge(a);
     if (!mesh.killVertex(v)) return false;
     for (const f of faces) {
         if (!mesh.faces.has(f.id)) continue;
