@@ -42,7 +42,8 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { say, sentences } from '../messages/say';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
-import { capPieces, capSheetLoops, deleteFacesAndLeftovers } from '../half-edge/SheetCaps';
+import { deleteFacesAndLeftovers } from '../half-edge/SheetCaps';
+import { freeformSlab, pushCappedSheet } from './CappedSheetSlab';
 
 /**
  * The most triangles the faces a push crossed may be read in, and of those
@@ -178,12 +179,14 @@ function sheetThroughItself(
     }
     const startJSON = mesh.toJSON();
     const startFaces = new Set(mesh.faces.keys());
+    const sweep = freeformSlab(mesh, input.faceId, input.distance);
     restoreStart(mesh, after);
+    const shifted = sweep?.(mesh, topId) ?? null;
     if (cutPastSheet(mesh, startJSON, startFaces, meet)) return { kind: 'rebuilt', top: mesh.faces.get(topId) ?? mesh.faces.get(input.faceId) };
     restoreStart(mesh, input.startState);
     const drill = carver();
     if (drill === 'loading') return { kind: 'loading' };
-    if (drill && cutAsCapped(mesh, input, drill, apply, meet)) return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
+    if (drill && pushCappedSheet(mesh, input.faceId, input.distance, drill, () => slabOf(mesh, input, apply) ?? shifted)) return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
     restoreStart(mesh, input.startState);
     return {
         kind: 'refused', code: 'reaches-far-wall', message: sentences(say('reaches-far-wall')),
@@ -217,44 +220,6 @@ function cutPastSheet(
         && computeSignedVolume(solidPartOf(mesh, [shell])) < 0);
     if (inside.length === 0) return false;
     deleteFacesAndLeftovers(mesh, new Set(inside.flatMap((shell) => [...shell])));
-    return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
-}
-
-/**
- * The sheet's push as the closed solid's, where {@link cutPastSheet} finds
- * no part past the sheet's faces to remove (a wall of the push lying flat
- * on a face of the sheet keeps that part open (#1218)): the sheet at the
- * start, its open loops capped (`capSheetLoops`), joined with or cut by the
- * slab by the exact Boolean as a closed solid is, the caps' pieces then
- * taken out. `false` (the mesh in some state the caller restores) when a
- * loop is not flat, the Boolean declines, or the result is not valid or
- * still crosses itself.
- */
-function cutAsCapped(
-    mesh: HalfEdgeMesh,
-    input: FaceOffsetInput,
-    drill: NonNullable<Exclude<CarverOrLoading, 'loading'>>,
-    apply: (sheet: HalfEdgeMesh, input: FaceOffsetInput, env: OffsetNoticeEnv) => FaceOffsetApplied,
-    meet: NonNullable<ReturnType<typeof facesMeetImplOrNull>>,
-): boolean {
-    const caps = capSheetLoops(mesh, input.faceId);
-    const face = mesh.faces.get(input.faceId);
-    if (!caps || !face) return false;
-    const split = findSolidShells(mesh);
-    const shell = split.solids.find((s) => s.has(input.faceId));
-    const slab = shell && slabOf(mesh, input, apply);
-    if (!shell || !slab) return false;
-    const solid = solidPartOf(mesh, [shell]);
-    if (input.distance > 0 ? drill.fuseSolidExactly(solid, slab.mesh) : drill.carveCutterExactly(solid, slab.mesh)) return false;
-    const top = solid.faces.get(slab.topId);
-    if (top) {
-        if (face.color !== undefined) top.color = face.color;
-        if (slab.topId !== input.faceId) giveFaceIds(solid, new Map([[top, input.faceId]]), faceIdsNamedInMesh(solid));
-    }
-    const pieces = capPieces(solid, caps, input.faceId);
-    // No piece left: the push took the caps away whole, and the slab's walls close the part where they were.
-    if (pieces.size > 0) deleteFacesAndLeftovers(solid, pieces);
-    putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
     return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
 }
 
