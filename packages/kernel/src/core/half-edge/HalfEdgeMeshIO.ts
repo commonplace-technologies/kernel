@@ -23,36 +23,21 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { reserveEntityIds } from './EntityId';
 import { editLane } from './EditLane';
 import { carrierTableFromJSON, carrierTableToJSON } from './CarrierTable';
-import { patchFillsFromJSON, patchFillsToJSON } from './PatchFillRecord';
 import { Vector3 } from '../math/linear';
 import type { SpatialItem } from '../spatial/SpatialIndex';
 import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost, type BezierCurve, type RationalBezierCubic } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { captureStoredRing, halfEdgesOfEdge, loadRadialRing, meshStoresRadialRing } from './RadialRingCore';
 import { faceSurfaceToJSON, faceSurfaceFromJSON, type FaceSurface } from './FaceSurface';
-import { isLangRoschelDevelopable, LANG_ROSCHEL_TOLERANCE } from '../math/LangRoschel';
 import { rulingTwistRatio } from '../math/RulingTwist';
-import { paramTrimFromJSON, paramTrimToJSON } from './ParametricTrim';
-import { clampLoadedTolerances, hasToleranceOverCap, parseTolerance } from './EntityTolerance';
-import { gluedToJSON, parseGlued } from './GluedSeam';
 import { cloneEntityLineage, parseEntityLineage } from '../lineage';
-import { cloneCreaseMark, parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/CreaseMark';
-import { cloneCurvedFoldRecord, parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet, tagSetToJSON } from '../tags/TagSet';
-import { parseRecognized, recognizedToJSON } from './RecognizedSurface';
-import { faceSourceToJSON, parseFaceSource } from './FaceSource';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { detachWire, VertexRingCorruption, writeVertexRingFromThreading } from './VertexRing';
 import { FaceLoopCorruption } from './DegeneracyErrors';
-import { rebuildFaceRegion } from './FaceRegion';
 import { markMayHide } from './MayHide';
 import { twinGridSurfaces } from './GridSurfaceTwins';
-import { meshIndexOrder } from './IndexOrder';
-import { markSettled, readSettleWrites, refileWrites, touchedHalfEdges } from './IndexRefile';
-import { forgetCellSize, keepCellSize, keptCellSize } from './CellSizeKeeper';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
-import { readSettleFacts, rememberSettleFacts, settleWrites } from './SettleScope';
-import { resortVertexRingByScan } from './VertexFanSort';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { storeMissingSenses } from './SelfLoopSense';
 import { hypot3 } from '../math/hypot';
@@ -153,13 +138,13 @@ export function halfEdgeToRecord(e: HalfEdge): Record<string, unknown> {
         // solid edge it was drawn against; only when present.
         ...(e.attachedToEdgeId ? { attachedToEdgeId: e.attachedToEdgeId } : {}),
         // ADR-123 D2 — a crease's mountain / valley mark; only when present.
-        ...(e.crease ? { crease: cloneCreaseMark(e.crease) } : {}),
+        ...(e.crease ? { crease: editLane().cloneCreaseMark(e.crease) } : {}),
         // Its angle at each fold step; only when present.
         ...(e.foldSteps ? { foldSteps: [...e.foldSteps] } : {}),
         // A flexible fold's strain on the edge; only when present.
         ...(e.foldStrain !== undefined ? { foldStrain: e.foldStrain } : {}),
         // A folded curved sheet's flat state; only when present.
-        ...(e.curvedFold ? { curvedFold: cloneCurvedFoldRecord(e.curvedFold) } : {}),
+        ...(e.curvedFold ? { curvedFold: editLane().cloneCurvedFoldRecord(e.curvedFold) } : {}),
         // Curve-sense plan C4 — which way a whole conic's half walks it; only where stored.
         ...(e.curveForward !== undefined ? { curveForward: e.curveForward } : {}),
     };
@@ -181,7 +166,7 @@ export function halfEdgeToRecord(e: HalfEdge): Record<string, unknown> {
     if (e.radialNext) out.radialNext = e.radialNext.id;
     // ADR-006 addendum — a trimmed NURBS face's trim curve, only
     // where there is one (assigned after the literal, as above).
-    if (e.paramTrim) out.paramTrim = paramTrimToJSON(e.paramTrim);
+    if (e.paramTrim) out.paramTrim = editLane().paramTrimToJSON(e.paramTrim);
     // ADR-128 D2 — the edge's tags, only when it has some.
     if (e.tags) out.tags = tagSetToJSON(e.tags);
     // Hide and Show — only on a hidden edge (assigned after, as above).
@@ -189,7 +174,7 @@ export function halfEdgeToRecord(e: HalfEdge): Record<string, unknown> {
     // ADR-126 D2 — only on a tolerant edge (assigned after, as above).
     if (e.tol !== undefined) out.tol = e.tol;
     // ADR-308 — only on a glued edge (assigned after, as above).
-    if (e.glued !== undefined) out.glued = gluedToJSON(e.glued);
+    if (e.glued !== undefined) out.glued = editLane().gluedToJSON(e.glued);
     return out;
 }
 
@@ -212,9 +197,9 @@ export function faceToRecord(f: Face) {
         ...(f.lid ? { lid: true } : {}),
         ...(f.surface.kind !== 'planar' ? { surface: faceSurfaceToJSON(f.surface) } : {}),
         // ADR-134 D5 — the cylinder or cone it came in on; only when known.
-        ...(f.recognized ? { recognized: recognizedToJSON(f.recognized) } : {}),
+        ...(f.recognized ? { recognized: editLane().recognizedToJSON(f.recognized) } : {}),
         // Where the surface came from, when fitted to a mesh or a mesh's facet.
-        ...(f.source ? { source: faceSourceToJSON(f.source) } : {}),
+        ...(f.source ? { source: editLane().faceSourceToJSON(f.source) } : {}),
         // Authoring provenance (mirror of the
         // half-edge emission above).
         ...(f.lineage ? { lineage: cloneEntityLineage(f.lineage) } : {}),
@@ -239,7 +224,7 @@ export function meshRecordsToJSON(mesh: HalfEdgeMesh) {
         ...(mesh.records.loftResamples.size > 0 ? { loftResamples: editLane().loftResamplesToJSON(mesh) } : {}),
         ...(mesh.records.loftRails.size > 0 ? { loftRails: [...mesh.records.loftRails].map(([id, r]) => ({ id, ...r })) } : {}),
         ...(sweeps.length > 0 ? { sweeps } : {}),
-        ...(mesh.records.patchFills.size > 0 ? { patchFills: patchFillsToJSON(mesh) } : {}),
+        ...(mesh.records.patchFills.size > 0 ? { patchFills: editLane().patchFillsToJSON(mesh) } : {}),
         ...carrierTableToJSON(mesh.records.carriers),
     };
 }
@@ -280,7 +265,7 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         const vertexTags = parseTagSet(vData.tags);
         if (vertexTags) v.tags = vertexTags;
         if (vData.hidden === true) { v.hidden = true; markMayHide(mesh); }
-        if (vData.tol !== undefined) { const tol = parseTolerance(vData.tol); if (tol !== undefined) { v.tol = tol; readTolerance = true; } }
+        if (vData.tol !== undefined) { const tol = editLane().parseTolerance(vData.tol); if (tol !== undefined) { v.tol = tol; readTolerance = true; } }
         mesh.vertices.set(v.id, v);
         mesh.spatialIndex.insert({
             id: v.id,
@@ -304,9 +289,9 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
             f.semanticType = fData.semanticType as 'wall' | 'floor' | 'roof' | 'undefined';
         }
         if (fData.lid === true) f.lid = true;
-        const recognized = parseRecognized(fData.recognized);
+        const recognized = editLane().parseRecognized(fData.recognized);
         if (recognized) f.recognized = recognized;
-        const source = parseFaceSource(fData.source);
+        const source = editLane().parseFaceSource(fData.source);
         if (source) f.source = source;
         // Restore authoring provenance. Malformed /
         // absent values parse to undefined (field omitted), matching
@@ -340,23 +325,23 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         const edgeLineage = parseEntityLineage(eData.lineage);
         if (edgeLineage) e.lineage = edgeLineage;
         if (typeof eData.attachedToEdgeId === 'string') e.attachedToEdgeId = eData.attachedToEdgeId;
-        const crease = parseCreaseMark(eData.crease);
+        const crease = editLane().parseCreaseMark(eData.crease);
         if (crease) e.crease = crease;
-        const foldSteps = parseFoldSteps(eData.foldSteps);
+        const foldSteps = editLane().parseFoldSteps(eData.foldSteps);
         if (foldSteps) e.foldSteps = foldSteps;
-        const foldStrain = parseFoldStrain(eData.foldStrain);
+        const foldStrain = editLane().parseFoldStrain(eData.foldStrain);
         if (foldStrain !== undefined) e.foldStrain = foldStrain;
-        const curvedFold = parseCurvedFoldRecord(eData.curvedFold);
+        const curvedFold = editLane().parseCurvedFoldRecord(eData.curvedFold);
         if (curvedFold) e.curvedFold = curvedFold;
         if (typeof eData.curveForward === 'boolean') e.curveForward = eData.curveForward;
         const edgeTags = parseTagSet(eData.tags);
         if (edgeTags) e.tags = edgeTags;
         if (eData.hidden === true) { e.hidden = true; markMayHide(mesh); }
-        if (eData.tol !== undefined) { const tol = parseTolerance(eData.tol); if (tol !== undefined) { e.tol = tol; readTolerance = true; } }
-        const glued = parseGlued(eData.glued);
+        if (eData.tol !== undefined) { const tol = editLane().parseTolerance(eData.tol); if (tol !== undefined) { e.tol = tol; readTolerance = true; } }
+        const glued = editLane().parseGlued(eData.glued);
         if (glued !== undefined) e.glued = glued;
         if (eData.paramTrim !== undefined) {
-            const trim = paramTrimFromJSON(eData.paramTrim);
+            const trim = editLane().paramTrimFromJSON(eData.paramTrim);
             if (trim) e.paramTrim = trim;
         }
         if (!e.vertex) console.warn(`Missing vertex ${eData.vertex} for edge ${eData.id}`);
@@ -452,7 +437,7 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
     storeMissingSenses(mesh.halfEdges.values());
 
     // ADR-126 D8: a saved tolerance over the cap is clamped to it.
-    if (readTolerance) clampLoadedTolerances(mesh);
+    if (readTolerance) editLane().clampLoadedTolerances(mesh);
 }
 
 /**
@@ -469,10 +454,10 @@ function untwistedDevelopableKind(surface: FaceSurface): FaceSurface {
         const { railA, railB } = surface.rails;
         if (!isCubicRail(railA) || !isCubicRail(railB)) return surface;
         const twist = rulingTwistRatio(railA.controls, railB.controls, weightsOf(railA), weightsOf(railB));
-        return twist <= LANG_ROSCHEL_TOLERANCE ? surface : { ...surface, sourceKind: 'ruled' };
+        return twist <= editLane().LANG_ROSCHEL_TOLERANCE ? surface : { ...surface, sourceKind: 'ruled' };
     }
     if (surface.kind !== 'developable-bezier') return surface;
-    const check = isLangRoschelDevelopable(surface.railA, surface.railB);
+    const check = editLane().isLangRoschelDevelopable(surface.railA, surface.railB);
     if (check.ok || check.worstTwistRatio === undefined) return surface;
     return { kind: 'ruled', railA: surface.railA, railB: surface.railB };
 }
@@ -638,9 +623,9 @@ export function settleLoadedMesh(mesh: HalfEdgeMesh, labeled: ReadonlySet<HalfEd
             }
             for (const e of slits) { e.next = null; e.prev = null; }
             try {
-                for (const v of touched) resortVertexRingByScan(mesh, v);
+                for (const v of touched) editLane().resortVertexRingByScan(mesh, v);
                 for (const f of faces) {
-                    if (mesh.faces.has(f.id) && f.outerLoop) rebuildFaceRegion(mesh, f);
+                    if (mesh.faces.has(f.id) && f.outerLoop) editLane().rebuildFaceRegion(mesh, f);
                 }
             } catch (err) {
                 if (!(err instanceof VertexRingCorruption) && !(err instanceof FaceLoopCorruption)) throw err;
@@ -678,7 +663,7 @@ export function readMeshRecords(mesh: HalfEdgeMesh, data: any): void {
         mesh.records.loftRails.clear();
         mesh.records.sweeps.clear();
     }
-    patchFillsFromJSON(mesh, data.patchFills);
+    editLane().patchFillsFromJSON(mesh, data.patchFills);
     mesh.records.carriers = carrierTableFromJSON(data);
 }
 
@@ -805,21 +790,21 @@ export function fitSpatialIndex(mesh: HalfEdgeMesh): boolean {
 export function settleAsLoaded(mesh: HalfEdgeMesh): boolean {
     // What the edit wrote since the last settle; the checks and repairs
     // below read only that when they can (`SettleScope.ts`).
-    const writes = readSettleWrites(mesh);
-    const scoped = writes ? settleWrites(mesh, writes) : 'whole';
-    if (scoped === 'load') { rememberSettleFacts(mesh, null); forgetCellSize(mesh); return false; }
+    const writes = editLane().readSettleWrites(mesh);
+    const scoped = writes ? editLane().settleWrites(mesh, writes) : 'whole';
+    if (scoped === 'load') { editLane().rememberSettleFacts(mesh, null); editLane().forgetCellSize(mesh); return false; }
     if (scoped === 'whole') {
-        if (hasToleranceOverCap(mesh) || mayBeRepairedByLoad(mesh)) { rememberSettleFacts(mesh, null); forgetCellSize(mesh); return false; }
+        if (editLane().hasToleranceOverCap(mesh) || mayBeRepairedByLoad(mesh)) { editLane().rememberSettleFacts(mesh, null); editLane().forgetCellSize(mesh); return false; }
         const storesRadialRing = meshStoresRadialRing(mesh);
         if (storesRadialRing) void loadRadialRing().catch(() => undefined);
         // A load reads every straight edge as the one LINE_CURVE.
         for (const e of mesh.halfEdges.values()) if (e.curve.type === 'line' && e.curve !== LINE_CURVE) e.curve = LINE_CURVE;
         shareEdgeCurves(mesh, storesRadialRing);
         twinGridSurfaces(mesh);
-        rememberSettleFacts(mesh, readSettleFacts(mesh, storesRadialRing));
+        editLane().rememberSettleFacts(mesh, editLane().readSettleFacts(mesh, storesRadialRing));
     } else {
         if (scoped.patchCurves) twinGridSurfaces(mesh);
-        rememberSettleFacts(mesh, scoped);
+        editLane().rememberSettleFacts(mesh, scoped);
     }
     // The index: its items are those of the state (a restore files what
     // it changes); a load's cells hold them in the mesh's order, which an
@@ -829,26 +814,26 @@ export function settleAsLoaded(mesh: HalfEdgeMesh): boolean {
     // again where a load files it (`IndexRefile.ts`): an edit may move a
     // vertex and not file again the edges and faces it bounds.
     const index = mesh.spatialIndex;
-    const order = meshIndexOrder(mesh);
+    const order = editLane().meshIndexOrder(mesh);
     if (order && writes) {
-        const touched = touchedHalfEdges(mesh, writes);
-        markSettled(mesh);
+        const touched = editLane().touchedHalfEdges(mesh, writes);
+        editLane().markSettled(mesh);
         // The cell size a load would give, kept from what changed
         // (`CellSizeKeeper.ts`).
-        let cell = keptCellSize(mesh, touched, writes.goneHalfEdges, writes.vertices);
-        if (cell === null) { keepCellSize(mesh, MODEL_CELLS_ACROSS); cell = keptCellSize(mesh, [], [], [])!; }
+        let cell = editLane().keptCellSize(mesh, touched, writes.goneHalfEdges, writes.vertices);
+        if (cell === null) { editLane().keepCellSize(mesh, MODEL_CELLS_ACROSS); cell = editLane().keptCellSize(mesh, [], [], [])!; }
         if (CHECK_CELL_SIZE && cell !== modelCellSize(mesh)) {
             throw new Error(`settleAsLoaded: kept cell size ${cell}, a load's ${modelCellSize(mesh)}`);
         }
         if (cell === index.cellSize) {
-            refileWrites(mesh, writes, touched);
+            editLane().refileWrites(mesh, writes, touched);
             index.setOrder(order);
             return true;
         }
     } else {
-        forgetCellSize(mesh);
+        editLane().forgetCellSize(mesh);
     }
-    markSettled(mesh);
+    editLane().markSettled(mesh);
     index.clear();
     for (const v of mesh.vertices.values()) {
         index.insert({ id: v.id, position: v.position, type: 'vertex' });
@@ -903,7 +888,7 @@ export function indexEdgesAndFaces(mesh: HalfEdgeMesh, cell: number = modelCellS
     } finally {
         index.inOrder = false;
     }
-    index.setOrder(meshIndexOrder(mesh));
+    index.setOrder(editLane().meshIndexOrder(mesh));
     index.trim();
 }
 

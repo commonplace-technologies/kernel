@@ -7,7 +7,7 @@
  * stays. Each copy lies within its band of the true cut, so the two may lie
  * two bands apart (ABC 0007 00075507: a copy's end 1.01 bands off).
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
@@ -21,7 +21,10 @@ const wire = (a: Vector3, b: Vector3): { mesh: HalfEdgeMesh; h: HalfEdge } => {
 
 describe('dropPairedCopies', () => {
     const tol = 1e-6;
-    const host = wire(new Vector3(-0.1, 0, 0), new Vector3(1.1, 0, 0));
+    // Built in `beforeAll`: a wire needs the edit lane, which the test
+    // setup loads only once collection is over.
+    let host!: ReturnType<typeof wire>;
+    beforeAll(() => { host = wire(new Vector3(-0.1, 0, 0), new Vector3(1.1, 0, 0)); });
 
     it('drops a loose wire along a paired seam of the other solid', () => {
         const copy = wire(new Vector3(0, 5e-7, 0), new Vector3(1, 5e-7, 0));
