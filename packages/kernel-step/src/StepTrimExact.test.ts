@@ -12,16 +12,16 @@ import type { HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/st
 import { isSurfaceTrim, type SurfaceTrim } from '../../kernel/src/core/half-edge/EdgeCurve';
 import { sketchDrawSegment } from '../../kernel/src/core/arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from '../../kernel/src/core/half-edge/MeshSurfaceTrimEdges';
-import { sampleHalfEdgeAtParameters } from '@commonplace-technologies/kernel/step-support';
+import { sampleHalfEdgeAtParameters } from '../../kernel/src/core/half-edge/EdgeTessellation';
 import { loadDevelopedArcEvaluator } from '../../kernel/src/core/half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from '../../kernel/src/core/half-edge/HostPatchCore';
 import { WALL_FRAMES } from '../../kernel/src/core/half-edge/CurvedEdgeChord.testutil';
 import { FRAMES, bezierSheet, chartPoint } from '../../kernel/src/core/half-edge/GeodesicCircle.testutil';
 import { readStepFile } from '@commonplace-technologies/kernel/step-support';
 import { exportPlacements, type StepExportResult } from './StepExporter';
-import { evalNurbs } from './StepNurbs';
-import { exactTrimCurve } from './StepTrimExact';
-import { railPairPoint, type RailPairValue } from '@commonplace-technologies/kernel/step-support';
+import { evalNurbs } from '../../kernel/src/core/io/brep/StepNurbs';
+import { exactTrimCurve } from '../../kernel/src/core/io/brep/StepTrimExact';
+import { railPairPoint, type RailPairValue } from '../../kernel/src/core/math/RailPairEval';
 
 const OUT = process.env.STEP_ORACLE_OUT;
 const opts = { projectName: 'Test', author: '', timestamp: new Date('2026-11-28T00:00:00Z') };

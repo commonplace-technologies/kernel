@@ -8,6 +8,7 @@
     "../packages/kernel-fold/src/index.ts",
     "../packages/kernel-stl/src/index.ts",
     "../packages/kernel-dxf/src/index.ts",
+    "../packages/kernel-3dm/src/index.ts",
     "../packages/kernel-civil/src/index.ts",
     "../packages/kernel-mcp/src/index.ts"
   ],

@@ -83,6 +83,21 @@ into either package:
 | [`earcut`](https://github.com/mapbox/earcut) | ISC, © Mapbox | Polygon triangulation |
 | [`zod`](https://github.com/colinhacks/zod) | MIT, © Colin McDonnell | Validating verb arguments |
 
+Runtime dependency of `@commonplace-technologies/kernel-3dm`, installed
+from npm and not bundled into the package:
+
+| Package | License | Used for |
+|---|---|---|
+| [`rhino3dm`](https://github.com/mcneel/rhino3dm) | MIT, © Robert McNeel & Associates | Reading and writing Rhino `.3dm` files |
+
+`rhino3dm` is McNeel's [openNURBS](https://github.com/mcneel/opennurbs)
+toolkit compiled to WebAssembly, and its WebAssembly file carries
+openNURBS (© Robert McNeel & Associates, under the openNURBS license in
+that repository) and the parts of [zlib](https://zlib.net/) openNURBS uses
+(zlib License, © Jean-loup Gailly and Mark Adler). Rhinoceros is a
+registered trademark of Robert McNeel & Associates; the package names
+the format only to say which files it reads and writes.
+
 Optional peer dependency of `@commonplace-technologies/kernel`, imported
 only by its `./three` entry (the three.js adapter):
 

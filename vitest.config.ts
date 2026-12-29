@@ -29,6 +29,7 @@ export default defineConfig({
             { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, './packages/kernel-step/src/index.ts') },
             { find: /^@commonplace-technologies\/kernel-stl$/, replacement: path.resolve(__dirname, './packages/kernel-stl/src/index.ts') },
             { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, './packages/kernel-ifc/src/index.ts') },
+            { find: /^@commonplace-technologies\/kernel-3dm$/, replacement: path.resolve(__dirname, './packages/kernel-3dm/src/index.ts') },
         ],
     },
     test: {

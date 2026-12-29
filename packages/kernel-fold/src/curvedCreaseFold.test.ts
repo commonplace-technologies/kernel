@@ -8,9 +8,9 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import type { BezierCurve } from '@commonplace-technologies/kernel/step-support';
+import type { BezierCurve } from '../../kernel/src/core/half-edge/EdgeCurve';
 import { arcFromThreePoints } from '../../kernel/src/core/math/ArcMath';
-import { railPoint } from '@commonplace-technologies/kernel/step-support';
+import { railPoint } from '../../kernel/src/core/math/RailPairEval';
 import { CURVED_FOLD_PATTERN_REL } from '../../kernel/src/core/math/tolerances/folding';
 import { buildFold } from './foldIO';
 import type { FoldDocument } from './FoldFile';

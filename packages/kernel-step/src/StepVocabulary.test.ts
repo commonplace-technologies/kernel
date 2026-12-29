@@ -23,12 +23,12 @@ import { HalfEdgeMesh, type Face, type HalfEdge } from '@commonplace-technologie
 import type { FaceSurfaceKind, RuledChainFaceSurface, TangentDevelopableFaceSurface, TrimmedPatchFaceSurface } from '../../kernel/src/core/half-edge/FaceSurface';
 import { buildGeneralBump } from '../../kernel/src/core/half-edge/TrimmedGeneralNurbsFace.testutil';
 import { applyRuledChains, chainPoint, planRuledChain, ruledChainRails } from '../../kernel/src/core/half-edge/RuledChain';
-import type { EdgeCurve, SurfaceTrim } from '@commonplace-technologies/kernel/step-support';
+import type { EdgeCurve, SurfaceTrim } from '../../kernel/src/core/half-edge/EdgeCurve';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../../kernel/src/core/half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from '../../kernel/src/core/half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from '../../kernel/src/core/half-edge/HostPatchCore';
-import { sampleHalfEdgeAtParameters, tessellateFaceBoundaryAllLoops } from '@commonplace-technologies/kernel/step-support';
-import { normalAt, resolveRailBFlip } from '@commonplace-technologies/kernel/step-support';
+import { sampleHalfEdgeAtParameters, tessellateFaceBoundaryAllLoops } from '../../kernel/src/core/half-edge/EdgeTessellation';
+import { normalAt, resolveRailBFlip } from '../../kernel/src/core/half-edge/RuledSurface';
 import { intersectAndImprint } from '../../kernel/src/core/half-edge/Imprint';
 import { HOSTS, bump, imprint } from '../../kernel/src/core/half-edge/DevelopedDiscBump.testutil';
 import { FRAMES as G_FRAMES, chartNormal, chartPoint, tiltedBand } from '../../kernel/src/core/half-edge/GeodesicCircle.testutil';
@@ -38,11 +38,11 @@ import { FRAMES, bicubicPatch, handFace, nurbs, type Fixture } from '../../kerne
 import { loadCurveIntersectionSolver } from '../../kernel/src/core/math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../../kernel/src/core/math/FaceIntersection';
 import { gridDomain, gridPoint, type GridSurfaceValue } from '../../kernel/src/core/math/GridSurface';
-import { railPairPoint, type RailCurveValue, type RailPairValue } from '@commonplace-technologies/kernel/step-support';
-import type { NurbsCurveCubic } from '@commonplace-technologies/kernel/step-support';
+import { railPairPoint, type RailCurveValue, type RailPairValue } from '../../kernel/src/core/math/RailPairEval';
+import type { NurbsCurveCubic } from '../../kernel/src/core/math/NurbsMath';
 import { readStepFile, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
 import { exportPlacements, type StepExportResult } from './StepExporter';
-import { BrepGeometry } from './BrepGeometry';
+import { BrepGeometry } from '../../kernel/src/core/io/brep/BrepGeometry';
 
 // ─── The vocabulary ──────────────────────────────────────────────────
 

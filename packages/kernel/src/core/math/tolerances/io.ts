@@ -304,7 +304,7 @@ export const IMPORT_MIN_EXTENT_METERS = 1e-4;
 export const IFC_MAX_EXTENT_METERS = 1e6;
 
 /**
- * The least length a size-relative band, or the size it is taken of, may be, so it stays positive; length in model units (`oracle`, the host's 3DM reader, `step/BrepGeometry`). Basis: `UNIT_ZERO * REFERENCE_SIZE`.
+ * The least length a size-relative band, or the size it is taken of, may be, so it stays positive; length in model units (`oracle`, the host's 3DM reader, `io/brep/BrepGeometry`). Basis: `UNIT_ZERO * REFERENCE_SIZE`.
  * @internal
  */
 export const IO_LENGTH_FLOOR = UNIT_ZERO * REFERENCE_SIZE; // 1e-12
@@ -430,19 +430,19 @@ export const PRINT_SCALE_FLOOR = UNIT_ZERO;
 // ── NURBS for STEP and IGES ─────────────────────────────────────────────
 
 /**
- * The parameter step of a finite-difference derivative or orientation probe; dimensionless (`step/BrepGeometry`, `step/StepNurbs`). Basis: `decades(PARAM_RESOLUTION, 5)`.
+ * The parameter step of a finite-difference derivative or orientation probe; dimensionless (`io/brep/BrepGeometry`, `io/brep/StepNurbs`). Basis: `decades(PARAM_RESOLUTION, 5)`.
  * @internal
  */
 export const NURBS_DIFFERENCE_STEP = decades(PARAM_RESOLUTION, 5); // 1e-4
 
 /**
- * Weights within this share of each other make a NURBS polynomial; relative to a weight (the IGES writer, `step/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
+ * Weights within this share of each other make a NURBS polynomial; relative to a weight (the IGES writer, `io/brep/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
  * @internal
  */
 export const NURBS_EQUAL_WEIGHT_REL = 32 * FLOAT64_EPSILON;
 
 /**
- * Two knots, or two weights, closer than this are one; dimensionless (`step/StepBrepWriter`, `step/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
+ * Two knots, or two weights, closer than this are one; dimensionless (`step/StepBrepWriter`, `io/brep/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
  * @internal
  */
 export const NURBS_COEFFICIENT_MATCH = 32 * FLOAT64_EPSILON;

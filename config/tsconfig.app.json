@@ -50,6 +50,9 @@
       "@commonplace-technologies/kernel-dxf": [
         "./packages/kernel-dxf/src/index.ts"
       ],
+      "@commonplace-technologies/kernel-3dm": [
+        "./packages/kernel-3dm/src/index.ts"
+      ],
       "@commonplace-technologies/kernel-civil": [
         "./packages/kernel-civil/src/index.ts"
       ]
