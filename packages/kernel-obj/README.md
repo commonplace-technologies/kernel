@@ -3,6 +3,10 @@
 An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
 for architecture based on paper surfaces: OBJ export. Experimental in 0.2.
 
+[What to expect from kernel-obj](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-obj/EXPECTATIONS.md)
+says, in plain terms, what the package writes, what it leaves out, and how
+it is tested.
+
 OBJ (`.obj`) is the Wavefront mesh format. Blender, three.js, most renderers
 and most model viewers read it. It holds triangles, the faces they belong
 to, and vertex normals for shading, with colors in a companion MTL file.
