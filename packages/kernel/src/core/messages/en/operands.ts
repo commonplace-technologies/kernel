@@ -56,12 +56,12 @@ export const OPERANDS_EN = {
         params: { field: 'id' },
     },
     'invalid-operands#too-small': {
-        message: '.input {$what :string} .match $what array {{{$field} needs at least {$limit :number} items.}} * {{{$field} must be at least {$limit :number}.}}',
+        message: '.input {$what :string} .input {$limit :number} .match $what $limit array one {{{$field} needs at least {$limit} item.}} array * {{{$field} needs at least {$limit} items.}} * * {{{$field} must be at least {$limit}.}}',
         note: 'what: array (a list too short) or number.',
         params: { field: 'id', what: 'text', limit: 'number' },
     },
     'invalid-operands#too-big': {
-        message: '.input {$what :string} .match $what array {{{$field} takes at most {$limit :number} items.}} * {{{$field} must be at most {$limit :number}.}}',
+        message: '.input {$what :string} .input {$limit :number} .match $what $limit array one {{{$field} takes at most {$limit} item.}} array * {{{$field} takes at most {$limit} items.}} * * {{{$field} must be at most {$limit}.}}',
         note: 'what: array (a list too long) or number.',
         params: { field: 'id', what: 'text', limit: 'number' },
     },

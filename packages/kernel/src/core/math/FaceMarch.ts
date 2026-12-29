@@ -26,8 +26,11 @@ export const PARAM_EPS = TOLERANCES.railSurfaceParam;
  */
 export const TANGENT_SIN = CURVE_SURFACE_TANGENT_SIN;
 const DAMPING = TOLERANCES.curveSurfaceDamping;
-/** The largest trace step, as a fraction of the scale. */
-const STEP_FRACTION = 1 / 24;
+/**
+ * The largest trace step, as a fraction of the scale.
+ * @internal
+ */
+export const STEP_FRACTION = 1 / 24;
 /** A trace step may turn the tangent by at most this (radians). */
 const MAX_TURN = 0.2, MAX_TURN_COS = libm.cos(MAX_TURN);
 /** Steps per traced half-branch. */
@@ -58,6 +61,10 @@ export interface MarchPair {
     SB: SurfaceEval;
     tol: number;
     scale: number;
+    /** Whether a point of each surface lies on its face's own outline: an imported face can end short of its surface's bounds. */
+    onOutline?: readonly [(P: Vector3) => boolean, (P: Vector3) => boolean];
+    /** The same within {@link tangentReach}. */
+    nearOutline?: readonly [(P: Vector3) => boolean, (P: Vector3) => boolean];
 }
 
 /**
@@ -237,6 +244,14 @@ interface Walk { nodes: Node4[]; end: EndKind }
  */
 export function node(x: X4, P: Vector3): Node4 { return { u: x.u, v: x.v, s: x.s, t: x.t, P }; }
 
+/**
+ * Whether the point `P` at `x` is on a rim both faces hold: on a bound of each one's domain, or on its outline.
+ * @internal
+ */
+export function onSharedRim(cx: MarchPair, x: X4, P: Vector3): boolean {
+    return [[0, 1], [2, 3]].every((is, f) => is.some((i) => bounds(cx, i)?.includes(coord(x, i))) || !!cx.onOutline?.[f](P));
+}
+
 /** Where the step from `x` to `x1` leaves a domain: that coordinate held at its bound. */
 function boundaryEnd(cx: MarchPair, x: X4, x1: X4, nearer = false): Node4 | 'nearer' | null {
     let best: { i: number; lam: number; bound: number } | null = null;
@@ -263,6 +278,8 @@ function boundaryEnd(cx: MarchPair, x: X4, x1: X4, nearer = false): Node4 | 'nea
     if (Math.abs(coord(x, best.i) - best.bound) <= PARAM_EPS * width(cx, best.i) && r.P.distanceTo(p0) > 2 * d1.length()) return null;
     // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53), while the walk can still step nearer (a root far past the step, as between nearly tangent lofts, is left as it was). A short span is kept (a curve may turn sharply as it meets a bound), unless the root is the far one of a dip past the bound (`leavesBack`) and another point than the walk's last (ABC-0007 00077087: read where the walk already stands on the bound, the tangent's sense is noise, and the walk stepped nearer until it stalled).
     const d = r.P.clone().sub(p0), turned = (y: X4) => { const T = tangentOf(evAt(cx, y)); return !!T && Math.abs(T.dot(d)) < MAX_TURN_COS * d.length(); };
+    // Far past the step on a rim both faces hold, every point of which is a root: not where this curve meets it. Stepped nearer, to where the surfaces turn tangent (`walk`).
+    if (nearer && d.length() > 2 * p0.distanceTo(evAt(cx, x1).PA) && onSharedRim(cx, r.x, r.P)) return 'nearer';
     if (nearer && d.length() > STEP_FRACTION * cx.scale / 8 && d.length() <= 2 * p0.distanceTo(evAt(cx, x1).PA) && (turned(x) || turned(r.x))) return 'nearer';
     if (nearer && d.length() <= STEP_FRACTION * cx.scale / 8 && d.length() > Math.sqrt(cx.tol * cx.scale) && leavesBack(cx, r.x, p0, best.i, best.bound)) return 'nearer';
     const y = clampDomains(cx, r.x);
@@ -344,8 +361,7 @@ function walk(cx: MarchPair, seed: Node4, dir: 1 | -1, hMax = STEP_FRACTION * cx
             let k = Infinity;
             for (let i = 0; i < 4; i++) { const b = bounds(cx, i), c0 = coord(x, i), c1 = coord(r.x, i); if (b && c1 !== c0) for (const q of b.map((bd) => (bd - c1) / (c1 - c0))) if (q > 0) k = Math.min(k, q); }
             const y = k * r.P.distanceTo(P) <= hMax ? clampDomains(cx, { u: r.x.u + k * (r.x.u - x.u), v: r.x.v + k * (r.x.v - x.v), s: r.x.s + k * (r.x.s - x.s), t: r.x.t + k * (r.x.t - x.t) }) : null, ey = y && evAt(cx, y);
-            const onBoth = (y: X4) => [[0, 1], [2, 3]].every((is) => is.some((i) => bounds(cx, i)?.includes(coord(y, i)))); // a rim both faces hold
-            const ends = !!y && !!ey && ey.PA.distanceTo(ey.PB) <= cx.tol && onBoth(y);
+            const ends = !!y && !!ey && ey.PA.distanceTo(ey.PB) <= cx.tol && onSharedRim(cx, y, ey.PA);
             if (ends) nodes.push(node(y, ey.PA.clone()));
             return { nodes, end: ends ? 'boundary' : 'tangent' };
         }

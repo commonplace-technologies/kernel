@@ -3,7 +3,9 @@
  * it: a block with its floor taken away and two pockets in its top, the
  * smaller one's side pushed into the larger. A closed block builds it, and
  * so does the open one, its open edge as it was. The floor may be curved
- * (its edges bow down), when no flat cap closes the block.
+ * (its edges bow down), when no flat cap closes the block, or torn: what is
+ * left of it is two triangles that lie over each other in part, as a scan's
+ * may, so its open edge crosses itself and no cap closes that either.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exactBoolean } from '../bsp/ExactBoolean';
@@ -20,6 +22,7 @@ import { M_Q } from '../half-edge/SurfaceMoments';
 import { loadKernel } from '../kernelLoad';
 import { Vector3 } from '../math/linear';
 import { pushFaceVerb } from '../verbs/offsetVerb';
+import { draw } from '../../kernel';
 import { pushCappedSheet } from './CappedSheetSlab';
 import { importRailSweep } from './railSweepImport';
 
@@ -47,17 +50,40 @@ function less(a: HalfEdgeMesh, b: HalfEdgeMesh): HalfEdgeMesh {
     return r.mesh;
 }
 
-/** The block with both pockets, its floor taken away: its smaller pocket's side at x = 2 is the face to push. */
+const faceOn = (mesh: HalfEdgeMesh, test: (p: Vector3) => boolean) => [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => test(v.position)))!.id;
+
+/** The smaller pocket's side at x = 2, the face to push. */
+const pocketSide = (mesh: HalfEdgeMesh) => faceOn(mesh, (p) => Math.abs(p.x - 2) < 1e-9);
+
+/** The block with both pockets, closed. */
+function twoPockets(bow: boolean): HalfEdgeMesh {
+    return less(less(bow ? bowed() : box([0, 0, 0], [5, 1, 3]), box([3, 0.2, 1], [4, 0.8, 4])), box([1, 0.3, 2], [2, 0.6, 4]));
+}
+
+/** The block with both pockets, its floor taken away. */
 function openBlock(bow: boolean): { mesh: HalfEdgeMesh; faceId: string } {
-    const mesh = less(less(bow ? bowed() : box([0, 0, 0], [5, 1, 3]), box([3, 0.2, 1], [4, 0.8, 4])), box([1, 0.3, 2], [2, 0.6, 4]));
-    const all = (test: (p: Vector3) => boolean) => [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => test(v.position)))!;
-    deleteFacesAndLeftovers(mesh, new Set([all((p) => Math.abs(p.z) < 1e-9).id]));
-    return { mesh, faceId: all((p) => Math.abs(p.x - 2) < 1e-9).id };
+    const mesh = twoPockets(bow);
+    deleteFacesAndLeftovers(mesh, new Set([faceOn(mesh, (p) => Math.abs(p.z) < 1e-9)]));
+    return { mesh, faceId: pocketSide(mesh) };
 }
 
 /** The volume between the faces and the origin; a push that leaves the open edge as it is changes it by what it cuts. */
 const volume = (mesh: HalfEdgeMesh) => [...mesh.faces.values()].reduce((a, f) => a + computeFaceMoments(mesh, f, new Vector3())[M_Q] / 3, 0);
 const openEdges = (mesh: HalfEdgeMesh) => [...mesh.halfEdges.values()].filter((h) => !h.face).map((h) => h.vertex.position.toArray().join()).sort();
+
+/** The open block with a triangle of its floor left at each end, their tips drawn past each other. */
+async function tornBlock(): Promise<{ mesh: HalfEdgeMesh; faceId: string }> {
+    const mesh = twoPockets(false), ctx = meshVerbContext(mesh);
+    for (const points of [[[0, 0, 0], [1, 0.6, 0], [0, 1, 0]], [[5, 0, 0], [4, 0.4, 0], [5, 1, 0]]] as [P, P, P][]) {
+        expect((await draw.line(ctx, { points })).ok).toBe(true);
+    }
+    const floor = [...mesh.faces.values()].filter((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z) < 1e-9));
+    expect(floor.map((f) => mesh.getFaceVertices(f).length).sort()).toEqual([3, 3, 6]);
+    deleteFacesAndLeftovers(mesh, new Set([floor.find((f) => mesh.getFaceVertices(f).length === 6)!.id]));
+    for (const v of mesh.vertices.values()) if (v.position.z === 0 && v.position.y % 1 !== 0) v.position.x = 5 - v.position.x;
+    mesh.fromJSON(mesh.toJSON()); // The tips were written past the mesh's own edits: read afresh.
+    return { mesh, faceId: pocketSide(mesh) };
+}
 
 describe.each([['flat', false], ['bowed', true]] as const)('a pocket side pushed in on a block with its %s floor taken away', (_name, bow) => {
     // The wall between the pockets is 1 thick, the larger pocket 1 across, the smaller 0.3 wide and 1 deep.
@@ -73,6 +99,18 @@ describe.each([['flat', false], ['bowed', true]] as const)('a pocket side pushed
         expect(volume(mesh) - before).toBeCloseTo(-0.3 * wall, 9);
         expect(openEdges(mesh)).toEqual(rim);
     });
+});
+
+it.each([[0.5, 0.5], [1.5, 1], [2.5, 1.5]])('a pocket side pushed in by %s on a block whose floor is torn', async (d, wall) => {
+    const { mesh, faceId } = await tornBlock(), before = volume(mesh), rim = openEdges(mesh);
+    expect(rim).toHaveLength(6);
+    expect(validateMesh(mesh)).toEqual([]);
+    expect(capSheetLoops(mesh.clone(), faceId)).toBeNull();
+    const r = await pushFaceVerb(meshVerbContext(mesh), { faceId, distance: -d });
+    expect(r.ok ? null : r.error).toBeNull();
+    expect(validateMesh(mesh)).toEqual([]);
+    expect(volume(mesh) - before).toBeCloseTo(-0.3 * wall, 9);
+    expect(openEdges(mesh)).toEqual(rim);
 });
 
 it('an open sheet that takes no cap is cut by a slab as it is', async () => {

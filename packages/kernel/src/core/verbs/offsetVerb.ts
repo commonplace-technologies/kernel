@@ -148,9 +148,15 @@ export const offsetCheckParams = z
     .superRefine((p, issue) => {
         const needs = NEEDS[p.mode];
         const say = (message: string, path: string) => issue.addIssue({ code: 'custom', message, path: [path] });
-        if (needs.faces === 'one' && p.faceIds.length !== 1) say(/* internal */ `\`${p.mode}\` takes exactly one face in \`faceIds\`.`, 'faceIds');
-        if (needs.faces === 'some' && p.faceIds.length === 0) say(/* internal */ `\`${p.mode}\` takes one or more faces in \`faceIds\`.`, 'faceIds');
-        if (needs.edges === 'some' && p.edgeIds.length === 0) say(/* internal */ '`chain` takes its edges in `edgeIds`.', 'edgeIds');
+        // A count of ids its mode does not take is said as the count it
+        // needs ("needs at least 1 item"), not as a value it does not take (#1554).
+        const count = (path: 'faceIds' | 'edgeIds', got: number, least: number, most?: number) => {
+            if (got < least) issue.addIssue({ code: 'too_small', origin: 'array', minimum: least, inclusive: true, input: p[path], path: [path] });
+            else if (most !== undefined && got > most) issue.addIssue({ code: 'too_big', origin: 'array', maximum: most, inclusive: true, input: p[path], path: [path] });
+        };
+        if (needs.faces === 'one') count('faceIds', p.faceIds.length, 1, 1);
+        if (needs.faces === 'some') count('faceIds', p.faceIds.length, 1);
+        if (needs.edges === 'some') count('edgeIds', p.edgeIds.length, 1);
         if (p.sides && (p.mode !== 'push' || p.shear)) say(/* internal */ '`sides` is for a `push` without `shear`.', 'sides');
         if (p.mode === 'group' && p.edgeIds.length + p.vertexIds.length === 0) say(/* internal */ '`group` takes loose edges or loose vertices.', 'edgeIds');
         if (p.mode === 'ladder' && p.edgeIds.length + p.vertexIds.length !== 1) {
