@@ -11,6 +11,7 @@ import { withOperandWeld } from '../bsp/BooleanScale';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
+import { meshUnionOfParts } from '../half-edge/DisjointShells';
 import { computeFaceMoments } from '../half-edge/FaceArea';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
@@ -81,4 +82,31 @@ it('an open sheet that takes no cap is cut by a slab as it is', async () => {
     expect(pushCappedSheet(mesh, faceId, -1.5, drill, () => ({ mesh: box([2, 0.3, 2], [3.5, 0.6, 3]) }))).toBe(true);
     expect(validateMesh(mesh)).toEqual([]);
     expect(volume(mesh) - before).toBeCloseTo(-0.3, 9);
+});
+
+describe('with another open sheet and a solid beside it in the model', () => {
+    /** The open block, a box with no top at x = 10 and a closed box at x = 20. */
+    function model(bow: boolean): { mesh: HalfEdgeMesh; faceId: string } {
+        const { mesh: block, faceId } = openBlock(bow), tray = box([10, 0, 0], [11, 1, 1]);
+        const top = [...tray.faces.values()].find((f) => tray.getFaceVertices(f).every((v) => v.position.z === 1))!;
+        deleteFacesAndLeftovers(tray, new Set([top.id]));
+        return { mesh: meshUnionOfParts(block, [tray, box([20, 0, 0], [21, 1, 1])]), faceId };
+    }
+
+    it.each([['flat', false], ['bowed', true]] as const)('the side is pushed into the next pocket, the rest as it was (%s floor)', async (_name, bow) => {
+        const { mesh, faceId } = model(bow), before = volume(mesh), rim = openEdges(mesh);
+        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId, distance: -1.5 });
+        expect(r.ok ? null : r.error).toBeNull();
+        expect(validateMesh(mesh)).toEqual([]);
+        expect(volume(mesh) - before).toBeCloseTo(-0.3, 9);
+        expect(openEdges(mesh)).toEqual(rim);
+    });
+
+    it('a slab cuts the sheet alone', async () => {
+        const { mesh, faceId } = model(true), before = volume(mesh), rim = openEdges(mesh);
+        const [, drill] = await importRailSweep();
+        expect(pushCappedSheet(mesh, faceId, -1.5, drill, () => ({ mesh: box([2, 0.3, 2], [3.5, 0.6, 3]) }))).toBe(true);
+        expect(volume(mesh) - before).toBeCloseTo(-0.3, 9);
+        expect(openEdges(mesh)).toEqual(rim);
+    });
 });

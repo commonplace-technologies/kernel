@@ -14,7 +14,7 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from '../half-edge/DisjointShells';
+import { findDisjointFaceShells, findSolidShells, meshUnionOfParts, solidPartOf } from '../half-edge/DisjointShells';
 import type { CarverOrLoading, ExactCarver } from '../half-edge/ExactCarve';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
@@ -88,22 +88,39 @@ function nameTop(result: HalfEdgeMesh, slab: PushSlab, face: Face): void {
 }
 
 /**
+ * `edit` made on the open sheet that holds `faceId` alone, a copy, which is
+ * then put in `mesh` in its place; the other sheets and solids of `mesh`
+ * stay as they are. `false`, `mesh` untouched, where `edit` declines, and
+ * where sheets meet along an edge of more than two uses.
+ * @internal
+ */
+export function onSheetAlone(mesh: HalfEdgeMesh, faceId: string, edit: (sheet: HalfEdgeMesh) => boolean): boolean {
+    const parts = meshStoresRadialRing(mesh) ? [] : findDisjointFaceShells(mesh);
+    const own = parts.find((s) => s.has(faceId));
+    if (!own) return false;
+    const without = (faces: ReadonlySet<string>) => { const part = mesh.clone(); deleteFacesAndLeftovers(part, faces); return part; };
+    const sheet = without(new Set([...mesh.faces.keys()].filter((id) => !own.has(id))));
+    if (!edit(sheet)) return false;
+    // Without the sheet's faces: the other parts, and the loose wires, which `sheet` holds too where there are any (its Boolean then declines).
+    mesh.fromJSON((parts.length > 1 ? meshUnionOfParts(sheet, [without(own)]) : sheet).toJSON());
+    return true;
+}
+
+/**
  * {@link pushCappedSheet} without the caps: the slab joined to or cut from
  * the open sheet itself. The exact Boolean refuses it where the slab
- * reaches the sheet's open edge. It takes one
- * sheet alone: `false` where `mesh` holds another, or a wire.
+ * reaches the sheet's open edge.
  */
 function pushOpenSheet(
     mesh: HalfEdgeMesh, faceId: string, distance: number, drill: ExactCarver, slab: () => PushSlab | null, meet: NonNullable<ReturnType<typeof facesMeetImplOrNull>>,
 ): boolean {
-    const { solids } = findSolidShells(mesh);
-    const sheet = meshStoresRadialRing(mesh) ? null : sketchPartOf(mesh, solids);
-    const face = sheet?.faces.get(faceId);
-    const swept = sheet && face && slab();
-    if (!swept || (distance > 0 ? drill.fuseSolidExactly(sheet, swept.mesh) : drill.carveCutterExactly(sheet, swept.mesh))) return false;
-    nameTop(sheet, swept, face);
-    mesh.fromJSON((solids.length > 0 ? meshUnionOfParts(sheet, [solidPartOf(mesh, solids)]) : sheet).toJSON());
-    return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
+    const swept = slab();
+    return !!swept && onSheetAlone(mesh, faceId, (sheet) => {
+        const face = sheet.faces.get(faceId)!;
+        if (distance > 0 ? drill.fuseSolidExactly(sheet, swept.mesh) : drill.carveCutterExactly(sheet, swept.mesh)) return false;
+        nameTop(sheet, swept, face);
+        return true;
+    }) && meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
 }
 
 /**
