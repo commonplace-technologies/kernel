@@ -137,7 +137,7 @@ table names; `push`, `move`, `wall`, `inset` and `chain` take a
 
 | `mode` | Ids | What it does |
 |---|---|---|
-| `push` | `faceIds`: one face | Moves the face along its normal: out extends the solid, in carves it, through cuts it. `shear` slants the walls. Beside a face that leans, the option `sides` picks between `'follow'` (that face runs on in its plane) and `'straight'`; left out, a whole face follows and a part of one goes straight. |
+| `push` | `faceIds`: one face | Moves the face along its normal: out extends the solid, in carves it, through cuts it. `shear` slants the walls. Beside a face that leans, the option `sides` picks between `'follow'` (that face runs on in its plane) and `'straight'`; left out, a whole face follows and a part of one goes straight, as does a face beside one that slopes from it by a degree or less. |
 | `move` | `faceIds`: one or more | Moves the faces along their normals, with their neighbors following. |
 | `wall` | `faceIds`: one or more | Gives sheet faces a wall of one thickness (negative builds it behind them). |
 | `inset` | `faceIds`: one flat face | Draws the face's outline again inside it (negative: outside, on the face's plane). |
