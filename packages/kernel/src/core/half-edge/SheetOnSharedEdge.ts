@@ -97,6 +97,7 @@ import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, radialEdgeOps
 import { calculateNewellVector } from './MeshNormals';
 import { fuseOntoFreeSide, weldOpenCorners } from './FaceWeld';
 import { newellVector as newellOf } from '../math/PlanarPolygon';
+import { tryOnMesh } from './LiveSpeculation';
 
 /**
  * What {@link closeSheetOnSharedEdges} made.
@@ -492,8 +493,9 @@ function findLoop(mesh: HalfEdgeMesh, seed: HalfEdge, opts: SheetOptions): HalfE
 
 /**
  * Move the origin of the detached wire `h` from its vertex to `to`.
+ * @internal
  */
-function moveWireOrigin(mesh: HalfEdgeMesh, h: HalfEdge, to: Vertex): void {
+export function moveWireOrigin(mesh: HalfEdgeMesh, h: HalfEdge, to: Vertex): void {
     const from = origin(h);
     if (from.halfEdge === h) {
         // (Alone in its ring, it may stand beside other fans of the corner.)
@@ -657,8 +659,8 @@ export function closeSheetOnSharedEdges(
 /** Whether `loop` leaves one point twice (from two corners there). */
 function revisitsPoint(loop: readonly HalfEdge[]): boolean {
     const tol = activeWeldTolerance();
-    const at = loop.map((h) => origin(h).position);
-    return at.some((p, i) => at.some((q, j) => j > i && p.distanceTo(q) <= tol));
+    const at = loop.map(origin);
+    return at.some((p, i) => at.some((q, j) => j > i && p !== q && p.position.distanceTo(q.position) <= tol));
 }
 
 /**
@@ -683,6 +685,18 @@ function edgeMeetsCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean
  * @internal
  */
 export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
+    // (A loop of straight sides that comes back to a corner, round an island
+    // meeting its outline there, is tried: its sides along the island are
+    // fixed, so a sheet that would have to turn over to face the right way
+    // is not one. With an arc, such a loop is not taken.)
+    if (new Set(loop.map(origin)).size < loop.length) {
+        if (loop.some((h) => h.curve.type !== 'line')) return null;
+        return tryOnMesh(mesh, [], (m) => sheetOnLoopOnce(m, loop.map((h) => m.halfEdges.get(h.id)!), opts));
+    }
+    return sheetOnLoopOnce(mesh, loop, opts);
+}
+
+function sheetOnLoopOnce(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions): SheetOnSharedEdge | null {
     // (An arc of the loop can swing across one of its straight sides: that bounds no face.)
     if (loopSelfCrossing(mesh, loop) || loop.some((h) => isWire(h) && !isDetachedWire(h))) return null;
     // (Nor one that comes back to a point it passed, at a corner or along a side: two loops that touch there.)
@@ -698,6 +712,8 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
         // (Two vertices at one point, the loop running in to one and out of the other: one copy.)
         const v = origin(h), into = loop[(i + loop.length - 1) % loop.length].vertex;
         if (v === into && !onAFace(mesh, v)) return;
+        // (A corner the loop comes back to, round an island that meets its outline there: one copy.)
+        if (copies.has(v)) return;
         const c = mesh.addVertex(v.position.clone());
         if (v.tol !== undefined) c.tol = v.tol; // (A curve of the loop can end within it.)
         copies.set(into, c).set(v, c);

@@ -31,6 +31,7 @@ export function checkCoplanarFold(
     const pairs: [Face, Face][] = [];
     const unitNormals = new Map<Face, Vector3 | null>();
     const samples = new Map<Face, Vector3[]>();
+    const curved = new Set<Face>();
     const maxSteps = mesh.halfEdges.size + 1;
     const planarUnitNormal = (face: Face): Vector3 | null => {
         if (unitNormals.has(face)) return unitNormals.get(face)!;
@@ -56,6 +57,7 @@ export function checkCoplanarFold(
                 // edges, swept), so the side it faces is not read.
                 if (edgeTolerance(h) > 0 || vertexTolerance(h.vertex) > 0) { clean = false; break; }
                 if (h.curve.type !== 'line') {
+                    curved.add(face);
                     // An edge that cannot be sampled (a trim whose host
                     // does not resolve) is rule 15's to report.
                     let smp: Vector3[];
@@ -119,7 +121,11 @@ export function checkCoplanarFold(
     };
     const lies = (fa: Face, na: Vector3, fb: Face, nb: Vector3): boolean => {
         const pa = samples.get(fa)!, pb = samples.get(fb)!;
-        return Math.min(offPlane(pb, pa, na), offPlane(pa, pb, nb)) <= linearTol();
+        // (A shallow arc's swept wall leaves its own plane by more than that:
+        // the flat wall on the arc's chord has the same four corners, and
+        // the two are a thin tube, not a fold.)
+        const flat = (f: Face, pts: readonly Vector3[], n: Vector3): boolean => !curved.has(f) || offPlane(pts, pts, n) <= linearTol();
+        return (flat(fa, pa, na) && offPlane(pb, pa, na) <= linearTol()) || (flat(fb, pb, nb) && offPlane(pa, pb, nb) <= linearTol());
     };
     // A crease of an open paper sheet folded shut (±180°) is a state
     // Fold commits (ADR-123 ruling 13): rule 36 passes its stacks, and
