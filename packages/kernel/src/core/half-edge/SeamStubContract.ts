@@ -557,6 +557,12 @@ export function snapTolerantCorners(
  * its band: the piece of a cut across a sliver narrower than the band,
  * Thingi10K 61201). Two curves leaving a corner tangent to each other stay
  * that close over a length the band cannot tell apart from one curve.
+ * Tangent, `h` leaves the other by the square of its length; crossing it
+ * at an angle, by its length: so it is held to the band shrunk by the
+ * band over its length (a cut 4 bands long leaving a patch edge at a
+ * small angle, half a band off it at its far end, is a cut: ABC 0007
+ * 00072399; the tangent piece of fuzz hunt fb9ff3ce53 lies on the rim to
+ * 1e-5 of the band).
  */
 function runsAlong(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
     const length = originOf(h).position.distanceTo(h.vertex.position);
@@ -565,7 +571,7 @@ function runsAlong(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
         for (const g of collectVertexRing(v, mesh.halfEdges.size + 1, 'runsAlong')) {
             if (g === h || g === h.twin || !g.twin || g.vertex.position.distanceTo(v.position) <= length) continue;
             const r = tol + tubeOf(h) + tubeOf(g);
-            if (length > 2 * r && pts.every((p) => edgeHolds(mesh, g, p, r))) return true;
+            if (length > 2 * r && pts.every((p) => edgeHolds(mesh, g, p, (r * r) / length))) return true;
         }
     }
     return false;
