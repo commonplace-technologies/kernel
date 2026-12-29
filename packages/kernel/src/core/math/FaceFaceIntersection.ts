@@ -118,7 +118,7 @@ import { pointLike, segDistance2 } from './CurveExtent';
 import { intersectPlaneFaceModel } from './PlaneFaceIntersection';
 import { circleCornerEnds } from './SphereTorusSection';
 import { TANGENT_SIN, PARAM_EPS, betweenNodes, coord, evAt, inDomains, node, seedSolve, sinAt, traceBranch, type Branch, type MarchPair, type Node4 } from './FaceMarch';
-import { endOnRim } from './FaceMarchRim';
+import { endOnRim, settleRimEnds } from './FaceMarchRim';
 import { coaxialParallels, offSection, offSurfaceTracks, oneSphereOrTorus, revolutionCoords } from './CoaxialRevolution';
 import { equalCylinderPlanes } from './EqualCylinders';
 import { keepsClearOf } from './OverlapCurveReach';
@@ -766,7 +766,7 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
             }
             if (!traceBranches) continue;
             if (distanceToBranches(P, all) <= L / 4 || distanceToBranches(P, dropped) <= L / 4) continue;
-            const br = traceBranch(cx, node(x, P));
+            const br = settleRimEnds(cx, traceBranch(cx, node(x, P)));
             const far = br.nodes.length >= 2 && br.nodes[0].P.distanceTo(br.nodes[br.nodes.length - 1].P) > L;
             const crossing = br.closed || (far && br.ends?.every((k) => k === 'boundary'));
             if (fine && !(crossing && br.nodes.every((n) => sinAt(evAt(cx, n)) >= FINE_CROSSING_SIN))) { dropped.push(br); continue; }
@@ -863,7 +863,14 @@ function solveThrough(cx: MarchCtx, { point: P, band }: NonNullable<FaceFaceCurv
     const a = projectToSurface(cx.SA, P), b = projectToSurface(cx.SB, P);
     const sd = seedSolve(cx, { u: a.u, v: a.v, s: b.u, t: b.v }), e = evAt(cx, sd.x);
     if (!(sd.res <= cx.tol) || !inDomains(cx, sd.x, PARAM_EPS) || sinAt(e) <= TANGENT_SIN) return none;
-    const seed = node(sd.x, e.PA), br = traceBranch(cx, seed), n = br.nodes, last = n.length - 1;
+    let seed = node(sd.x, e.PA);
+    const br = settleRimEnds(cx, traceBranch(cx, seed)), n = br.nodes;
+    // Traced from a point a rounding short of an end (the seed solved onto a rim): the two are one node, and no step to read a rim by.
+    for (const [end, by] of [[() => 0, 1], [() => n.length - 1, -1]] as const) while (!br.closed && n.length > 2 && n[end()].P.distanceTo(n[end() + by].P) <= cx.tol) {
+        const [cut] = n.splice(end() + by, 1);
+        if (cut === seed) seed = n[end()];
+    }
+    const last = n.length - 1;
     if (last < 1) return none;
     const start = br.closed ? 'free' : endOnRim(cx, n[1], n[0], band), end = br.closed ? 'free' : endOnRim(cx, n[last - 1], n[last], band);
     if (!start || !end) return none;
@@ -920,12 +927,12 @@ function faceFaceCurvesCounted(f: Face, g: Face, opts: FaceFaceCurvesOptions, co
     const scale = Math.max(A.scale, B.scale, TINY);
     const tol = opts.tol ?? INCIDENCE_REL * scale;
     let out: Answer;
-    if (opts.through) out = A.surf && B.surf ? solveThrough({ A, B, SA: A.surf, SB: B.surf, tol, scale }, opts.through) : { curves: [], contacts: [], overlap: null, method: 'march', certified: true };
+    if (opts.through) out = A.surf && B.surf ? solveThrough({ A, B, SA: A.surf, SB: B.surf, tol, scale, onOutline: [nearBoundary(A, tol), nearBoundary(B, tol)] }, opts.through) : { curves: [], contacts: [], overlap: null, method: 'march', certified: true };
     else if (A.plane) out = solveFlat(A, B, true, tol);
     else if (B.plane) out = solveFlat(A, B, false, tol);
     else if (oneSphereOrTorus(A.m, B.m, tol)) out = { curves: [], contacts: [], overlap: buildOverlap(A, B, tol), method: 'march', certified: true }; // one surface: the overlap
     else {
-        const cx: MarchCtx = { A, B, SA: A.surf!, SB: B.surf!, tol, scale };
+        const cx: MarchCtx = { A, B, SA: A.surf!, SB: B.surf!, tol, scale, onOutline: [nearBoundary(A, tol), nearBoundary(B, tol)] };
         out = solveSections(A, B, coaxialParallels(A.m, B.m, tol), tol, !!A.m.grid) ?? solveRails(A, B, tol, stats, cx) ?? solveSections(A, B, coaxialParallels(A.m, B.m, tol, true), tol) ?? solveMarch(cx);
     }
     return {

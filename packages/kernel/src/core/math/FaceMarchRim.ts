@@ -4,7 +4,7 @@
  * @internal
  */
 import { projectToSurface } from './CurveSurfaceSolve';
-import { betweenNodes, bounds, coord, evAt, node, withCoord, type MarchPair, type Node4 } from './FaceMarch';
+import { betweenNodes, bounds, coord, evAt, node, onSharedRim, sinAt, TANGENT_SIN, withCoord, type Branch, type MarchPair, type Node4 } from './FaceMarch';
 
 /** Samples along a rim searched for the point where the two surfaces are tangent, and halvings that refine it. */
 const RIM_SAMPLES = 64, RIM_HALVINGS = 60;
@@ -41,7 +41,8 @@ export function endOnRim(cx: MarchPair, x: Node4, y: Node4, band: number): { fro
     };
     // A step so short that every point of it is within the band is read as a longer one.
     const step = x.P.distanceTo(y.P), reach = step > 0 ? (coord(x, free) - cy) * Math.max(1, SHORT_STEP * band / step) : 0, half = cy + reach / 2;
-    if (reach === 0 || read(lim ? Math.min(lim[1], Math.max(lim[0], half)) : half).res > band) return 'free';
+    const stands = reach === 0 ? Infinity : read(lim ? Math.min(lim[1], Math.max(lim[0], half)) : half).res;
+    if (stands > band) return 'free';
     // From one reach short of `y` to one past `x`: the change of sense nearest `x`.
     const c = (k: number) => { const w = cy + reach * (3 * k / RIM_SAMPLES - 1); return lim ? Math.min(lim[1], Math.max(lim[0], w)) : w; };
     const turns = Array.from({ length: RIM_SAMPLES + 1 }, (_, k) => read(c(k)).turn), off = (k: number) => Math.abs(c(k) - coord(x, free));
@@ -54,7 +55,8 @@ export function endOnRim(cx: MarchPair, x: Node4, y: Node4, band: number): { fro
     } else {
         // It may only touch 0 there: where it is least, by ternary search. The link below says whether the surfaces meet there.
         const least = turns.reduce((m, t, k) => (Math.abs(t) < Math.abs(turns[m]) ? k : m), 0);
-        if (least === 0 || least === RIM_SAMPLES) return null;
+        // Neither, the surfaces crossing at `y` and the rim leaving the other one: a plain crossing, within the band only because the step is short (a cut 0.01 deep).
+        if (least === 0 || least === RIM_SAMPLES) return stands > cx.tol && sinAt(evAt(cx, y)) > TANGENT_SIN ? 'free' : null;
         [lo, hi] = [c(least - 1), c(least + 1)];
         for (let h = 0; h < RIM_HALVINGS; h++) {
             const [m, n] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
@@ -70,4 +72,26 @@ export function endOnRim(cx: MarchPair, x: Node4, y: Node4, band: number): { fro
     }
     const mid = from.P.clone().lerp(to.n.P, 0.5);
     return [to.res, projectToSurface(cx.SA, mid, from).dist, projectToSurface(cx.SB, mid, { u: from.s, v: from.t }).dist].every((d) => d <= band) ? { from, to: to.n } : null;
+}
+
+/**
+ * `b` with each end that lies on a rim both faces hold, the surfaces tangent
+ * there, moved to the point of the rim where they are (`endOnRim`). Beside
+ * it the two surfaces are so nearly one that a step's own solve may stop
+ * anywhere within the square root of the tolerance: nodes that near the end
+ * are left out.
+ * @internal
+ */
+export function settleRimEnds(cx: MarchPair, b: Branch): Branch {
+    if (!b.ends) return b;
+    let nodes = b.nodes;
+    for (const last of [false, true]) {
+        const n = last ? [...nodes].reverse() : nodes, y = n[0];
+        if (!onSharedRim(cx, y, y.P) || sinAt(evAt(cx, y)) > TANGENT_SIN) continue;
+        const near = Math.sqrt(cx.tol * cx.scale), k = n.findIndex((q) => q.P.distanceTo(y.P) > near);
+        const end = k > 0 ? endOnRim(cx, n[k], y, cx.tol) : null;
+        if (!end || end === 'free' || end.to.P.distanceTo(y.P) > near) continue;
+        nodes = last ? [...n.slice(k).reverse(), end.to] : [end.to, ...n.slice(k)];
+    }
+    return nodes === b.nodes ? b : { ...b, nodes };
 }
