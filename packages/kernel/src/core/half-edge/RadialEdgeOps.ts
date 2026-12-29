@@ -2209,7 +2209,7 @@ export const RADIAL_EDGE_OPS = {
     otherUsesRunningAs, splitOtherUses, otherUsesThrough, mergeOneUse,
     radialCounts, radialCells, checkRadialCounts, partCountViolations, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
     closedWithAttachedSheets, closedShellFaces, closedShellsCopy, splitAttachedSheets, carryAttachedSheets,
-    joinOverlap, pairAs,
+    joinOverlap, pairAs, refanByFaces,
 };
 
 registerRadialEdgeOps(RADIAL_EDGE_OPS);
