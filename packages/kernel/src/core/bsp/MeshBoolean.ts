@@ -403,6 +403,20 @@ function tryExact(
 }
 
 /**
+ * `op` of `sheet`, an open sheet, and the closed solid `tool`, by the exact
+ * engine alone (`PrepareExactOptions.openA`), at the operands' weld. Never
+ * throws.
+ * @internal
+ */
+export function sheetBooleanExactly(sheet: HalfEdgeMesh, tool: HalfEdgeMesh, op: 'union' | 'difference'): { ok: true; mesh: HalfEdgeMesh } | { ok: false; detail: string } {
+    const engine = exactEngine;
+    const skip = engine ? engine.exactBooleanSkipReason(sheet, tool, op) : 'not-loaded';
+    if (!engine || skip) return { ok: false, detail: `skip:${skip}` };
+    const r = withOperandWeld([sheet, tool], () => engine.exactBoolean(sheet, tool, op, { openA: true }));
+    return r.kind === 'refused' ? { ok: false, detail: `${r.stage}:${r.reason} ${r.message}` } : { ok: true, mesh: r.mesh };
+}
+
+/**
  * Shared core: tessellate → build trees → recombine → assemble → gate.
  *
  * @param a Operand A (the minuend for difference). Must be a closed
