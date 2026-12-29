@@ -257,9 +257,9 @@ function boundaryEnd(cx: MarchPair, x: X4, x1: X4, nearer = false): Node4 | 'nea
     const roots = [1, 0.75, 0.5, 0.25].map((f) => newton(cx, withCoord(at(best.lam * f), best.i, best.bound), { fix: best.i })).map((q) => (q && q.res <= cx.tol && inDomains(cx, q.x, PARAM_EPS) ? q : null));
     const first = roots.find((q) => !!q), r = first && roots.filter((q): q is NonNullable<typeof q> => !!q && ahead(q) >= 0 && q.P.distanceTo(first.P) > Math.sqrt(cx.tol * cx.scale)).reduce((m, q) => (ahead(q) < ahead(m) ? q : m), first);
     if (!r) return null;
-    // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53), while the walk can still step nearer (a root far past the step, as between nearly tangent lofts, is left as it was).
+    // The last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53), while the walk can still step nearer (a root far past the step, as between nearly tangent lofts, is left as it was). A short span too: a curve turning sharply at the bound is solved between its nodes onto its branch past the bound (a rod's cut turning 79 degrees at a ring patch's edge, 1.4e-4 off the patch: fuzz hunt fb9ff3ce53).
     const d = r.P.clone().sub(p0), turned = (y: X4) => { const T = tangentOf(evAt(cx, y)); return !!T && Math.abs(T.dot(d)) < MAX_TURN_COS * d.length(); };
-    if (nearer && d.length() > STEP_FRACTION * cx.scale / 8 && d.length() <= 2 * p0.distanceTo(evAt(cx, x1).PA) && (turned(x) || turned(r.x))) return 'nearer';
+    if (nearer && d.length() <= 2 * p0.distanceTo(evAt(cx, x1).PA) && (turned(x) || turned(r.x))) return 'nearer';
     const y = clampDomains(cx, r.x);
     return node(y, evAt(cx, y).PA);
 }
