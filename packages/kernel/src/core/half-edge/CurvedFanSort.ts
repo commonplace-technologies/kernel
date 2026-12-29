@@ -43,6 +43,7 @@ import { getPlanarityRel } from './useExactTopology';
 import { incidentFaceCornerArea } from './FanGeometry';
 import * as libm from '../math/fdlibm';
 import { bendsIntoWedge } from './WedgeSide';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 
 /** A wire standing further off every candidate surface than this (sin 45°) is not placed here. */
 const MAX_OFF_SURFACE = Math.SQRT1_2;
@@ -298,6 +299,7 @@ export function curvedFanOrder(
         for (const sec of sectors) {
             const off = Math.abs(t.dot(sec.normal));
             if (off > MAX_OFF_SURFACE) continue;
+            if (leavesFlatFace(ctx, w, chain[sec.at].face!, sec.normal)) continue;
             let ang = ccwAngle(sec.a, t, sec.normal);
             if (!Number.isFinite(ang)) continue;
             // Along a side of the wedge, closer than the tangent's own lean
@@ -326,4 +328,19 @@ export function curvedFanOrder(
         for (const b of buckets[i].sort((p, q) => p.key - q.key)) order.push(b.wire);
     }
     return order;
+}
+
+/**
+ * Whether the wire `w` leaves the plane of the flat `face`: a point along
+ * it lies off that plane by more than the face's flatness band. A wire
+ * leaving `v` along the rim of a flat cap, tangent to it there, lies on the
+ * curved side beside the cap and not on the cap, which its tangent alone
+ * cannot tell (a cone's top rim touching a cylinder's wall inside its end:
+ * fuzz hunt fb9ff3ce53).
+ */
+function leavesFlatFace(ctx: CurvedFanContext, w: HalfEdge, face: Face, n: Vector3): boolean {
+    if (face.surface.kind !== 'planar' || !w.vertex || !w.twin?.vertex) return false; // a wire known by its direction alone
+    const pts = sampleHalfEdgeUniform(w, 4, ctx.mesh), at = ctx.v.position;
+    const band = planarityBand(scaleFor(pts), getPlanarityRel());
+    return pts.some((p) => Math.abs(p.clone().sub(at).dot(n)) > band);
 }
