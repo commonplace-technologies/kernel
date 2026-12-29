@@ -16,9 +16,8 @@
  * are drawn after the solid.
  * @internal
  */
-import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { tessellateHalfEdge } from './EdgeTessellation';
+import { computeFaceFlux } from './FaceArea';
 import { hasRails } from './FaceSurface';
 import { claimHalfEdges, setLoopRoot, threadLoops } from './LinkSplice';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
@@ -142,14 +141,11 @@ function facingIn(mesh: HalfEdgeMesh, shell: ReadonlySet<Face>, edges: readonly 
             else if (turned.get(face) !== want) return null;
         }
     }
+    // (By each face's own shape: fans of triangles read a twisted face by
+    // one diagonal, which can leave the shell no volume at all.)
     const from = first.outerLoop!.vertex.position;
     let volume = 0;
-    for (const f of shell) {
-        for (const loop of loopsOf(mesh, f)) {
-            const points = loop.flatMap((h) => tessellateHalfEdge(h, undefined, mesh).slice(0, -1)).map((p) => new Vector3().subVectors(p, from));
-            for (let i = 1; i + 1 < points.length; i++) volume += (turned.get(f) ? -1 : 1) * points[0].dot(points[i].clone().cross(points[i + 1]));
-        }
-    }
+    for (const f of shell) volume += (turned.get(f) ? -1 : 1) * computeFaceFlux(mesh, f, from);
     return new Set([...shell].filter((f) => turned.get(f) !== volume < 0));
 }
 
