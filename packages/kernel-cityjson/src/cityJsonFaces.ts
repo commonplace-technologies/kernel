@@ -13,11 +13,8 @@ import type { ImportDefinition, ImportFace, Vec3 } from '@commonplace-technologi
 import { APPROXIMATION_REL, IO_LENGTH_FLOOR, hypot3, triangulateRings } from '@commonplace-technologies/kernel/step-support';
 
 /**
-
  * What {@link flatFaces} changed.
-
  * @internal
-
  */
 export interface FlatFaceCounts {
     /** Surfaces split into triangles because they bend. */

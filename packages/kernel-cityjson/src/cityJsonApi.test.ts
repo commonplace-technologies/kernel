@@ -188,6 +188,7 @@ describe('readCityJson', () => {
         const degrees = await refusal({ type: 'CityJSON', version: '2.0', metadata: { referenceSystem: 'https://www.opengis.net/def/crs/EPSG/0/4979' }, CityObjects: {}, vertices: [] });
         expect(degrees.code).toBe('rejected');
         expect(degrees.message).toMatch(/degrees/);
+        expect((await refusal({ type: 'CityJSON', version: '1.1', metadata: { referenceSystem: 'urn:ogc:def:crs:EPSG::4326' }, CityObjects: {}, vertices: [] })).code).toBe('rejected');
         const missing = boxes([[0, 0, 0]], 1000);
         missing.vertices.pop();
         expect((await refusal(missing)).message).toMatch(/vertex 7/);

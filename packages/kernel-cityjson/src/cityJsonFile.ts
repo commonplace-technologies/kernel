@@ -34,20 +34,14 @@ function fail(said: Said): never {
 }
 
 /**
-
  * A semantic surface's type (`RoofSurface`), or null where the file gives none.
-
  * @internal
-
  */
 export type SurfaceType = string | null;
 
 /**
-
  * One body of a city object as read: the definition it builds and where it stands.
-
  * @internal
-
  */
 export interface ReadGeometry {
     /** The geometry's type as the file states it (`Solid`, `MultiSurface`, `GeometryInstance`). */
@@ -61,11 +55,8 @@ export interface ReadGeometry {
 }
 
 /**
-
  * A city object as read.
-
  * @internal
-
  */
 export interface ReadObject {
     readonly id: string;
@@ -77,11 +68,8 @@ export interface ReadObject {
 }
 
 /**
-
  * The file read.
-
  * @internal
-
  */
 export interface ReadCityJson {
     readonly version: string;
@@ -103,11 +91,8 @@ export interface ReadCityJson {
 }
 
 /**
-
  * How to read.
-
  * @internal
-
  */
 export interface CityJsonReadSpec {
     /** The level of detail to read; each object's highest when left out. */
@@ -133,16 +118,17 @@ const RECORD_SEPARATOR = String.fromCharCode(0x1e);
 const GEOGRAPHIC_EPSG = new Set([4326, 4258, 4269, 4283, 4617, 4937, 4979, 4936, 7843, 7844, 6318, 6319, 4167, 4959, 4490, 4612, 6668]);
 
 /**
-
  * The EPSG code a reference system's URL, URN or name carries, or null.
-
  * @internal
-
  */
 export function epsgCode(crs: string | null): number | null {
     if (!crs) return null;
-    const m = /EPSG\D*?(?:\d+\D+)??(\d+)\s*$/i.exec(crs);
-    return m ? Number(m[1]) : null;
+    // The code is the number the name ends with (EPSG:7415, …/EPSG/0/7415, urn:ogc:def:crs:EPSG::7415), read without a regular expression.
+    if (!crs.toUpperCase().includes('EPSG')) return null;
+    const text = crs.trimEnd();
+    let start = text.length;
+    while (start > 0 && text.charCodeAt(start - 1) >= 48 && text.charCodeAt(start - 1) <= 57) start--;
+    return start < text.length ? Number(text.slice(start)) : null;
 }
 
 type Json = Record<string, unknown>;
