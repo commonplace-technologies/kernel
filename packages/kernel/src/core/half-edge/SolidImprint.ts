@@ -122,7 +122,7 @@ import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from '.
 import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, offFaceOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
 import { failsOnlyOverCap } from './ImprintOverCap'; import { dropStaleTrims } from './ParametricTrimEval';
 import { adoptCoincidentOn } from './ImprintOnPairs';
-import { contractCrossedSeams, contractSeamStubs, snapTolerantCorners, dropPairedCopies, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
+import { contractCrossedSeams, contractSeamStubs, contractTangentCorners, snapTolerantCorners, dropPairedCopies, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { snapCornersBothWays } from './CornerOnFace';
@@ -681,11 +681,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     };
     const reseam = () => { [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; return pair(); };
     let { partners, lonelyA, lonelyB } = pair();
-    // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is contracted, and the
-    // seams paired again; then partnered seams whose ends are one corner solved twice (the partners map one vertex onto two), on both operands.
+    // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is contracted, and the seams paired again; then partnered seams whose ends are one corner solved twice (the partners map one vertex onto two), on both operands.
     const stubs = () => contractSeamStubs(a, lonelyA, seamA, seamB, tol, partners) + contractSeamStubs(b, lonelyB, seamB, seamA, tol, partners.map((p) => ({ a: p.b, b: p.a })));
     if ((lonelyA.length > 0 || lonelyB.length > 0) && stubs() > 0) ({ partners, lonelyA, lonelyB } = pair());
     if (contractCrossedSeams(a, b, partners, { a: lonelyA, b: lonelyB }, tol) > 0) ({ partners, lonelyA, lonelyB } = pair());
+    if (contractTangentCorners(a, b, partners, { a: lonelyA, b: lonelyB }, tol, { a: testA.on, b: testB.on }) > 0) { memoA.clear(); memoB.clear(); ({ partners, lonelyA, lonelyB } = reseam()); } // one touch solved as several corners
     const dropCopies = () => dropPairedCopies(a, lonelyA, b, partners.map((p) => p.b), tol) + dropPairedCopies(b, lonelyB, a, partners.map((p) => p.a), tol);
     if (dropCopies() > 0) ({ partners, lonelyA, lonelyB } = pair()); // before a copy is laid on the other solid
     // A tolerant seam over walls narrower than it is long, laid across each (`SeamOverWalls.ts`); then a tongue or strip one operand has two sides of and the other one edge (`TongueTips.ts`).
