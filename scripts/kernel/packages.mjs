@@ -58,6 +58,7 @@ export const PACKAGES_BESIDE = Object.freeze([
     record('stl', 'STL'),
     record('dxf', 'DXF'),
     record('civil', 'civil'),
+    record('cityjson', 'CityJSON'),
 ]);
 
 /** The MCP server package, built last: it imports the kernel, STEP and STL packages by name. */

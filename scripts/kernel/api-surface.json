@@ -1,6 +1,11 @@
 {
   "$comment": "The kernel packages' public surface: each name an entry exports, with its tier and the file that declares it. Written by `node scripts/kernel/check-api.mjs --write`; `npm run check:api` fails when the entries differ from it, so a change to the API shows here in review.",
   "surface": {
+    "packages/kernel-cityjson/src/index.ts CityJsonBody": "experimental packages/kernel-cityjson/src/cityJsonApi.ts",
+    "packages/kernel-cityjson/src/index.ts CityJsonObject": "experimental packages/kernel-cityjson/src/cityJsonApi.ts",
+    "packages/kernel-cityjson/src/index.ts CityJsonReadOptions": "experimental packages/kernel-cityjson/src/cityJsonApi.ts",
+    "packages/kernel-cityjson/src/index.ts CityJsonReadResult": "experimental packages/kernel-cityjson/src/cityJsonApi.ts",
+    "packages/kernel-cityjson/src/index.ts readCityJson": "experimental packages/kernel-cityjson/src/cityJsonApi.ts",
     "packages/kernel-civil/src/index.ts Alignment": "experimental packages/kernel/src/core/civil/alignment.ts",
     "packages/kernel-civil/src/index.ts AlignmentInput": "experimental packages/kernel/src/core/civil/alignment.ts",
     "packages/kernel-civil/src/index.ts CantAngles": "experimental packages/kernel/src/core/civil/horizontal.ts",

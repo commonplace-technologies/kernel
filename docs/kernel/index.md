@@ -17,8 +17,9 @@ with no native code and no server:
   (FOLD crease patterns and folded states),
   `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
   triangle mesh came from recovered, and `paperFit` from a mesh to paper
-  pieces) and `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
-  in and out).
+  pieces), `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
+  in and out) and `@commonplace-technologies/kernel-cityjson` (CityJSON
+  import: a city's buildings and terrain, as site context).
 - `@commonplace-technologies/kernel-civil`: road, rail and path
   alignments, evaluated exactly.
 - `@commonplace-technologies/kernel-mcp`: an MCP server that lets an AI
@@ -76,8 +77,9 @@ from its test corpus today:
 [STEP](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-step/EXPECTATIONS.md),
 [IFC](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-ifc/EXPECTATIONS.md),
 [FOLD](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md),
-[STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md) and
-[DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md).
+[STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md),
+[DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md) and
+[CityJSON](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-cityjson/EXPECTATIONS.md).
 
 The package README (`packages/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed

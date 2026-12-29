@@ -31,7 +31,7 @@ if (!force && existsSync(OUT) && statSync(OUT).mtimeMs > Math.max(newest(join(RO
 
 rmSync(TMP, { recursive: true, force: true });
 const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
-for (const config of ['config/tsconfig.kernel.build.json', 'config/tsconfig.kernel-step.build.json', 'config/tsconfig.kernel-ifc.build.json', 'config/tsconfig.kernel-fold.build.json', 'config/tsconfig.kernel-stl.build.json', 'config/tsconfig.kernel-dxf.build.json', 'config/tsconfig.kernel-civil.build.json']) {
+for (const config of ['config/tsconfig.kernel.build.json', 'config/tsconfig.kernel-step.build.json', 'config/tsconfig.kernel-ifc.build.json', 'config/tsconfig.kernel-fold.build.json', 'config/tsconfig.kernel-stl.build.json', 'config/tsconfig.kernel-dxf.build.json', 'config/tsconfig.kernel-civil.build.json', 'config/tsconfig.kernel-cityjson.build.json']) {
     // One root for every package, so the declarations' relative imports agree; the keys below drop the package folders.
     execFileSync(process.execPath, [tsc, '-p', config, '--outDir', TMP, '--rootDir', ROOT], { cwd: ROOT, stdio: 'inherit' });
 }
@@ -55,7 +55,7 @@ const specFrom = (fromKey, toKey) => {
     return r.startsWith('.') ? r : `./${r}`;
 };
 const files = {};
-const todo = ['kernel', 'kernel-step', 'kernel-ifc', 'kernel-fold', 'kernel-stl', 'kernel-dxf', 'kernel-civil']
+const todo = ['kernel', 'kernel-step', 'kernel-ifc', 'kernel-fold', 'kernel-stl', 'kernel-dxf', 'kernel-civil', 'kernel-cityjson']
     .map((p) => join(TMP, p === 'kernel' ? 'packages/kernel/src/kernel/index.d.ts' : `packages/${p}/src/index.d.ts`));
 while (todo.length > 0) {
     const path = todo.pop();

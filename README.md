@@ -48,14 +48,19 @@ an AI agent use them:
     export for flat drawings. A paper pattern or a drawn view goes to a
     laser cutter or CNC router with its true arcs, ellipses and splines;
     a drawing read in becomes faces to push into solids.
+  - `@commonplace-technologies/kernel-cityjson`
+    ([`packages/kernel-cityjson/src/`](packages/kernel-cityjson/README.md)): CityJSON
+    import. A city's buildings and terrain come in as site context, each
+    body placed exactly however far it stands from the map's origin.
 
   Each add-on has a "What to expect" page that says, in plain terms, what
   it reads and writes, what it changes or refuses, and how it is tested:
   [STEP](packages/kernel-step/EXPECTATIONS.md),
   [IFC](packages/kernel-ifc/EXPECTATIONS.md),
   [FOLD](packages/kernel-fold/EXPECTATIONS.md),
-  [STL](packages/kernel-stl/EXPECTATIONS.md) and
-  [DXF](packages/kernel-dxf/EXPECTATIONS.md).
+  [STL](packages/kernel-stl/EXPECTATIONS.md),
+  [DXF](packages/kernel-dxf/EXPECTATIONS.md) and
+  [CityJSON](packages/kernel-cityjson/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
   ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
   path alignments as IFC 4.3 states them (straights, arcs and transition
