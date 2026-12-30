@@ -52,6 +52,10 @@ an AI agent use them:
     ([`packages/kernel-3dm/src/`](packages/kernel-3dm/README.md)): Rhino
     `.3dm` import and export, on exact NURBS surfaces and curves, through
     McNeel's rhino3dm.
+  - `@commonplace-technologies/kernel-3mf`
+    ([`packages/kernel-3mf/src/`](packages/kernel-3mf/README.md)): 3MF
+    export for 3D printing, each model a named part, with its unit and
+    face colors.
 
   Each add-on has a "What to expect" page that says, in plain terms, what
   it reads and writes, what it changes or refuses, and how it is tested:
@@ -59,8 +63,9 @@ an AI agent use them:
   [IFC](packages/kernel-ifc/EXPECTATIONS.md),
   [FOLD](packages/kernel-fold/EXPECTATIONS.md),
   [STL](packages/kernel-stl/EXPECTATIONS.md),
-  [DXF](packages/kernel-dxf/EXPECTATIONS.md) and
-  [3DM](packages/kernel-3dm/EXPECTATIONS.md).
+  [DXF](packages/kernel-dxf/EXPECTATIONS.md),
+  [3DM](packages/kernel-3dm/EXPECTATIONS.md) and
+  [3MF](packages/kernel-3mf/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
   ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
   path alignments as IFC 4.3 states them (straights, arcs and transition
@@ -122,14 +127,15 @@ with interop add-ons for STEP
 ([`kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step)),
 IFC ([`kernel-ifc`](https://www.npmjs.com/package/@commonplace-technologies/kernel-ifc)),
 FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold)),
-STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl))
-DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf))
-and Rhino 3DM ([`kernel-3dm`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3dm)),
+STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl)),
+DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
+Rhino 3DM ([`kernel-3dm`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3dm))
+and 3MF ([`kernel-3mf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3mf)),
 an add-on for road and rail alignments
 ([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all nine is released each Friday: see
+A new version of all ten is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web

@@ -59,7 +59,8 @@ projection: convert survey coordinates to a local frame first.
 ## Reading LandXML
 
 `readLandXml` reads a LandXML 1.2 file (and InfraModel, its Finnish
-profile): its terrain surfaces, its alignments and its named points.
+profile): its terrain surfaces, alignments, named points, plan features,
+parcels and pipe networks.
 
 ```ts
 import { readLandXml } from '@commonplace-technologies/kernel-civil';
@@ -67,9 +68,12 @@ import { readLandXml } from '@commonplace-technologies/kernel-civil';
 const site = await readLandXml(bytes);
 if (!site.ok) throw new Error(site.error.message);
 
-site.surfaces;    // [{ name, model, matrix }]: each TIN, placed by its matrix
-site.alignments;  // [{ name, alignment }] or [{ name, alignment: null, refused }]
-site.points;      // [{ name, code, description, position }]
+site.surfaces;     // [{ name, model, matrix, boundaries, points }]: each TIN or grid, placed by its matrix
+site.alignments;   // [{ name, alignment, profiles, sections, superelevation }], alignment null and refused if not read
+site.points;       // [{ name, code, description, position }]
+site.features;     // [{ name, model, matrix }]: each plan feature's lines and arcs
+site.parcels;      // [{ name, model, matrix }]: each parcel's outline and face
+site.pipeNetworks; // [{ name, kind, pipes, structures }]: each pipe and structure a solid
 site.origin;      // [east, north, height], in the file's unit
 site.unit;        // 'meter', 'foot', 'USSurveyFoot', …
 site.crs;         // 'EPSG:3067', as the file states it, or null
@@ -89,15 +93,38 @@ site.ledger;      // what was kept, changed and left out
 - **Surfaces.** Each TIN becomes a model about its own center, with a
   matrix that places it. Triangles lying in one plane are joined, except
   across a breakline, which stays an edge. Hidden triangles are left out
-  and counted. A grid surface is not read, and is counted.
+  and counted. A grid surface's cells are kept whole where their four
+  corners lie in one plane; any other cell is split along its shorter
+  diagonal, and the ledger counts those. A surface's boundaries come back
+  as lines, and its data points as points.
 - **Alignments.** Lines, arcs and spirals (clothoid, cubic parabola, Bloss,
   cosine, sine and biquadratic, which LandXML names for the Helmert curve)
   become the same alignment `alignmentFromDesign` builds, with the file's
   start station and station equations. The first design profile becomes
   its vertical layout: grades between PVIs, with symmetric and
-  unsymmetric parabolas and circular arcs. An alignment that can't be read
-  exactly comes back with `alignment: null` and a sentence saying why;
-  the rest of the file is still read.
+  unsymmetric parabolas and circular arcs. Every profile, the first
+  included, also comes back in `profiles`, as its own alignment: a design
+  profile with its curves, a ground profile as straight grades between its
+  points. Cross sections are placed upright across the alignment at their
+  stations, offsets positive to the right. Superelevation is returned as
+  the file states it, in rise over run at its stations, not turned into
+  cant: the file does not give the lane widths and normal crown that would
+  take. An alignment that can't be read exactly comes back with
+  `alignment: null` and a sentence saying why; the rest of the file is
+  still read.
+- **Plan features and parcels.** Lines and arcs are drawn as they are
+  stated; a parcel's closed outline also makes its face. A spiral is
+  refused: the kernel draws lines and arcs, and a spiral is neither.
+- **Pipe networks.** A round structure is a cylinder from its sump to its
+  rim. A pipe runs from its invert at one structure's center to its invert
+  at the other's: round, box and oval pipes as solids as wide as their
+  outside, an open channel as its section, the room the water has. Sizes
+  are read in the units the file states for them. A connection, a point
+  where pipes only join, is kept as that point. A box structure (its
+  direction is written in conventions that differ between programs), an
+  egg-shaped pipe (its height and span don't fix its shape) and a curved
+  pipe are refused, and so is a section larger than its pipe is long,
+  which means the file states the wrong unit.
 
 LandXML states each segment by its points and its length and radii, and
 the two need not agree to the last digit. The reader builds each segment

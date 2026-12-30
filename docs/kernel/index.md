@@ -18,8 +18,9 @@ with no native code and no server:
   `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
   triangle mesh came from recovered, and `paperFit` from a mesh to paper
   pieces), `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
-  in and out) and `@commonplace-technologies/kernel-3dm` (Rhino `.3dm`,
-  in and out).
+  in and out), `@commonplace-technologies/kernel-3dm` (Rhino `.3dm`,
+  in and out) and `@commonplace-technologies/kernel-3mf` (3MF out, for
+  3D printing).
 - `@commonplace-technologies/kernel-civil`: road, rail and path
   alignments, evaluated exactly.
 - `@commonplace-technologies/kernel-mcp`: an MCP server that lets an AI
@@ -79,8 +80,9 @@ from its test corpus today:
 [FOLD](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md),
 [STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md),
 [DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md),
-[LandXML](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-civil/EXPECTATIONS.md) and
-[3DM](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3dm/EXPECTATIONS.md).
+[3DM](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3dm/EXPECTATIONS.md),
+[3MF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3mf/EXPECTATIONS.md) and
+[LandXML](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-civil/EXPECTATIONS.md).
 
 The package README (`packages/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed

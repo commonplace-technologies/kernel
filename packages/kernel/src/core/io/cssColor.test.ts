@@ -1,5 +1,5 @@
 /**
- * The STEP writer's CSS color reader (no `three`, ADR-132 §4) against
+ * The STEP and 3MF writers' CSS color reader (no `three`, ADR-132 §4) against
  * three.js r181 `Color.setStyle` read back as sRGB, on the 8-bit grid the
  * writer keeps.
  */

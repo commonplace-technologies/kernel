@@ -20,7 +20,7 @@
  * @module
  */
 import { Box3, Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
-import { cssColorToSRGB } from './cssColor';
+import { cssColorToSRGB } from '@commonplace-technologies/kernel/step-support';
 import { invertMatrix4, matrix4Determinant } from '@commonplace-technologies/kernel/step-support';
 import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import { Part21Data, stepList, stepReal, stepString } from '@commonplace-technologies/kernel/step-support';

@@ -53,6 +53,9 @@
       "@commonplace-technologies/kernel-3dm": [
         "./packages/kernel-3dm/src/index.ts"
       ],
+      "@commonplace-technologies/kernel-3mf": [
+        "./packages/kernel-3mf/src/index.ts"
+      ],
       "@commonplace-technologies/kernel-civil": [
         "./packages/kernel-civil/src/index.ts"
       ]

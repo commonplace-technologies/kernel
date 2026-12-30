@@ -50,7 +50,7 @@
   "packages/kernel-step/src/StepExporter.test.ts": 22.2,
   "packages/kernel-step/src/StepTrimExact.test.ts": 0.7,
   "packages/kernel-step/src/StepVocabulary.test.ts": 9.7,
-  "packages/kernel-step/src/cssColor.test.ts": 1,
+  "packages/kernel/src/core/io/cssColor.test.ts": 1,
   "packages/kernel-step/src/stepApi.test.ts": 0.1,
   "packages/kernel-stl/src/leftOutTriangles.test.ts": 0.1,
   "packages/kernel-stl/src/paper/paperBuildable.test.ts": 21.8,
