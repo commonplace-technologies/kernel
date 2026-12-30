@@ -1,10 +1,11 @@
-# Publishes the ten packages, @commonplace-technologies/kernel, then
+# Publishes the twelve packages, @commonplace-technologies/kernel, then
 # @commonplace-technologies/kernel-step, @commonplace-technologies/kernel-ifc,
 # @commonplace-technologies/kernel-fold, @commonplace-technologies/kernel-stl,
 # @commonplace-technologies/kernel-dxf, @commonplace-technologies/kernel-3dm,
 # @commonplace-technologies/kernel-3mf,
 # @commonplace-technologies/kernel-gltf,
-# @commonplace-technologies/kernel-civil
+# @commonplace-technologies/kernel-civil,
+# @commonplace-technologies/kernel-cityjson
 # and @commonplace-technologies/kernel-mcp,
 # to npm from a release tag.
 #
@@ -75,7 +76,7 @@ jobs:
           # run publishes the rest, so only a version that is wholly on npm
           # is refused.
           missing=0
-          for name in @commonplace-technologies/kernel @commonplace-technologies/kernel-step @commonplace-technologies/kernel-ifc @commonplace-technologies/kernel-fold @commonplace-technologies/kernel-stl @commonplace-technologies/kernel-dxf @commonplace-technologies/kernel-3dm @commonplace-technologies/kernel-3mf @commonplace-technologies/kernel-gltf @commonplace-technologies/kernel-civil @commonplace-technologies/kernel-mcp; do
+          for name in @commonplace-technologies/kernel @commonplace-technologies/kernel-step @commonplace-technologies/kernel-ifc @commonplace-technologies/kernel-fold @commonplace-technologies/kernel-stl @commonplace-technologies/kernel-dxf @commonplace-technologies/kernel-3dm @commonplace-technologies/kernel-3mf @commonplace-technologies/kernel-gltf @commonplace-technologies/kernel-civil @commonplace-technologies/kernel-cityjson @commonplace-technologies/kernel-mcp; do
             if npm view "$name@$version" version >/dev/null 2>&1; then
               echo "::notice::$name@$version is already on npm and will be skipped"
             else
@@ -97,7 +98,7 @@ jobs:
       - name: Pack
         run: |
           mkdir -p packed
-          for dir in dist-kernel dist-kernel-step dist-kernel-ifc dist-kernel-fold dist-kernel-stl dist-kernel-dxf dist-kernel-3dm dist-kernel-3mf dist-kernel-gltf dist-kernel-civil dist-kernel-mcp; do
+          for dir in dist-kernel dist-kernel-step dist-kernel-ifc dist-kernel-fold dist-kernel-stl dist-kernel-dxf dist-kernel-3dm dist-kernel-3mf dist-kernel-gltf dist-kernel-civil dist-kernel-cityjson dist-kernel-mcp; do
             (cd "$dir" && npm pkg delete private && npm pack --pack-destination ../packed)
           done
           ls -l packed
@@ -148,7 +149,7 @@ jobs:
             *-*) DIST_TAG=next ;;
             *) DIST_TAG=latest ;;
           esac
-          for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-civil kernel-mcp; do
+          for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-civil kernel-cityjson kernel-mcp; do
             if npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1; then
               echo "@commonplace-technologies/$name@$VERSION is already on npm: skipped"
               continue
@@ -174,7 +175,7 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-civil kernel-mcp; do
+          for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-civil kernel-cityjson kernel-mcp; do
             for try in $(seq 1 30); do
               npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1 && break
               [ "$try" = 30 ] && { echo "::error::@commonplace-technologies/$name@$VERSION is not on npm after 10 minutes"; exit 1; }
