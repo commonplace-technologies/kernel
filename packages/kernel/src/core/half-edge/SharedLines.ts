@@ -27,6 +27,8 @@ import { collectVertexRing, isDetachedWire, writeFanOrder } from './VertexRing';
 import { linkEdgePairAtVertex, resortVertexRingByScan } from './VertexFanSort';
 import { activeWeldTolerance } from './Cutter';
 import { retargetEnd, setOutgoing } from './LinkSplice';
+import { radialEdgeOpsOrNull } from './RadialRingCore';
+import { cornersMeet } from './TouchBand';
 
 /**
  * A shared line parted into its copies: `kept` holds the line's ids and
@@ -143,6 +145,39 @@ function weldWireCopies(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge): boolean {
     }
     mesh.deleteEntities(new Set([...(tipB0 ? [b0.id] : []), ...(tipB1 ? [b1.id] : [])]));
     return true;
+}
+
+/**
+ * A crossing of `faces` that cut only one of them, where the other is
+ * already divided along the line: each new edge between two faces joins
+ * the other's edge between two faces that runs between the same points,
+ * so the crossing is one edge with four faces round it, as where the
+ * crossing cut both (`CommitImprint`'s `joinCrossings`; decision
+ * 2026-11-28). A sheet crossing the ground along a line the ground was
+ * divided on before kept a copy of that line otherwise.
+ * @internal
+ */
+export function joinOntoUncutEdges(mesh: HalfEdgeMesh, cut: readonly { faceId: string; edges: HalfEdge[] }[], faces: readonly Face[]): void {
+    if (cut.length !== 1) return;
+    const other = faces.find((f) => f.id !== cut[0].faceId);
+    const ops = radialEdgeOpsOrNull();
+    if (!other || mesh.faces.get(other.id) !== other || !ops) return;
+    const tol = activeWeldTolerance();
+    const faced = (h: HalfEdge): boolean => mesh.halfEdges.get(h.id) === h && !!h.face && !!h.twin?.face;
+    const near = (a: Vertex, b: Vertex): boolean => cornersMeet(a, b, tol);
+    const edges = mesh.getFaceHalfEdges(other).filter(faced);
+    for (const h of cut[0].edges) {
+        if (!faced(h)) continue;
+        const g = edges.find((x) => faced(x) && (
+            (near(x.vertex, h.vertex) && near(x.twin!.vertex, h.twin!.vertex))
+            || (near(x.vertex, h.twin!.vertex) && near(x.twin!.vertex, h.vertex))));
+        if (!g) continue;
+        try {
+            ops.addEdgeUse(mesh, g, h);
+        } catch (e) {
+            if (!(e instanceof ops.EdgeUseRejection)) throw e;
+        }
+    }
 }
 
 /**
