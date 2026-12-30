@@ -26,11 +26,17 @@ import type { ArcCurve } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
 import { pointInLoopDropAxis } from './PointInLoop2D';
 import { segDistance as distanceToSegment } from '../math/CurveExtent';
+import { hasRails } from './FaceSurface';
+import { isFlatFace } from './FlatFace';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 
 const origin = (h: HalfEdge): Vertex => h.twin!.vertex;
 
 /** Arc interiors are read at this many points per arc. */
 const ARC_SAMPLES = 16;
+
+/** A twisted face is read on a grid of this many lines each way. */
+const GRID_LINES = 16;
 
 /**
  * The points of a loop of half-edges in order, an arc's interior sampled.
@@ -109,6 +115,7 @@ export function faceMeetsSheetInside(
         if (outline.length < 3) continue;
         const meets = planeMeets(outline, p, n, band);
         if (meets.some((q) => strictlyInside(poly, n, q, margin))) return true;
+        if (twistedFaceMeets(mesh, f, poly, p, n, band, margin)) return true;
         for (let i = 0; i < meets.length; i++) {
             for (let j = i + 1; j < meets.length; j++) {
                 const mids = only ? stretchMiddles(meets[i], meets[j], poly, n) : [meets[i].clone().add(meets[j]).multiplyScalar(0.5)];
@@ -116,6 +123,45 @@ export function faceMeetsSheetInside(
                     if (strictlyInside(poly, n, mid, margin) && mesh.pointInFaceTrimmed(mid, f)) return true;
                 }
             }
+        }
+    }
+    return false;
+}
+
+/**
+ * Does the twisted face `f` (on a rail pair, not flat) meet the plane
+ * through `p` (unit normal `n`) at a point strictly inside `poly`? Its
+ * outline's crossings and the chords between them say nothing of where its
+ * surface runs between them, so the surface is read itself: where its
+ * rulings, and the lines across them, cross the plane (fuzz hunt bucket
+ * 8f2232579e: a box with a bottom corner dragged far off, its sides
+ * twisted, and a wall closed across it on two of its edges and two lines
+ * drawn on its top and below its bottom; a twisted side ran through the
+ * wall's inside).
+ */
+function twistedFaceMeets(
+    mesh: HalfEdgeMesh,
+    f: Face,
+    poly: readonly Vector3[],
+    p: Vector3,
+    n: Vector3,
+    band: number,
+    margin: number,
+): boolean {
+    const surface = f.surface;
+    if (!hasRails(surface) || isFlatFace(mesh, f)) return false;
+    const a = sampleHalfEdgeUniform(surface.railA, GRID_LINES + 1, mesh);
+    const b = sampleHalfEdgeUniform(surface.railB, GRID_LINES + 1, mesh).slice().reverse();
+    if (a.length !== b.length) return false;
+    const at = (i: number, t: number): Vector3 => a[i].clone().lerp(b[i], t);
+    const lines: Vector3[][] = [];
+    for (let i = 0; i < a.length; i++) lines.push([a[i], b[i]]);
+    for (let k = 1; k < GRID_LINES; k++) lines.push(a.map((_, i) => at(i, k / GRID_LINES)));
+    for (const line of lines) {
+        for (let i = 0; i + 1 < line.length; i++) {
+            const di = line[i].clone().sub(p).dot(n), dj = line[i + 1].clone().sub(p).dot(n);
+            if (Math.abs(di) <= band || Math.abs(dj) <= band || (di > 0) === (dj > 0)) continue;
+            if (strictlyInside(poly, n, line[i].clone().lerp(line[i + 1], di / (di - dj)), margin)) return true;
         }
     }
     return false;
