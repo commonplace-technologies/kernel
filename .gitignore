@@ -15,3 +15,4 @@ docs/api/
 examples/kernel/testbed/generated/
 hunt-out/
 dist-kernel-civil/
+dist-kernel-cityjson/

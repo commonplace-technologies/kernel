@@ -62,6 +62,10 @@ const gltfManifest = JSON.parse(readFileSync(join(GLTF_DIST, 'package.json'), 'u
 // The civil package, built the same way.
 const CIVIL_DIST = join(ROOT, 'dist-kernel-civil');
 const civilManifest = JSON.parse(readFileSync(join(CIVIL_DIST, 'package.json'), 'utf8'));
+// The CityJSON package, built the same way.
+const CITYJSON_DIST = join(ROOT, 'dist-kernel-cityjson');
+const cityJsonManifest = JSON.parse(readFileSync(join(CITYJSON_DIST, 'package.json'), 'utf8'));
+const CITYJSON_FIXTURE = join(ROOT, 'test-models/import/cityjson/csol.json');
 const project = mkdtempSync(join(tmpdir(), 'kernel-package-'));
 const modules = join(project, 'node_modules');
 
@@ -92,6 +96,7 @@ try {
     cpSync(THREE_MF_DIST, join(modules, threeMfManifest.name), { recursive: true });
     cpSync(GLTF_DIST, join(modules, gltfManifest.name), { recursive: true });
     cpSync(CIVIL_DIST, join(modules, civilManifest.name), { recursive: true });
+    cpSync(CITYJSON_DIST, join(modules, cityJsonManifest.name), { recursive: true });
     for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(threeDmManifest.dependencies), ...Object.keys(threeMfManifest.dependencies), ...Object.keys(gltfManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
@@ -125,6 +130,7 @@ import { read3dm, write3dm } from '${threeDmManifest.name}';
 import { write3mf } from '${threeMfManifest.name}';
 import { writeGltf } from '${gltfManifest.name}';
 import { alignmentFromDesign } from '${civilManifest.name}';
+import { readCityJson } from '${cityJsonManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -334,6 +340,11 @@ check(Math.abs(roadEnd[0] - 150) < 1e-9 && Math.abs(roadEnd[1] - 100) < 1e-9 && 
 const foot = road.nearest([20, 3]);
 check(Math.abs(foot.station - 1020) < 1e-9 && Math.abs(foot.offset - 3) < 1e-9, 'the point is not at station 1020, 3 left');
 console.log('kernel-package-smoke: an alignment evaluated and a point located through', '${civilManifest.name}');
+
+// CityJSON: two cubes sharing a face (a CompositeSolid) come in as two closed bodies.
+const city = await readCityJson(${JSON.stringify(readFileSync(CITYJSON_FIXTURE, 'utf8'))});
+check(city.ok && city.objects.flatMap((o) => o.bodies).length === 2 && city.objects.flatMap((o) => o.bodies).every((b) => !b.open), 'readCityJson did not read two closed cubes');
+console.log('kernel-package-smoke: a city model read through', '${cityJsonManifest.name}');
 `;
     writeFileSync(join(project, 'consumer.mjs'), consumer);
     execFileSync(process.execPath, ['consumer.mjs'], { cwd: project, stdio: 'inherit' });
@@ -341,6 +352,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
     // the files the build kept for what they register (plan 132 W5), the
     // STEP package's is `false`.
+    if (cityJsonManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${cityJsonManifest.name} declares sideEffects ${JSON.stringify(cityJsonManifest.sideEffects)}, not false`);
     if (threeMfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${threeMfManifest.name} declares sideEffects ${JSON.stringify(threeMfManifest.sideEffects)}, not false`);
     if (gltfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${gltfManifest.name} declares sideEffects ${JSON.stringify(gltfManifest.sideEffects)}, not false`);
     if (civilManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${civilManifest.name} declares sideEffects ${JSON.stringify(civilManifest.sideEffects)}, not false`);
@@ -353,7 +365,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeDmManifest, threeMfManifest, gltfManifest, civilManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeDmManifest, threeMfManifest, gltfManifest, civilManifest, cityJsonManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part

@@ -43,6 +43,7 @@ const ENTRIES = [
     { file: 'packages/kernel-3mf/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel-gltf/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel-civil/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel-cityjson/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel/src/kernel/three.ts', tier: 'experimental' },
     { file: 'packages/kernel/src/kernel/math.ts', tier: 'experimental' },
     { file: 'packages/kernel/src/kernel/fabrication.ts', tier: 'experimental' },
