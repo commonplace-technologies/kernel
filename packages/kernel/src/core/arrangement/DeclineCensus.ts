@@ -174,7 +174,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C5', predicate: 'if (paIsOrigin && pbIsOrigin) return null; // edge shorter than tol → orientation ambiguous', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C6', predicate: 'if (!registerVid(f.a, paIsOrigin ? origin : dest)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C6', predicate: 'if (!registerVid(f.b, paIsOrigin ? dest : origin)) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C7', predicate: 'if (arr.fragmentCount !== planeEdges.length) return null; // a later insertion split an earlier fragment', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C7', predicate: 'if (!noded) return null; // a later insertion split an earlier fragment', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C15', predicate: 'if (arr.failure !== null) return null; // K1 refused a pair (ADR-108 K6)', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C16', predicate: 'if (!curvedStructureOk(arr, beforeStructure)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts', fn: 'tryArrangementDraw', code: 'A3', predicate: 'if (v1 === v2) return null; // legacy returns [] — keep its exact semantics', occurrence: 0 },
