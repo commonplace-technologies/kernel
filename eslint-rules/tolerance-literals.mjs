@@ -43,7 +43,7 @@ const readJson = (url) => {
 };
 
 /** Where the ratchet looks, relative to the repository root: the kernel's core, the packages beside it, and the repository's tests. */
-export const SCOPES = ['packages/kernel/src/core', 'packages/kernel-step/src', 'packages/kernel-ifc/src', 'packages/kernel-fold/src', 'packages/kernel-stl/src', 'packages/kernel-dxf/src', 'packages/kernel-3mf/src', 'packages/kernel-obj/src', 'packages/kernel-civil/src', 'tests/core'];
+export const SCOPES = ['packages/kernel/src/core', 'packages/kernel-step/src', 'packages/kernel-ifc/src', 'packages/kernel-fold/src', 'packages/kernel-stl/src', 'packages/kernel-dxf/src', 'packages/kernel-3mf/src', 'packages/kernel-gltf/src', 'packages/kernel-obj/src', 'packages/kernel-civil/src', 'tests/core'];
 /** The allowlist's `excludedDirs`: a host's own folders under {@link SCOPES} that are not geometry. */
 function hostExcludedDirs() {
     return [...(readJson(ALLOWLIST_URL).excludedDirs ?? []), ...(readJson(HOST_ALLOWLIST_URL).excludedDirs ?? [])];

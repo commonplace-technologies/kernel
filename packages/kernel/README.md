@@ -189,6 +189,7 @@ Other formats are in add-ons, each a package of its own:
 `@commonplace-technologies/kernel-stl` (STL, and `paperFit` from a
 triangle mesh to paper pieces), `@commonplace-technologies/kernel-dxf`
 (DXF), `@commonplace-technologies/kernel-3mf` (3MF export) and
+`@commonplace-technologies/kernel-gltf` (glTF export) and
 `@commonplace-technologies/kernel-obj` (OBJ export).
 `@commonplace-technologies/kernel-civil` evaluates road and rail
 alignments, and `@commonplace-technologies/kernel-mcp` lets an AI agent

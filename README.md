@@ -52,6 +52,10 @@ an AI agent use them:
     ([`packages/kernel-3mf/src/`](packages/kernel-3mf/README.md)): 3MF
     export for 3D printing, each model a named part, with its unit and
     face colors.
+  - `@commonplace-technologies/kernel-gltf`
+    ([`packages/kernel-gltf/src/`](packages/kernel-gltf/README.md)): glTF
+    export (`.glb`) for the web, AR and renderers, in meters with Y up,
+    with smooth normals and face colors as materials.
   - `@commonplace-technologies/kernel-obj`
     ([`packages/kernel-obj/src/`](packages/kernel-obj/README.md)): OBJ
     export for viewers, renderers and the web, one group per face, with
@@ -65,6 +69,7 @@ an AI agent use them:
   [STL](packages/kernel-stl/EXPECTATIONS.md),
   [DXF](packages/kernel-dxf/EXPECTATIONS.md),
   [3MF](packages/kernel-3mf/EXPECTATIONS.md) and
+  [glTF](packages/kernel-gltf/EXPECTATIONS.md) and
   [OBJ](packages/kernel-obj/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
   ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
@@ -130,12 +135,13 @@ FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/ke
 STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl)),
 DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
 3MF ([`kernel-3mf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3mf))
+glTF ([`kernel-gltf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-gltf)),
 and OBJ ([`kernel-obj`](https://www.npmjs.com/package/@commonplace-technologies/kernel-obj)),
 an add-on for road and rail alignments
 ([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all ten is released each Friday: see
+A new version of all eleven is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web

@@ -7,7 +7,7 @@ the guides in `docs/kernel/`, and why
 the package exists is in [ADR-132](decisions/132-kernel-first-release.md).
 The decisions behind the design are in [`docs/decisions/`](decisions/README.md).
 
-## Ten packages, one folder each
+## Eleven packages, one folder each
 
 The kernel is developed in this repository. Each package is a folder under
 `packages/`: its sources in `src/`, its manifest `package.json`. A member
@@ -23,6 +23,7 @@ names; the packages beside the kernel import it by name.
 | `@commonplace-technologies/kernel-stl` | `packages/kernel-stl/src/index.ts` | `packages/kernel-stl/src` | the kernel package (peer), `earcut` |
 | `@commonplace-technologies/kernel-dxf` | `packages/kernel-dxf/src/index.ts` | `packages/kernel-dxf/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-3mf` | `packages/kernel-3mf/src/index.ts` | `packages/kernel-3mf/src` | the kernel package (peer) |
+| `@commonplace-technologies/kernel-gltf` | `packages/kernel-gltf/src/index.ts` | `packages/kernel-gltf/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-obj` | `packages/kernel-obj/src/index.ts` | `packages/kernel-obj/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-civil` | `packages/kernel-civil/src/index.ts` | its entry, over `packages/kernel/src/core/civil` in the kernel package | the kernel package (peer) |
 | `@commonplace-technologies/kernel-mcp` | `packages/kernel-mcp/src/index.ts` | `packages/kernel-mcp/src` | the kernel, STEP, STL and OBJ packages, `zod` |
