@@ -622,8 +622,9 @@ export function buildTools(session: Session): ToolDefinition[] {
                 profileFaceId: id.describe('The profile: a flat face.'),
                 pathEdgeIds: z.array(id).min(1).describe("The path's edges, any order."),
                 orientation: z.enum(['follow', 'keep']).default('follow').describe('follow turns the profile with the path; keep does not.'),
+                position: z.enum(['center', 'keep']).default('center').describe('center moves the profile onto the path; keep sweeps it where it is drawn.'),
             }),
-            run: ({ model, orientation, ...params }) => runVerb(session, 'Sweep', model, false, (ctx, dry) => sweep(ctx, params, { ...dry, orientation })),
+            run: ({ model, orientation, position, ...params }) => runVerb(session, 'Sweep', model, false, (ctx, dry) => sweep(ctx, params, { ...dry, orientation, position })),
         }),
         defineTool({
             name: 'skin',

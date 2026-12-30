@@ -18,7 +18,9 @@ import { bind, knownModel, meshOf, storeHistory } from './half-edge/ModelTable';
  * A model carries its own undo history: each verb's change is one step,
  * `undo(model)` takes the newest back and `redo(model)` puts it again. A
  * host that keeps one history for several models (a document with nested
- * definitions) passes that history to each: `new Model({ history })`.
+ * definitions) passes that history to each: `new Model({ history })`,
+ * `model.clone({ history })` or `loadModel(document, { history })`. Each
+ * model's saves still say what became of its own ids.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -40,9 +42,14 @@ export class Model {
         return meshOf(this).id;
     }
 
-    /** A copy of this model that shares nothing with it, its history included. Ids are kept. */
-    clone(): Model {
-        return modelOf(meshOf(this).clone());
+    /** A copy of this model that shares nothing with it but `options.history`, when given. Ids are kept. */
+    clone(options: {
+        /** The history the copy's verbs commit through, shared with other models; leave out for one of its own. */
+        readonly history?: MeshHistory;
+    } = {}): Model {
+        const copy = meshOf(this).clone();
+        if (options.history) storeHistory(copy, options.history);
+        return modelOf(copy);
     }
 }
 

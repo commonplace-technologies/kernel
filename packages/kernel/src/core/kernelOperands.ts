@@ -24,6 +24,7 @@ import { drawCurveParams } from './verbs/curveVerb';
 import { foldCurvedCreaseParams } from './verbs/curvedFoldVerb';
 import { makeDevelopableParams, tangentDevelopableParams } from './verbs/developableVerb';
 import { eraseEntitiesParams } from './verbs/eraseEntitiesVerb';
+import { annotateParams } from './verbs/annotateVerb';
 import { filletCornerParams } from './verbs/filletCornerVerb';
 import { filletSolidEdgeParams } from './verbs/filletSolidEdgeVerb';
 import { foldParams, markCreaseParams } from './verbs/foldVerb';
@@ -103,10 +104,12 @@ export const VERB_OPERANDS = {
     imprint: imprintIntersectionsParams,
     merge: mergeTrianglesParams,
     erase: eraseEntitiesParams,
+    annotate: annotateParams,
     unite: combineParams,
     subtract: combineParams,
     intersect: combineParams,
     move: z.object({ matrix: mat4 }),
+    insert: z.object({ other: mesh, matrix: mat4.optional() }),
     transformEntities: transformEntitiesParams,
     offset: offsetParams,
     develop: z.union([makeDevelopableParams, tangentDevelopableParams]),

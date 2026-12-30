@@ -135,7 +135,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
-    'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 45,
+    'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 46,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
     // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
     'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 56,
@@ -163,7 +163,8 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'B3', predicate: 'if (p === q || !arcLeavesPlane(he.curve, frame)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'if (!entangled) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'if (!entangled) return null;', occurrence: 1 },
-    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'if (x.clone().sub(line[0]).cross(line[1]).length() > planeTol) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'return false;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C6', predicate: 'if (!split?.read) return false;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C6', predicate: 'if (existingId !== undefined && existingId !== vid) return false;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C14', predicate: 'if (!ingestCurvedEdge(arr, he, frame, planeTol, registerVid, fragToHe, heToFrag)) return null;', occurrence: 0 },

@@ -871,11 +871,8 @@ export class HalfEdgeMesh implements IGeometryKernel {
             console.warn(`setFaceColor: face ${faceId} not found`);
             return;
         }
-        if (color === null) {
-            delete face.color;
-        } else {
-            face.color = color;
-        }
+        // `delete` would leave it: the journal keeps it behind an accessor.
+        face.color = color ?? undefined;
     }
 
     /** The axis-aligned box of all vertices in the mesh, or null if it has none. */

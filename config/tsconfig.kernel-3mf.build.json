@@ -1,0 +1,17 @@
+// Declarations for the 3MF package's library build
+// (scripts/build-kernel-package.mjs). The members are packages/kernel-3mf/tsconfig.json's.
+// The build keeps the 3MF members' declarations and points their imports
+// of kernel files at the kernel package.
+{
+  "extends": "../packages/kernel-3mf/tsconfig.json",
+  "compilerOptions": {
+    // One program: the kernel files the members import come in by their paths, as the build expects.
+    "composite": false,
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-3mf.build.tsbuildinfo",
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "../",
+    "outDir": "../dist-kernel-3mf/types"
+  }
+}

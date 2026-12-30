@@ -406,7 +406,7 @@ export interface SkinValue {
 export interface SweepParams {
     /** The profile face; it becomes the solid's start. */
     readonly profileFaceId: string;
-    /** Half-edge ids of one open chain of free wire edges, in any order; consumed. */
+    /** Half-edge ids of one chain of free wire edges, in any order; consumed. A closed loop sweeps a ring with no end caps. */
     readonly pathEdgeIds: readonly string[];
 }
 
@@ -488,6 +488,20 @@ export interface MergeValue {
 export interface MoveParams {
     /** A rigid map; a scale, a mirror or a projective row is refused (`not-rigid`). */
     readonly matrix: Mat4Like;
+}
+
+/**
+ * The operands of `insert`: the model to insert, and where it goes.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface InsertParams {
+    /** The model to insert: its solids, sheets, loose edges and points. It is read, never changed. */
+    readonly other: import('./Model').Model;
+    /** A rotation and a translation that place it; a scale or a mirror is refused (`not-rigid`). Left out, it comes in where it is. */
+    readonly matrix?: Mat4Like;
 }
 
 /**

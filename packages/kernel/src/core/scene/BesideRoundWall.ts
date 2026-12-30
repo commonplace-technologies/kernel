@@ -19,7 +19,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { hypot2 } from '../math/hypot';
 import type { Vector3 } from '../math/linear';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
-import { facesStandSquare } from './OffsetFaceWalls';
+import { facesStandSquare, nearlyLevel } from './OffsetFaceWalls';
 import { arcJSON } from './RoundPart';
 
 /** The circle a corner of the face runs round, seen along its axis: `low` above the center along the push, `out` the way from the center to the corner across it. */
@@ -51,12 +51,13 @@ function endsBefore(mesh: HalfEdgeMesh, wall: Face, at: Vector3, n: Vector3, far
 }
 
 /** What the corner `at` of the side at `h` runs along as the face, `width` across, moves `far` along `n`; `undefined` where the wall beside is neither flat nor a cylinder about `axis`. */
-function wallBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, axis: Vector3, width: Vector3, far: number): Beside | undefined {
+function wallBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, axis: Vector3, width: Vector3, far: number, level: boolean): Beside | undefined {
     const wall = h.twin?.face;
     if (!wall) return undefined;
     if (facesStandSquare(mesh, [wall], n)) return null;
     const flat = flatFaceNormal(mesh, wall)?.normalize();
     if (flat) {
+        if (level && nearlyLevel(flat, n)) return null;
         // One that reads as going on in the face's plane would cross the face at once (ABC 00067494, a slope of 0.05 degrees).
         if (Math.abs(flat.dot(n)) >= TOLERANCES.coplanarNormalDot || endsBefore(mesh, wall, at, n, far)) return undefined;
         const across = width.clone().normalize();
@@ -115,7 +116,9 @@ function meetsRound(a: Round, b: Round, n: Vector3, width: Vector3): Meeting | n
     const foot = (apart * apart + a.radius * a.radius - b.radius * b.radius) / (2 * apart), half = a.radius * a.radius - foot * foot;
     if (half < 0) return null;
     const [cx, cy, h] = [(foot * x) / apart, (foot * y) / apart, Math.sqrt(half) / apart];
-    return [met(cx - h * y, cy + h * x), met(cx + h * y, cy - h * x)].filter((m) => m.distance > 0).sort((p, q) => p.distance - q.distance)[0] ?? null;
+    // Each corner stays on its own half of its circle: a crossing on the far half of either is not on its way (ABC 00066658).
+    const onWay = (m: Meeting): boolean => m.distance > 0 && [a, b].every((r) => m.at.clone().sub(r.center).dot(r.out) >= -TOLERANCES.planeResolveAgreement * r.radius);
+    return [met(cx - h * y, cy + h * x), met(cx + h * y, cy - h * x)].filter(onWay).sort((p, q) => p.distance - q.distance)[0] ?? null;
 }
 
 /** The point the face narrows to, seen along its sides, and how far the push is there. */
@@ -131,10 +134,11 @@ function stretch(from: Vector3, to: Vector3, center: Vector3 | null, normal: Vec
  * The solid `face` sweeps pushed by `distance` (out, or in where negative), a round wall beside it going on
  * round its axis, or `meetAt`, where before that it narrows to a line; `null`
  * where the face is no rectangle between two walls square to that axis, or no wall along it is round. A face with inner
- * loops is `null` too, unless `holed`: the solid is then its outline's, and the caller answers for them.
+ * loops is `null` too, unless `holed`: the solid is then its outline's, and the caller answers for them. With `level`, a flat
+ * wall within a degree of level with the face is cut straight, not followed.
  * @internal
  */
-export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: number, holed = false): { readonly solid: HalfEdgeMesh } | { readonly meetAt: number } | null {
+export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: number, holed = false, level = false): { readonly solid: HalfEdgeMesh } | { readonly meetAt: number } | null {
     const n = flatFaceNormal(mesh, face)?.normalize().multiplyScalar(Math.sign(distance)), far = Math.abs(distance); // the way of the push
     const edges = mesh.getFaceHalfEdges(face, 'outer');
     if (!n || far === 0 || (face.innerLoops.length > 0 && !holed) || edges.length !== 4 || edges.some((h) => h.curve.type !== 'line')) return null;
@@ -148,7 +152,7 @@ export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: n
     const ends = [start, end].map((h) => h.twin?.face && flatFaceNormal(mesh, h.twin.face)?.normalize());
     if (!ends.every((m) => m && Math.abs(m.dot(axis)) >= TOLERANCES.coplanarNormalDot)) return null;
     const width = b.clone().sub(a);
-    const [ra, rb] = [wallBeside(mesh, side, a, n, axis, width, far), wallBeside(mesh, other, b, n, axis, width, far)];
+    const [ra, rb] = [wallBeside(mesh, side, a, n, axis, width, far, level), wallBeside(mesh, other, b, n, axis, width, far, level)];
     if (ra === undefined || rb === undefined) return null;
     const [ca, cb] = [roundOf(ra), roundOf(rb)];
     const opens = (r: Round | null, across: Vector3): boolean => !!r && r.out.dot(across) > 0;

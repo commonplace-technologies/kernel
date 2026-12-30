@@ -174,6 +174,13 @@ export const EDIT_EN = {
     'not-rigid': {
         message: 'Move takes a rotation and a translation only.',
     },
+    'same-operand#insert': {
+        message: 'A model cannot be inserted into itself.',
+        detail: 'Insert a copy of it: extract or clone it first.',
+    },
+    'not-rigid#insert': {
+        message: 'Insert takes a rotation and a translation only.',
+    },
     'degenerate-rail': {
         message: '.input {$rail :string} .match $rail first {{The first rail\'s two ends are the same point.}} second {{The second rail\'s two ends are the same point.}} * {{The rail\'s two ends are the same point.}}',
         note: 'rail: first or second (Developable Brush\'s two rails), or the one rail of Make Developable.',

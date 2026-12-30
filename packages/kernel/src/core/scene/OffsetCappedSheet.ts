@@ -27,7 +27,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { capPieces, capSheetLoops, deleteFacesAndLeftovers, inCapPlane } from '../half-edge/SheetCaps';
 import type { OffsetNotice } from './OffsetNotice';
-import { restoreStart, type OffsetStepEnv } from './OffsetStepEnv';
+import { meshAtStart, restoreStart, type OffsetStepEnv } from './OffsetStepEnv';
 import type { FaceOffsetInput, FaceOffsetStepResult } from './OffsetCore';
 
 /**
@@ -97,7 +97,7 @@ function pushCapped(mesh: HalfEdgeMesh, input: StepInput, env: OffsetStepEnv, st
     if (pieces.size > 0) deleteFacesAndLeftovers(mesh, pieces);
     if (!mesh.faces.has(faceId) && r.top && !mesh.faces.has(r.top.id)) { restoreStart(mesh, input.startState); return null; }
     const capLeft = [...mesh.faces.keys()].some((id) => !startFaces.has(id) && inCapPlane(mesh, caps, id));
-    if (capLeft || validateMesh(mesh).length > 0 || meet.checkFacesMeet(mesh).length > 0) { restoreStart(mesh, input.startState); return null; }
+    if (capLeft || validateMesh(mesh).length > 0 || meet.crossesAnew(mesh, () => meshAtStart(input.startState))) { restoreStart(mesh, input.startState); return null; }
     env.stampSince?.(input.startState);
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, input.startState);

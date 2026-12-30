@@ -20,6 +20,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { RECTANGLE_CODES } from './verbCodes';
 import { VERB_OPERAND_REL } from '../math/tolerances/other';
 import { say, sentences } from '../messages/say';
+import { pointTouchNotice } from './pointTouchNotice';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -120,6 +121,8 @@ function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
  * a missing field, a number that is not finite), `degenerate-rectangle`
  * (a side of no length, a normal of none, `xAxis` along `normal`),
  * `not-a-rectangle` (four corners that are not one).
+ * Notice: `point-touch` when the rectangle meets a solid only at a corner,
+ * so it stays lines.
  * @internal
  */
 export function drawRectangle(ctx: MeshVerbContext, params: DrawRectangleParams, run?: VerbRunOptions): VerbOutcome<undefined, typeof RECTANGLE_CODES> {
@@ -133,6 +136,8 @@ export function drawRectangle(ctx: MeshVerbContext, params: DrawRectangleParams,
         load: [loadRadialRing],
         mesh: editedMesh(ctx),
         imprint: { kind: 'drawn' },
+        // A closed outline left as lines at a solid's corner says why.
+        notice: (created) => pointTouchNotice(activeMesh(ctx), created),
         check: () => ({ mesh: activeMesh(ctx), corners: cornersOf(params) }),
         body: (_notify, { mesh, corners }) => {
             const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
