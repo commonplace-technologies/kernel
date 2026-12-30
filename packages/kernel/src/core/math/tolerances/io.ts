@@ -316,7 +316,7 @@ export const IMPORT_MIN_EXTENT_METERS = 1e-4;
 export const IFC_MAX_EXTENT_METERS = 1e6;
 
 /**
- * The least length a size-relative band, or the size it is taken of, may be, so it stays positive; length in model units (`oracle`, the host's 3DM reader, `step/BrepGeometry`). Basis: `UNIT_ZERO * REFERENCE_SIZE`.
+ * The least length a size-relative band, or the size it is taken of, may be, so it stays positive; length in model units (`oracle`, the host's 3DM reader, `io/brep/BrepGeometry`). Basis: `UNIT_ZERO * REFERENCE_SIZE`.
  * @internal
  */
 export const IO_LENGTH_FLOOR = UNIT_ZERO * REFERENCE_SIZE; // 1e-12
@@ -350,6 +350,24 @@ export const RHINO_NEWTON_SINGULAR_DET_REL = 32 * FLOAT64_EPSILON;
  * @internal
  */
 export const RHINO_NEWTON_CONVERGED_REL = 512 * FLOAT64_EPSILON;
+
+/**
+ * Below this ratio of its squared speed to the other direction's, a surface's parameter direction is collapsed to a pole; dimensionless (the 3DM writer). Basis: `decades(UNIT_ZERO_SQ, 4)`: a squared ratio, so the square of 1e-10.
+ * @internal
+ */
+export const RHINO_WRITE_POLE_SPEED_SQ = decades(UNIT_ZERO_SQ, 4); // 1e-20
+
+/**
+ * How near two rows of a surface's control net must lie for the surface to be written closed in that direction, as a share of the file's tolerance (the 3DM writer). Basis: `decades(APPROXIMATION_REL, 3)`: a thousandth of the tolerance, so a net closed by construction is never taken for one that only nearly closes.
+ * @internal
+ */
+export const RHINO_WRITE_CLOSED_NET_REL = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * A point-inversion step that moves a parameter less than this share of its domain has stalled (the 3DM writer). Basis: 8 × FLOAT64_EPSILON, a rounding bound: a step that small only rounds.
+ * @internal
+ */
+export const RHINO_WRITE_STALLED_STEP_REL = 8 * FLOAT64_EPSILON;
 
 /**
  * The chord deviation of a curved face sampled over its trim; relative to the surface's size (the host's 3DM reader). Basis: 2 × {@link RENDER_DEVIATION_REL} (plan 041 P3, class 7 D3; the same value, 2e-3): how finely an import samples a curved face, floored by the file's own tolerance; it is of the order of the deviation the face is drawn at, and is an approximation of the import, not a fit residual.
@@ -442,19 +460,19 @@ export const PRINT_SCALE_FLOOR = UNIT_ZERO;
 // ── NURBS for STEP and IGES ─────────────────────────────────────────────
 
 /**
- * The parameter step of a finite-difference derivative or orientation probe; dimensionless (`step/BrepGeometry`, `step/StepNurbs`). Basis: `decades(PARAM_RESOLUTION, 5)`.
+ * The parameter step of a finite-difference derivative or orientation probe; dimensionless (`io/brep/BrepGeometry`, `io/brep/StepNurbs`). Basis: `decades(PARAM_RESOLUTION, 5)`.
  * @internal
  */
 export const NURBS_DIFFERENCE_STEP = decades(PARAM_RESOLUTION, 5); // 1e-4
 
 /**
- * Weights within this share of each other make a NURBS polynomial; relative to a weight (the IGES writer, `step/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
+ * Weights within this share of each other make a NURBS polynomial; relative to a weight (the IGES writer, `io/brep/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
  * @internal
  */
 export const NURBS_EQUAL_WEIGHT_REL = 32 * FLOAT64_EPSILON;
 
 /**
- * Two knots, or two weights, closer than this are one; dimensionless (`step/StepBrepWriter`, `step/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
+ * Two knots, or two weights, closer than this are one; dimensionless (`step/StepBrepWriter`, `io/brep/StepNurbs`). Basis: 32 × FLOAT64_EPSILON, a rounding bound (plan 041 P3, rounding class; was 1e-14).
  * @internal
  */
 export const NURBS_COEFFICIENT_MATCH = 32 * FLOAT64_EPSILON;

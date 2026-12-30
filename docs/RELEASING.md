@@ -1,6 +1,6 @@
 # Releasing
 
-All eleven packages share one version and are released together, once a
+All twelve packages share one version and are released together, once a
 week, on Friday, with everything merged on `main` that week:
 
 - `@commonplace-technologies/kernel`
@@ -9,6 +9,7 @@ week, on Friday, with everything merged on `main` that week:
 - `@commonplace-technologies/kernel-fold`
 - `@commonplace-technologies/kernel-stl`
 - `@commonplace-technologies/kernel-dxf`
+- `@commonplace-technologies/kernel-3dm`
 - `@commonplace-technologies/kernel-3mf`
 - `@commonplace-technologies/kernel-gltf`
 - `@commonplace-technologies/kernel-obj`

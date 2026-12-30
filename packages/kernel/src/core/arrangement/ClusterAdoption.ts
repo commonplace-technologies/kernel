@@ -16,7 +16,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
-import { Arrangement2D, interiorPoint, type FragmentRec } from './Arrangement2D';
+import { Arrangement2D, interiorPoint, type FragmentRec, type SegmentId } from './Arrangement2D';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { curveTo2D, SKETCH_FRAME } from './CurveFrame';
 import { curvedArrangementReady, curvePoint, isClosedCurve } from './Curve2D';
@@ -30,6 +30,7 @@ import { curvedStructureOk, dartHalfEdge, faceContainsXY, planeTolerance, ptNear
 import { edgesForLocalScan, verticesNearDraw, verticesNearDrawRemembered } from './NearDraw';
 import { feetEndingOnEdges, type SplitPoints } from './FootOnEdge';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { readLinesAsOne } from './LinesReadAsOne';
 
 /**
  * Whether `curve` is an arc whose plane crosses `frame`'s (it then meets
@@ -287,6 +288,7 @@ export function adoptSketchPlane(
         arr.setVertexReach(vid, vertexTolerance(v)); // its own tolerance (#897)
         return true;
     };
+    const lines = new Map<SegmentId, HalfEdge>();
     for (const he of planeEdges) {
         const origin = he.twin!.vertex;
         const dest = he.vertex;
@@ -298,6 +300,7 @@ export function adoptSketchPlane(
         const o2 = projectToPlane(frame, origin.position);
         const d2 = projectToPlane(frame, dest.position);
         const segId = arr.insertSegment(o2, d2);
+        if (split?.lines) { lines.set(segId, he); continue; } // read below, all of them there
         const frags = arr.fragmentsOwnedBy(segId);
         if (frags.length !== 1) return null; // insertion split → mesh not noded
         const f = frags[0];
@@ -316,7 +319,10 @@ export function adoptSketchPlane(
         fragToHe.set(f.id, heAB);
         for (const x of halvesRead(he)) heToFrag.set(x.id, f.id);
     }
-    if (arr.fragmentCount !== planeEdges.length) return null; // a later insertion split an earlier fragment
+    const noded = split?.lines
+        ? readLinesAsOne(arr, lines, frame, planeTol, registerVid, vidToVertex, fragToHe, heToFrag, halvesRead)
+        : arr.fragmentCount === planeEdges.length;
+    if (!noded) return null; // a later insertion split an earlier fragment
     if (arr.failure !== null) return null; // K1 refused a pair (ADR-108 K6)
 
     // --- Match cells to existing mesh faces (identity carriers).

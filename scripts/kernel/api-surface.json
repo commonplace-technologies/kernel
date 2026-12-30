@@ -1,6 +1,18 @@
 {
   "$comment": "The kernel packages' public surface: each name an entry exports, with its tier and the file that declares it. Written by `node scripts/kernel/check-api.mjs --write`; `npm run check:api` fails when the entries differ from it, so a change to the API shows here in review.",
   "surface": {
+    "packages/kernel-3dm/src/index.ts PlacedModel": "experimental packages/kernel/src/core/kernelShapes.ts",
+    "packages/kernel-3dm/src/index.ts Read3dmOptions": "experimental packages/kernel-3dm/src/threeDmApi.ts",
+    "packages/kernel-3dm/src/index.ts Read3dmResult": "experimental packages/kernel-3dm/src/threeDmApi.ts",
+    "packages/kernel-3dm/src/index.ts Read3dmStats": "experimental packages/kernel-3dm/src/threeDmApi.ts",
+    "packages/kernel-3dm/src/index.ts WorkerLike": "experimental packages/kernel/src/core/workerApi.ts",
+    "packages/kernel-3dm/src/index.ts WorkerScope": "experimental packages/kernel/src/core/workerApi.ts",
+    "packages/kernel-3dm/src/index.ts Workers": "experimental packages/kernel/src/core/workerApi.ts",
+    "packages/kernel-3dm/src/index.ts Write3dmOptions": "experimental packages/kernel-3dm/src/threeDmApi.ts",
+    "packages/kernel-3dm/src/index.ts Write3dmResult": "experimental packages/kernel-3dm/src/threeDmApi.ts",
+    "packages/kernel-3dm/src/index.ts read3dm": "experimental packages/kernel-3dm/src/threeDmApi.ts",
+    "packages/kernel-3dm/src/index.ts serve3dmReads": "experimental packages/kernel-3dm/src/threeDmApi.ts",
+    "packages/kernel-3dm/src/index.ts write3dm": "experimental packages/kernel-3dm/src/threeDmApi.ts",
     "packages/kernel-3mf/src/index.ts Write3mfOptions": "experimental packages/kernel-3mf/src/threeMfApi.ts",
     "packages/kernel-3mf/src/index.ts Write3mfResult": "experimental packages/kernel-3mf/src/threeMfApi.ts",
     "packages/kernel-3mf/src/index.ts write3mf": "experimental packages/kernel-3mf/src/threeMfApi.ts",

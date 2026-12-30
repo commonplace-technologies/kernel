@@ -57,6 +57,7 @@ export const PACKAGES_BESIDE = Object.freeze([
     record('fold', 'FOLD'),
     record('stl', 'STL'),
     record('dxf', 'DXF'),
+    record('3dm', '3DM'),
     record('3mf', '3MF'),
     record('gltf', 'glTF'),
     record('obj', 'OBJ'),

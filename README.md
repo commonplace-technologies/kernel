@@ -48,6 +48,10 @@ an AI agent use them:
     export for flat drawings. A paper pattern or a drawn view goes to a
     laser cutter or CNC router with its true arcs, ellipses and splines;
     a drawing read in becomes faces to push into solids.
+  - `@commonplace-technologies/kernel-3dm`
+    ([`packages/kernel-3dm/src/`](packages/kernel-3dm/README.md)): Rhino
+    `.3dm` import and export, on exact NURBS surfaces and curves, through
+    McNeel's rhino3dm.
   - `@commonplace-technologies/kernel-3mf`
     ([`packages/kernel-3mf/src/`](packages/kernel-3mf/README.md)): 3MF
     export for 3D printing, each model a named part, with its unit and
@@ -68,6 +72,7 @@ an AI agent use them:
   [FOLD](packages/kernel-fold/EXPECTATIONS.md),
   [STL](packages/kernel-stl/EXPECTATIONS.md),
   [DXF](packages/kernel-dxf/EXPECTATIONS.md),
+  [3DM](packages/kernel-3dm/EXPECTATIONS.md),
   [3MF](packages/kernel-3mf/EXPECTATIONS.md) and
   [glTF](packages/kernel-gltf/EXPECTATIONS.md) and
   [OBJ](packages/kernel-obj/EXPECTATIONS.md).
@@ -134,14 +139,15 @@ IFC ([`kernel-ifc`](https://www.npmjs.com/package/@commonplace-technologies/kern
 FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold)),
 STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl)),
 DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
-3MF ([`kernel-3mf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3mf))
+Rhino 3DM ([`kernel-3dm`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3dm)),
+3MF ([`kernel-3mf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3mf)),
 glTF ([`kernel-gltf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-gltf)),
 and OBJ ([`kernel-obj`](https://www.npmjs.com/package/@commonplace-technologies/kernel-obj)),
 an add-on for road and rail alignments
 ([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all eleven is released each Friday: see
+A new version of all twelve is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web

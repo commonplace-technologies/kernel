@@ -28,6 +28,7 @@ import { activeWeldTolerance } from '../half-edge/Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { orientRailB } from '../verbs/skinVerb';
 import { edgeEndpoints } from './OffsetOperands';
+import { closeSweepBesideCorners } from './SweepBesideCorner';
 import { offsetCircleOrNull } from '../half-edge/OffsetCircleCore';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { ladderInPlaneTol, ladderMinDistance, refuse, run, sayPair, wrapped, type OffsetStepEnv } from './OffsetStepEnv';
@@ -692,7 +693,8 @@ function sweptFace(
             const sheet = sheetOnSweptLine(mesh, rail, start, end, copy);
             if (sheet) return sheet;
         }
-        return open();
+        closeSweepBesideCorners(mesh, foot.a, foot.b, delta);
+        return sweptQuadFilled(mesh, foot.a, foot.b, delta) === 'all' ? named(copy) : open();
     }
     const there = edgeLyingAt(mesh, { ...foot, a: aCopy.position, b: bCopy.position, middle: foot.middle.clone().add(delta) });
     if (there && start && end) return faceOnSweptCurve(mesh, rail, start, end, there) ?? open();

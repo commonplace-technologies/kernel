@@ -625,12 +625,13 @@ function closingSheet(
  * The last look: a loop through `drawn` that only something else meeting it
  * at a corner kept open gets corners of its own there and is a sheet, joined
  * along the edges it shares. One on each side of each piece at most. The
- * first sheet made, or `null`.
+ * first sheet made, or `null`. `touching`: see {@link loopNeedingCorners}.
+ * @internal
  */
-function closeWithOwnCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], opts: SheetOptions, corners?: Set<Vertex>): SheetOnSharedEdge | null {
+export function closeWithOwnCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], opts: SheetOptions, corners?: Set<Vertex>, touching = false): SheetOnSharedEdge | null {
     let first: SheetOnSharedEdge | null = null;
     for (let k = 0; k < 2 * drawn.length; k++) {
-        const loop = loopNeedingCorners(mesh, drawn.filter((h) => mesh.halfEdges.get(h.id) === h));
+        const loop = loopNeedingCorners(mesh, drawn.filter((h) => mesh.halfEdges.get(h.id) === h), touching);
         const sheet = loop && sheetOnLoop(mesh, loop, { ...opts, oneFaced: true });
         if (!sheet) break;
         removeEnclosedFaces(mesh, sheet.face, corners);
