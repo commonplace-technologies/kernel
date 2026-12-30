@@ -18,7 +18,8 @@ with no native code and no server:
   `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
   triangle mesh came from recovered, and `paperFit` from a mesh to paper
   pieces), `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
-  in and out) and `@commonplace-technologies/kernel-cityjson` (CityJSON
+  in and out), `@commonplace-technologies/kernel-3mf` (3MF out, for
+  3D printing) and `@commonplace-technologies/kernel-cityjson` (CityJSON
   import: a city's buildings and terrain, as site context).
 - `@commonplace-technologies/kernel-civil`: road, rail and path
   alignments, evaluated exactly.
@@ -79,6 +80,7 @@ from its test corpus today:
 [FOLD](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md),
 [STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md),
 [DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md),
+[3MF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3mf/EXPECTATIONS.md),
 [LandXML](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-civil/EXPECTATIONS.md) and
 [CityJSON](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-cityjson/EXPECTATIONS.md).
 

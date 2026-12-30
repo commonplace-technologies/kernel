@@ -12,7 +12,7 @@
 //    it, and only names with the entry's tag: `packages/kernel/src/api/kernel.ts` the
 //    @public names, `packages/kernel/src/kernel/experimental.ts`, `packages/kernel-step/src/index.ts`,
 //    `packages/kernel-ifc/src/index.ts`, `packages/kernel-fold/src/index.ts`, `packages/kernel-stl/src/index.ts`,
-//    `packages/kernel-dxf/src/index.ts`, `packages/kernel-civil/src/index.ts` and
+//    `packages/kernel-dxf/src/index.ts`, `packages/kernel-3mf/src/index.ts`, `packages/kernel-civil/src/index.ts` and
 //    `packages/kernel/src/kernel/math.ts` @experimental ones. `packages/kernel-mcp/src/index.ts` is
 //    frozen by name, tier not checked.
 // 3. Each name scripts/kernel/deprecations.json deprecates is still
@@ -38,6 +38,7 @@ const ENTRIES = [
     { file: 'packages/kernel-fold/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel-stl/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel-dxf/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel-3mf/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel-civil/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel-cityjson/src/index.ts', tier: 'experimental' },
     { file: 'packages/kernel/src/kernel/three.ts', tier: 'experimental' },
