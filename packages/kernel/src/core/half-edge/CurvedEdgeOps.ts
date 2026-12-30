@@ -296,7 +296,9 @@ function minimizeOnCurve(
         const c = cost(q);
         if (c < least) { t = x; point = q; least = c; }
     }
-    if (f[first] < least) { t = tAt(first); point = samples ? samples[first] : at(t); }
+    // Inside the span the curve stands still on, every parameter is its one point: its start is the one read (a search
+    // over the span stops anywhere in it, and a cut there leaves a piece of it on each side: fuzz hunt fb9ff3ce53, run 110).
+    if (f[first] < least || (last > first && t > tAt(first) && point.distanceTo(samples ? samples[first] : at(tAt(first))) <= FLOAT64_EPSILON * Math.max(1, point.length()))) { t = tAt(first); point = samples ? samples[first] : at(t); }
     return { t, point };
 }
 

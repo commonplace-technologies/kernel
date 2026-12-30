@@ -10,8 +10,11 @@ import { loadMesh, saveMesh, type MeshDocument, type MeshEdit, type MeshLoadOpti
 import { modelOf, type Model } from './Model';
 import { historyOf } from './commands/ModelHistory';
 import { randomUuid } from './half-edge/EntityId';
-import { meshOf } from './half-edge/ModelTable';
+import { meshOf, storeHistory } from './half-edge/ModelTable';
+import type { MeshHistory } from './commands/MeshHistory';
 import { parseBecame } from './verbs/BecameSince';
+import { say, sentences } from './messages/say';
+import type { HalfEdge } from './half-edge/HalfEdgeMesh';
 import { diffSavedModels, type SavedMeshForm } from './verbs/ModelDiff';
 import type { VerbBecame } from './verbs/VerbBecame';
 
@@ -51,35 +54,42 @@ export function tessellate(model: Model): KernelTessellation {
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveModel(model: Model): MeshDocument {
-    const history = historyOf(meshOf(model));
-    const base = history.sinceVersion();
-    const since = base !== null ? history.becameSince() : null;
+    const mesh = meshOf(model);
+    const history = historyOf(mesh);
+    const base = history.sinceVersion(mesh);
+    const since = base !== null ? history.becameSince(mesh) : null;
     return {
         ...saveMesh(model),
         version: randomUuid(),
         // Only a whole record: an edit that kept none leaves `since` out.
-        ...(base !== null && since && !since.untracked ? { since: sinceOf(base, since.became, history.editsSince()) } : {}),
-        ...(history.mergedAtBase() ? { merged: history.mergedAtBase()! } : {}),
+        ...(base !== null && since && !since.untracked ? { since: sinceOf(base, since.became, history.editsSince(mesh)) } : {}),
+        ...(history.mergedAtBase(mesh) ? { merged: history.mergedAtBase(mesh)! } : {}),
     };
 }
 
 /**
  * A model read from a document `saveModel` wrote (or an older save):
  * `{ ok: true, model }`, with every id as it was saved and a history of its
- * own; or `{ ok: false, error }` saying why it did not load.
+ * own (or `options.history`, shared with other models); or
+ * `{ ok: false, error }` saying why it did not load.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function loadModel(document: unknown, options?: MeshLoadOptions): {
+export function loadModel(document: unknown, options?: MeshLoadOptions & {
+    /** The history the loaded model's verbs commit through, shared with other models; leave out for one of its own. */
+    readonly history?: MeshHistory;
+}): {
     /** The document loaded. */
     readonly ok: true;
     /** The loaded model. */
     readonly model: Model;
 } | Extract<MeshLoadResult, { readonly ok: false }> {
-    const loaded = loadMesh(document, options);
+    const { history: shared, ...read } = options ?? {};
+    const loaded = loadMesh(document, read);
     if (!loaded.ok) return loaded;
+    if (shared) storeHistory(loaded.mesh, shared);
     // A save with a version starts the model's record of what became of
     // its ids: from the version it was copied from, when it says one,
     // else from itself.
@@ -88,12 +98,86 @@ export function loadModel(document: unknown, options?: MeshLoadOptions): {
         const since = d.since && typeof d.since === 'object' && typeof d.since.version === 'string' ? d.since : null;
         const became = since ? parseBecame(since.became) : null;
         const history = historyOf(loaded.mesh);
-        if (since && became) history.continueSince(since.version, became, parseEdits(since.edits));
-        else history.continueSince(d.version, null);
+        if (since && became) history.continueSince(loaded.mesh, since.version, became, parseEdits(since.edits));
+        else history.continueSince(loaded.mesh, d.version, null);
         // A merge's record goes on with the saves that read from its `mine`.
-        if (since && became && d.merged && typeof d.merged === 'object' && d.merged.mine === since.version) history.setMergedAtBase(d.merged);
+        if (since && became && d.merged && typeof d.merged === 'object' && d.merged.mine === since.version) history.setMergedAtBase(loaded.mesh, d.merged);
     }
     return { ok: true, model: modelOf(loaded.mesh) };
+}
+
+/**
+ * A new model holding just `entityIds` of `model`, under the ids they
+ * have there: a face with its edges and corners, an edge (either half)
+ * with its ends, a vertex. `model` is left unchanged. The new model has
+ * a history of its own (or `options.history`, shared with other models).
+ * `{ ok: false, error }` when `entityIds` is empty (`invalid-operands`)
+ * or an id names nothing in `model` (`unknown-entity`).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function extract(model: Model, operands: {
+    /** Vertex, edge (either half) and face ids of `model`. At least one. */
+    readonly entityIds: readonly string[];
+}, options: {
+    /** The history the new model's verbs commit through, shared with other models; leave out for one of its own. */
+    readonly history?: MeshHistory;
+} = {}): {
+    /** The entities were extracted. */
+    readonly ok: true;
+    /** The new model. */
+    readonly model: Model;
+} | {
+    /** Nothing was extracted. */
+    readonly ok: false;
+    /** Why not. */
+    readonly error: {
+        /** `invalid-operands` or `unknown-entity`. */
+        readonly code: 'invalid-operands' | 'unknown-entity';
+        /** The reason, in a sentence. */
+        readonly message: string;
+    };
+} {
+    const ids = operands?.entityIds;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== 'string')) {
+        return { ok: false, error: { code: 'invalid-operands', message: sentences(say('invalid-operands#too-small', { field: 'entityIds', what: 'array', limit: 1 })) } };
+    }
+    const mesh = meshOf(model);
+    const unknown = ids.filter((id) => !mesh.faces.has(id) && !mesh.halfEdges.has(id) && !mesh.vertices.has(id));
+    if (unknown.length > 0) {
+        return { ok: false, error: { code: 'unknown-entity', message: sentences(say('erase/unknown-entity', { id: unknown[0], more: unknown.length - 1 })) } };
+    }
+    const keep = new Set<string>();
+    const edge = (h: HalfEdge) => {
+        for (const x of [h, h.twin]) {
+            if (!x) continue;
+            keep.add(x.id);
+            keep.add(x.vertex.id);
+        }
+    };
+    for (const id of ids) {
+        const face = mesh.faces.get(id);
+        if (face) {
+            keep.add(face.id);
+            for (const h of mesh.getFaceHalfEdges(face, 'all')) edge(h);
+            continue;
+        }
+        const h = mesh.halfEdges.get(id);
+        if (h) edge(h);
+        else keep.add(id);
+    }
+    // A copy, less what is not kept: faces first, so the edges they leave
+    // are wires, then those wires and the corners left alone.
+    const copy = mesh.clone();
+    const drop = new Set<string>();
+    for (const map of [copy.faces, copy.halfEdges, copy.vertices]) {
+        for (const id of map.keys()) if (!keep.has(id)) drop.add(id);
+    }
+    if (drop.size > 0) copy.deleteEntities(drop);
+    if (options.history) storeHistory(copy, options.history);
+    return { ok: true, model: modelOf(copy) };
 }
 
 function sinceOf(version: string, became: VerbBecame, edits: readonly MeshEdit[] | null): MeshSince {

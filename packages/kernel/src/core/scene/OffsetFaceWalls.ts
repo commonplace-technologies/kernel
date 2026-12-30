@@ -61,18 +61,24 @@ export function facesAlike(mesh: HalfEdgeMesh, f: Face, n: Vector3): boolean {
 const NEARLY_LEVEL = libm.sin(Math.PI / 180);
 
 /**
+ * Whether flat faces of unit normals `a` and `b` are level with one another, or a degree or less from it.
+ * @internal
+ */
+export const nearlyLevel = (a: Vector3, b: Vector3): boolean => a.clone().cross(b).length() <= NEARLY_LEVEL;
+
+/**
  * Whether flat `face` has a flat face beside it that slopes from it by a degree or less, all the others
- * standing square to it. A push of it is cut straight, as a part of one flat face is: followed, that neighbor would run
+ * standing square to it (or, not `alone`, whatever the others are). A push of it is cut straight, as a part of one flat face is: followed, that neighbor would run
  * over the pushed face within a small part of any push (DeepCAD 0057-00576154: a slope of 0.28 degrees covers 77 mm in the first 0.38 mm).
  * @internal
  */
-export function nearlyLevelBeside(mesh: HalfEdgeMesh, face: Face): boolean {
+export function nearlyLevelBeside(mesh: HalfEdgeMesh, face: Face, alone = true): boolean {
     const n = flatFaceNormal(mesh, face)?.normalize();
     if (!n) return false;
     const beside = mesh.getFaceHalfEdges(face, 'outer').map((h) => h.twin?.face ?? null);
     const slopes = beside.map((f) => (f && facesAlike(mesh, f, n) ? flatFaceNormal(mesh, f)!.normalize().cross(n).length() : Infinity));
     return slopes.some((s) => s > TOLERANCES.planeResolveAgreement && s <= NEARLY_LEVEL)
-        && beside.every((f, i) => slopes[i] <= NEARLY_LEVEL || (!!f && facesStandSquare(mesh, [f], n)));
+        && (!alone || beside.every((f, i) => slopes[i] <= NEARLY_LEVEL || (!!f && facesStandSquare(mesh, [f], n))));
 }
 
 /**

@@ -1,0 +1,246 @@
+/**
+ * kernel-civil's LandXML reader: the names it exports, declared here. It
+ * reads a LandXML 1.2 file (and its profiles, such as InfraModel) into
+ * kernel bodies for its terrain surfaces, kernel-civil alignments for its
+ * roads and rails, and its named points.
+ */
+import type { Alignment, LedgerEntry, Model, PlacedModel, ReadProgress, ReadSignal, Refusal } from '@commonplace-technologies/kernel/step-support';
+import { loadKernel, ReadTicker, refusalFields, say, sentences } from '@commonplace-technologies/kernel/step-support';
+import type { AlignmentProblem, AlignmentRead } from './landXmlAlignment';
+import { buildSurfaces } from './landXmlBuild';
+import { readLandXmlFile, type LandXmlProblem } from './landXmlRead';
+
+/**
+ * A terrain surface (a TIN) read: its name, its triangles as a kernel
+ * model in meters about the surface's own center, and where that center
+ * stands (`matrix`, a column-major 4×4, its translation in meters from
+ * the result's `origin`).
+ *
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlSurface extends PlacedModel {
+    /** The surface's name, as the file states it. */
+    readonly name: string;
+    /** The surface's triangles, joined where neighbors lie in one plane, breaklines kept as edges. */
+    readonly model: Model;
+    /** Where the surface stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
+}
+
+/**
+ * An alignment read: its name, and the alignment (horizontal geometry,
+ * stationing and design profile) in meters, east and north from the
+ * result's `origin`; or, where it could not be read, `null` and the
+ * sentence that says why.
+ *
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlAlignment {
+    /** The alignment's name, as the file states it. */
+    readonly name: string;
+    /** The alignment, or null where it was not read. */
+    readonly alignment: Alignment | null;
+    /** Why it was not read: one plain sentence. */
+    readonly refused?: string;
+}
+
+/**
+ * A named point (a LandXML CgPoint): its name, code and description as
+ * the file states them, and where it is, in meters east, north and up
+ * from the result's `origin` (two numbers for a point the file gives no
+ * height).
+ *
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlPoint {
+    /** The point's name, as the file states it. */
+    readonly name: string;
+    /** The point's code (what it marks), when the file gives one. */
+    readonly code?: string;
+    /** The point's description, when the file gives one. */
+    readonly description?: string;
+    /** East, north and (when given) height, in meters from `origin`. */
+    readonly position: readonly [number, number, number] | readonly [number, number];
+}
+
+/**
+ * How `readLandXml` reads: `origin` (east, north, height, in the file's
+ * unit) is taken off every coordinate, in place of the one the reader
+ * chooses; give two files of one site the same origin and they line up.
+ * `signal` stops the read (the promise rejects with its reason) and
+ * `onProgress` hears the `parse` and `build` stages.
+ *
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export interface LandXmlReadOptions {
+    /** East, north and height, in the file's unit, taken off every coordinate. */
+    readonly origin?: readonly [number, number, number];
+    /** Stops the read: the promise rejects with the signal's reason. */
+    readonly signal?: ReadSignal;
+    /** Called as the read goes, and when it is done. */
+    readonly onProgress?: (progress: ReadProgress) => void;
+}
+
+/**
+ * What `readLandXml` read (`ok`): the surfaces, alignments and points, in
+ * meters from `origin`; `origin` itself, in the file's unit, which `unit`
+ * names (`meter`, `USSurveyFoot`, `foot` …); the coordinate system as the
+ * file states it (`crs`, such as `EPSG:3878`, or null), not applied; and
+ * a ledger of what was kept, changed and left out. Or why nothing was
+ * read (`error`): `unreadable` for a file that is not LandXML or states
+ * no unit, `rejected` for one in latitudes and longitudes.
+ *
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export type LandXmlReadResult =
+    | {
+          /** The file was read. */
+          readonly ok: true;
+          /** The terrain surfaces built. */
+          readonly surfaces: readonly LandXmlSurface[];
+          /** The alignments, each read or with why it was not. */
+          readonly alignments: readonly LandXmlAlignment[];
+          /** The named points. */
+          readonly points: readonly LandXmlPoint[];
+          /** The point every result coordinate is measured from: east, north and height, in the file's unit. */
+          readonly origin: readonly [number, number, number];
+          /** The file's length unit, as LandXML names it. */
+          readonly unit: string;
+          /** The file's coordinate system as it states it, or null. */
+          readonly crs: string | null;
+          /** What the read kept, changed and left out. */
+          readonly ledger: readonly LedgerEntry[];
+      }
+    | {
+          readonly ok: false;
+          /** Why: its code and the sentence a host may show. */
+          readonly error: Refusal<'unreadable' | 'rejected'>;
+      };
+
+/** A file-level problem's sentence. */
+function problemSentence(p: LandXmlProblem): string {
+    switch (p.why) {
+        case 'not-xml': return sentences(say('landxml.not-xml', { line: p.line }));
+        case 'not-landxml': return sentences(say('landxml.not-landxml', { root: p.root }));
+        case 'no-unit': return sentences(say('landxml.no-unit'));
+        case 'unknown-unit': return sentences(say('landxml.unknown-unit', { unit: p.unit }));
+        case 'geographic': return sentences(say('landxml.geographic', { crs: p.crs }));
+    }
+}
+
+/** An alignment problem's sentence. */
+function alignmentSentence(p: AlignmentProblem): string {
+    const segment = p.index ?? 0, element = p.element ?? '';
+    switch (p.why) {
+        case 'element-not-read': return sentences(say('landxml.alignment-element', { element, segment }));
+        case 'spiral-not-read': return sentences(say('landxml.alignment-spiral', { segment, type: element }));
+        case 'bad-number': return sentences(say('landxml.alignment-number', { element, segment, fields: p.detail ?? '' }));
+        case 'missing-point': return sentences(say('landxml.alignment-point', { element, segment }));
+        case 'misses-end': return sentences(say('landxml.alignment-misses', { miss: p.miss ?? 0 }));
+        case 'no-segments': return sentences(say('landxml.alignment-empty'));
+        // kernel-civil's own refusal, already a catalog sentence.
+        case 'civil': return p.detail ?? '';
+    }
+}
+
+/** The term for each length unit LandXML names. */
+const UNIT_TERMS: Readonly<Record<string, string>> = {
+    millimeter: 'mm', centimeter: 'cm', meter: 'm', kilometer: 'km', foot: 'ft', USSurveyFoot: 'ftUS', inch: 'in', mile: 'mi',
+};
+/** Where a LandXML file states its unit. */
+const UNITS_BASIS = /* internal */ 'LandXML Units';
+
+/** The ledger of what the reader itself noticed, before the build's. */
+function readerLedger(read: Extract<ReturnType<typeof readLandXmlFile>, { ok: true }>, alignments: readonly AlignmentRead[]): LedgerEntry[] {
+    const out: LedgerEntry[] = [];
+    const unit = UNIT_TERMS[read.unit] ?? 'm';
+    out.push(unit === 'm'
+        ? { stage: 'build', effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.read.units-meters', { basis: UNITS_BASIS })) }
+        : { stage: 'build', effect: 'changed', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.read.units-converted', { unit: `term.unit-${unit}`, basis: UNITS_BASIS })) });
+    const sum = (f: (s: (typeof read.surfaces)[number]) => number) => read.surfaces.reduce((n, s) => n + f(s), 0);
+    const entry = (e: Pick<LedgerEntry, 'effect' | 'subject' | 'detail'> & { count: number }): void => {
+        if (e.count > 0) out.push({ stage: 'adapter', reversible: 'from-source', ...e });
+    };
+    entry({ effect: 'kept', subject: 'triangles', count: sum((s) => s.hidden), detail: sentences(say('ledger.read.landxml-hidden')) });
+    entry({ effect: 'lost', subject: 'triangles', count: sum((s) => s.missing), detail: sentences(say('ledger.read.landxml-missing')) });
+    entry({ effect: 'kept', subject: 'breakline segments', count: sum((s) => s.breaklineEdges), detail: sentences(say('ledger.read.landxml-breaklines')) });
+    entry({ effect: 'lost', subject: 'breakline segments', count: sum((s) => s.breaklineSegmentsOff), detail: sentences(say('ledger.read.landxml-breaklines-off')) });
+    entry({ effect: 'lost', subject: 'surfaces', count: read.surfaces.filter((s) => s.notBuilt === 'grid').length, detail: sentences(say('ledger.read.landxml-grid')) });
+    const readOnes = alignments.filter((a) => !a.problem);
+    entry({ effect: 'kept', subject: 'alignment segments', count: readOnes.reduce((n, a) => n + a.segments, 0), detail: sentences(say('ledger.read.landxml-segments', { miss: readOnes.reduce((m, a) => Math.max(m, a.worstMiss), 0) })) });
+    entry({ effect: 'changed', subject: 'alignment segments', count: readOnes.reduce((n, a) => n + a.stationsOff, 0), detail: sentences(say('ledger.read.landxml-stations', { off: readOnes.reduce((m, a) => Math.max(m, a.worstStationOff), 0) })) });
+    entry({ effect: 'lost', subject: 'profiles', count: alignments.reduce((n, a) => n + a.profilesLeftOut, 0), detail: sentences(say('ledger.read.landxml-profiles')) });
+    for (const a of alignments) {
+        if (a.problem) entry({ effect: 'lost', subject: a.name || 'alignment', count: 1, detail: sentences(say('ledger.read.landxml-alignment-refused', { why: alignmentSentence(a.problem) })) });
+    }
+    const notRead = new Map(read.notRead);
+    for (const a of alignments) for (const [k, n] of a.notRead) notRead.set(k, (notRead.get(k) ?? 0) + n);
+    for (const [what, count] of notRead) entry({ effect: 'lost', subject: what, count: count, detail: sentences(say('ledger.read.not-read')) });
+    return out;
+}
+
+/**
+ * Read a LandXML file (version 1.2, and profiles of it such as InfraModel)
+ * into kernel bodies and alignments: each terrain surface (a TIN) as its
+ * triangles, joined where neighbors lie in one plane, with the faces the
+ * file hides left out and its breaklines kept as edges; each alignment's
+ * lines, arcs and spirals with its stationing and design profile, as a
+ * kernel-civil `Alignment`; and its named points. Pipe networks, parcels,
+ * cross sections and the rest are not read; the ledger counts them.
+ *
+ * Survey coordinates lie far from zero, so every coordinate is read less
+ * an `origin` (east, north and height in the file's unit), the
+ * subtraction done on the digits the file writes, and then turned into
+ * meters. The reader chooses the origin (the lower corner of the file's
+ * points, rounded down to a whole 100 units) unless one is given. The
+ * file's coordinate system is reported, not applied: the kernel does no
+ * map projection.
+ *
+ * It loads the kernel's lazily loaded parts first (`loadKernel`).
+ *
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q3
+ */
+export async function readLandXml(file: string | Uint8Array, options: LandXmlReadOptions = {}): Promise<LandXmlReadResult> {
+    await loadKernel();
+    const ticker = new ReadTicker(options);
+    await ticker.step('parse', 0, 1);
+    const read = readLandXmlFile(file, options.origin ? { origin: options.origin } : {});
+    ticker.check();
+    ticker.progress('parse', 1, 1);
+    if (!read.ok) return { ok: false, ...refusalFields(read.problem.why === 'geographic' ? 'rejected' : 'unreadable', problemSentence(read.problem)) };
+    await ticker.step('build', 0, 1);
+    const built = buildSurfaces(read.surfaces, read.precision);
+    ticker.check();
+    ticker.progress('build', 1, 1);
+    const alignments: LandXmlAlignment[] = read.alignments.map((a) => (a.alignment
+        ? { name: a.name, alignment: a.alignment }
+        : { name: a.name, alignment: null, refused: alignmentSentence(a.problem!) }));
+    const ledger = [
+        ...readerLedger(read, read.alignments),
+        // Each surface is placed by its matrix, so the builder's note that none was read does not apply;
+        // and the builder sees meters only, so the reader's own units entry stands in for its.
+        ...built.ledger.filter((e) => e.subject !== 'placement' && e.subject !== 'units'),
+    ];
+    return {
+        ok: true,
+        surfaces: built.built.map((s) => ({ name: s.name, model: s.model, matrix: s.matrix })),
+        alignments,
+        points: read.points,
+        origin: read.origin,
+        unit: read.unit,
+        crs: read.crs,
+        ledger,
+    };
+}

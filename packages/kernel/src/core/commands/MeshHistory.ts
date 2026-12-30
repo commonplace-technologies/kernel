@@ -31,6 +31,37 @@ export interface BecameSinceBase {
 }
 
 /**
+ * One model's record of what became of its ids since its base. A history
+ * shared by several models keeps one for each: a step counts for the model
+ * it changed (its `validationTarget`), and one that names none for every
+ * model.
+ */
+interface SinceRecord {
+    /** How many of the model's steps the undo stack held at the base. */
+    baseDepth: number;
+    /** The saved version the base stands for, when it stands for one. */
+    baseVersion: string | null;
+    /** How the base was made, when a merge made it: saved with every save read from it. */
+    baseMerged: MeshMerged | null;
+    /** The model's steps since the base that dropped off the undo stack, chained. */
+    dropped: BecameChain;
+    /** A dropped step kept no `became`. */
+    droppedUntracked: boolean;
+    /** The edits of the dropped steps, oldest first; `null` once one had none. */
+    droppedEdits: MeshEdit[] | null;
+}
+
+function freshRecord(baseDepth: number): SinceRecord {
+    return { baseDepth, baseVersion: null, baseMerged: null, dropped: new BecameChain(), droppedUntracked: false, droppedEdits: [] };
+}
+
+/** Whether `command` changed `model`: a step that names no model changed each. */
+function touches(command: Command, model: unknown): boolean {
+    const target = command.validationTarget;
+    return target === undefined || target === model;
+}
+
+/**
  * A check that refuses a step as editing a read-only Context: the shape
  * of the app history's edit guard (command manager), so a dry
  * run of an app host refuses where its commit would.
@@ -61,18 +92,8 @@ export class MeshHistory implements CommandExecutor {
     private readonly stepBecame = new WeakMap<Command, VerbBecame>();
     /** The public verbs' edits in each step, when a verb ran it. */
     private readonly stepEdits = new WeakMap<Command, readonly MeshEdit[]>();
-    /** The edits of steps since the base that dropped off the undo stack, oldest first; `null` once one had none. */
-    private droppedEdits: MeshEdit[] | null = [];
-    /** Steps since the base dropped off the undo stack, chained. */
-    private dropped = new BecameChain();
-    /** A dropped step kept no `became`. */
-    private droppedUntracked = false;
-    /** How many steps of the undo stack were there at the base. */
-    private baseDepth = 0;
-    /** The saved version the base stands for, when it stands for one. */
-    private baseVersion: string | null = null;
-    /** How the base was made, when a merge made it: saved with every save read from it. */
-    private baseMerged: MeshMerged | null = null;
+    /** Each model's record since its base, by model (its mesh). */
+    private readonly records = new Map<unknown, SinceRecord>();
     /** Steps kept for undo; the oldest is dropped past it (the app's command manager keeps 50). */
     readonly maxStackSize: number;
 
@@ -120,11 +141,15 @@ export class MeshHistory implements CommandExecutor {
             this.refusal = { kind: 'threw', error: e instanceof Error ? e : new Error(String(e)) };
             return false;
         }
-        if (this.undoStack.length < this.baseDepth) {
-            // Undone past the base and edited anew: the base can no longer be reached.
-            this.baseDepth = this.undoStack.length;
-            this.droppedUntracked = true;
-            this.droppedEdits = null;
+        for (const [model, record] of this.records) {
+            if (!touches(command, model)) continue;
+            const depth = this.stepsOf(model).length;
+            if (depth < record.baseDepth) {
+                // Undone past the base and edited anew: the base can no longer be reached.
+                record.baseDepth = depth;
+                record.droppedUntracked = true;
+                record.droppedEdits = null;
+            }
         }
         this.undoStack.push(command);
         this.redoStack = [];
@@ -167,7 +192,11 @@ export class MeshHistory implements CommandExecutor {
         if (edits.every((e) => e !== undefined)) this.stepEdits.set(merged, edits.flatMap((e) => e!));
         this.undoStack.push(merged);
         // A group that reaches below the base moves the base to its start.
-        if (this.baseDepth > this.undoStack.length - 1) this.baseDepth = this.undoStack.length - 1;
+        for (const [model, record] of this.records) {
+            if (!touches(merged, model)) continue;
+            const below = this.stepsOf(model).length - 1;
+            if (record.baseDepth > below) record.baseDepth = below;
+        }
         return merged;
     }
 
@@ -193,10 +222,12 @@ export class MeshHistory implements CommandExecutor {
      * not whole, as `becameSince` says `untracked`).
      * @internal
      */
-    editsSince(): MeshEdit[] | null {
-        if (this.droppedEdits === null || this.undoStack.length < this.baseDepth) return null;
-        const out = [...this.droppedEdits];
-        for (const command of this.undoStack.slice(this.baseDepth)) {
+    editsSince(model: unknown): MeshEdit[] | null {
+        const record = this.recordOf(model);
+        const steps = this.stepsOf(model);
+        if (record.droppedEdits === null || steps.length < record.baseDepth) return null;
+        const out = [...record.droppedEdits];
+        for (const command of steps.slice(record.baseDepth)) {
             const edits = this.stepEdits.get(command);
             if (!edits) return null;
             out.push(...edits);
@@ -211,10 +242,12 @@ export class MeshHistory implements CommandExecutor {
      * describes the model as it stands.
      * @internal
      */
-    becameSince(): BecameSinceBase {
-        const chain = new BecameChain(this.dropped);
-        let untracked = this.droppedUntracked || this.undoStack.length < this.baseDepth;
-        for (const command of this.undoStack.slice(this.baseDepth)) {
+    becameSince(model: unknown): BecameSinceBase {
+        const record = this.recordOf(model);
+        const steps = this.stepsOf(model);
+        const chain = new BecameChain(record.dropped);
+        let untracked = record.droppedUntracked || steps.length < record.baseDepth;
+        for (const command of steps.slice(record.baseDepth)) {
             const b = this.stepBecame.get(command);
             if (b) chain.add(b);
             else untracked = true;
@@ -227,8 +260,8 @@ export class MeshHistory implements CommandExecutor {
      * model was copied from, or `null` when it stands for none.
      * @internal
      */
-    sinceVersion(): string | null {
-        return this.baseVersion;
+    sinceVersion(model: unknown): string | null {
+        return this.recordOf(model).baseVersion;
     }
 
     /**
@@ -238,11 +271,12 @@ export class MeshHistory implements CommandExecutor {
      * from (or from that version itself, `became` null).
      * @internal
      */
-    continueSince(version: string, became: VerbBecame | null, edits: readonly MeshEdit[] | null = became ? null : []): void {
-        this.markBecameBase();
-        this.baseVersion = version;
-        if (became) this.dropped.add(became);
-        this.droppedEdits = edits ? [...edits] : null;
+    continueSince(model: unknown, version: string, became: VerbBecame | null, edits: readonly MeshEdit[] | null = became ? null : []): void {
+        this.markBecameBase(model);
+        const record = this.recordOf(model);
+        record.baseVersion = version;
+        if (became) record.dropped.add(became);
+        record.droppedEdits = edits ? [...edits] : null;
     }
 
     /**
@@ -250,39 +284,54 @@ export class MeshHistory implements CommandExecutor {
      * {@link continueSince}), or `null`.
      * @internal
      */
-    mergedAtBase(): MeshMerged | null {
-        return this.baseMerged;
+    mergedAtBase(model: unknown): MeshMerged | null {
+        return this.recordOf(model).baseMerged;
     }
 
     /** @internal */
-    setMergedAtBase(merged: MeshMerged | null): void {
-        this.baseMerged = merged;
+    setMergedAtBase(model: unknown, merged: MeshMerged | null): void {
+        this.recordOf(model).baseMerged = merged;
     }
 
     /**
      * Make the model as it stands the base {@link becameSince} reads from.
      * @internal
      */
-    markBecameBase(): void {
-        this.baseVersion = null;
-        this.baseMerged = null;
-        this.dropped = new BecameChain();
-        this.droppedUntracked = false;
-        this.droppedEdits = [];
-        this.baseDepth = this.undoStack.length;
+    markBecameBase(model: unknown): void {
+        this.records.set(model, freshRecord(this.stepsOf(model).length));
     }
 
-    /** Drop the oldest undo step; one since the base goes into the chain. */
+    /** `model`'s record, begun at the model's first step in this history when it has none yet. */
+    private recordOf(model: unknown): SinceRecord {
+        let record = this.records.get(model);
+        if (!record) {
+            record = freshRecord(0);
+            this.records.set(model, record);
+        }
+        return record;
+    }
+
+    /** The steps on the undo stack that changed `model`, oldest first. */
+    private stepsOf(model: unknown): Command[] {
+        return this.undoStack.filter((c) => touches(c, model));
+    }
+
+    /** Drop the oldest undo step; one since a model's base goes into that model's chain. */
     private dropOldest(): void {
         const oldest = this.undoStack.shift();
         if (!oldest) return;
-        if (this.baseDepth > 0) { this.baseDepth--; return; }
-        const b = this.stepBecame.get(oldest);
-        if (b) this.dropped.add(b);
-        else this.droppedUntracked = true;
-        const edits = this.stepEdits.get(oldest);
-        if (this.droppedEdits && edits) this.droppedEdits.push(...edits);
-        else this.droppedEdits = null;
+        // The model it changed keeps it in its chain, read or not yet.
+        if (oldest.validationTarget !== undefined) this.recordOf(oldest.validationTarget);
+        for (const [model, record] of this.records) {
+            if (!touches(oldest, model)) continue;
+            if (record.baseDepth > 0) { record.baseDepth--; continue; }
+            const b = this.stepBecame.get(oldest);
+            if (b) record.dropped.add(b);
+            else record.droppedUntracked = true;
+            const edits = this.stepEdits.get(oldest);
+            if (record.droppedEdits && edits) record.droppedEdits.push(...edits);
+            else record.droppedEdits = null;
+        }
     }
 
     /** Whether there is a step to undo. */

@@ -1,0 +1,22 @@
+// Regression for docs/limitations/live/offset-of-a-trimmed-rail-wall-refuses-what-it-cannot-carry.md
+import { describe, it, beforeAll } from 'vitest';
+import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
+import { loadExactBooleanEngine } from '../../bsp/MeshBoolean';
+import { expectSwept, tBoss, tNotch } from './sweptPieces.testutil';
+
+// The limitations list: the same entry, item (e). Split from the slice-4 regression for its run time (each sweep takes 10 to 30 s).
+describe('regression: ADR-026 §G slice 4 — past the outline\'s limit a T-shaped void or boss (one plane at two inner corners) is swept as convex pieces', () => {
+    beforeAll(async () => {
+        await loadDevelopedArcEvaluator();
+        await loadExactBooleanEngine();
+    }, 120_000);
+
+    it.each([
+        ['a T-shaped notch', tNotch, 0.5],
+        ['a T-shaped notch', tNotch, 1],
+        ['a T-shaped boss over the rim', tBoss, -2],
+        ['a T-shaped boss over the rim', tBoss, -1.5],
+    ] as const)('%s, pushed %s past the outline: the sweep leaves the same notch or boss on the offset frustum', (_, make, d) => {
+        expectSwept(make, d);
+    }, 240_000);
+});

@@ -405,7 +405,7 @@ function dispatch(
         }
         case 'inset': {
             const distance = need(params.distance, 'distance', checked.mode);
-            const step = frameInsetStep(mesh, { faceId: checked.face.id, distance, startState: snapshotForRestore(mesh) }, env);
+            const step = frameInsetStep(mesh, { faceId: checked.face.id, distance, startState: snapshotForRestore(mesh), miters: params.miters }, env);
             return { committed: step.committed, ids: step.committed && step.face ? [step.face.id] : [] };
         }
         case 'move':
