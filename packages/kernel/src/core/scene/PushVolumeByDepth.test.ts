@@ -96,6 +96,15 @@ describe('a round end that stands across its two sides', () => {
         const mesh = bar(), r = 5 - d;
         expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(integral((y) => 10 + Math.sqrt(r * r - y * y), -1, 1), 6);
     });
+    it.each([[4], [4.5], [9]])('pushed in by %s, past a half circle as wide as the bar, goes straight on', async (d) => {
+        const mesh = bar();
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(2 * (14 - d) + Math.PI / 2, 6);
+        expect(mesh.faces.size).toBe(6);
+    });
+    it.each([[3.5], [4], [6]])('pushed in by %s, one side nearer the axis, goes straight on along the other', async (d) => {
+        const mesh = prism([[-10, -1], [Math.sqrt(24), -1, [0, 0, 1]], [Math.sqrt(21), 2], [-10, 2]], 1), on = Math.max(0, d - 3), r = Math.max(2, 5 - d);
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(integral((y) => 10 - on + Math.sqrt(r * r - y * y), -1, 2), 5);
+    });
 });
 
 describe('the rounded inner corner of a scan', () => {
