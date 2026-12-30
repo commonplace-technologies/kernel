@@ -113,6 +113,15 @@ Its `created` and `removed` include that. Pass `{ imprint: false }` as
 `transformEntities`'s options, the third argument, to skip it; the
 commit's `removed` then equals the plan's exactly.
 
+What is imprinted is open geometry: a sheet, a wire or a curve
+([ADR-108](../decisions/108-every-pair-intersects-exactly.md), D8). Two
+closed solids are not imprinted on each other. A box moved into another
+box stays a solid of its own, overlapping the first, and the commit adds
+no edges and no notice. To draw where two of their faces cross, call
+`imprint` with the two faces. The Booleans `unite`, `subtract` and
+`intersect` combine the edited model with a solid in another model
+([VERBS.md](VERBS.md#round-fill-cut-and-join)).
+
 ## The preview and welds
 
 `plan.preview` leaves every weld open: the closing edge is drawn squeezed to
