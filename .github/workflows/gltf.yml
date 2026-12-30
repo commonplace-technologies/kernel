@@ -1,0 +1,45 @@
+# The glTF files kernel-gltf writes, checked by an independent reader on
+# every pull request: packages/kernel-gltf/src/gltfApi.test.ts writes its
+# files, and scripts/gltf/check.mjs validates them with the Khronos glTF
+# validator, failing on any error or warning. About a minute.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: glTF check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gltf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gltf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Install the Khronos glTF validator
+        run: npm install --prefix "${{ runner.temp }}/gltf-validator" --no-audit --no-fund gltf-validator@2.0.0-dev.3.10
+
+      - name: Write the files
+        env:
+          GLTF_CHECK_DIR: ${{ runner.temp }}/gltf
+        run: npx vitest run packages/kernel-gltf/src/gltfApi.test.ts
+
+      - name: Validate them
+        env:
+          GLTF_VALIDATOR_DIR: ${{ runner.temp }}/gltf-validator
+        run: node scripts/gltf/check.mjs "${{ runner.temp }}/gltf"

@@ -8,7 +8,7 @@
 //   dist-kernel/types/                               declarations (config/tsconfig.kernel.build.json)
 //   dist-kernel/package.json                         the manifest, written here
 //   dist-kernel-<name>/                              each package beside the kernel (`PACKAGES_BESIDE`:
-//                                                    step, ifc, fold, stl, dxf, 3mf, civil): its library
+//                                                    step, ifc, fold, stl, dxf, 3mf, gltf, civil): its library
 //                                                    (config/vite.kernel-<name>.config.ts), declarations and manifest
 //   dist-kernel-mcp/                                 the MCP server package
 //
@@ -159,7 +159,7 @@ copyNotices(OUT);
 console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in dist-kernel/`);
 
 // --- The packages beside the kernel ----------------------------------------
-// The STEP, IFC, FOLD, STL, DXF, 3MF and civil packages (PACKAGES_BESIDE,
+// The STEP, IFC, FOLD, STL, DXF, 3MF, glTF and civil packages (PACKAGES_BESIDE,
 // scripts/kernel/packages.mjs), built in that order and each the same
 // way. None carries a second copy of the kernel: each imports it by name,
 // from the kernel's `./step-support` entry (plan 132 W5, W6), which the
