@@ -185,9 +185,11 @@ export { paperPagesPdf, viewDrawing, viewStyles } from '../core/viewApi';
 // Earlier spellings of the paper writers, deprecated (scripts/kernel/deprecations.json).
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';
 export { canRun, refusalCodes } from '../core/kernelCanRun';
+export { annotate } from '../core/kernelAnnotate';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
 export type { DryRunResult, DryRunValue, Verb, VerbOptions } from '../core/kernelDryRun';
 export type { EraseParams, EraseValue } from '../core/verbs/eraseEntitiesVerb';
+export type { AnnotateParams } from '../core/verbs/annotateVerb';
 export type { PageBezier, PageCurve, PageCurveReading } from '../core/analysis/PageCurves';
 export type { PageFill, PageLine, PagePen, PageText, PaperFlapOptions, PaperLayer } from '../core/analysis/PaperCraft';
 export type { FlapSide, PaperFlap, PaperFlaps } from '../core/analysis/PaperFlaps';
