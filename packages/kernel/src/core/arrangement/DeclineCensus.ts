@@ -136,7 +136,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
     'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 46,
-    'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
+    'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 18, // one fewer since the curved walls are asked after the bent quads (https://github.com/commonplace-technologies/kernel/pull/1638)
     // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
     'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 56,
     // `placeAcrossOpenings`' nothing-to-place and `carriesLoops`' test (not routed).
