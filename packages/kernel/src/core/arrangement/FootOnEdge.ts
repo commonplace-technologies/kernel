@@ -42,10 +42,11 @@ import { ptNear2, ptSegDistSq2D, type Adoption } from './ArrangementSync';
 /**
  * Points of a plane where two vertices with lines of it stand (sheets that
  * only touch there). `found` is set when a read meets one; with `read` the
- * vertices are read as one point.
+ * vertices are read as one point, and with `lines` two edges along one line
+ * there as one line too ({@link readLinesAsOne}).
  * @internal
  */
-export interface SplitPoints { read: boolean; found: boolean }
+export interface SplitPoints { read: boolean; found: boolean; lines?: boolean }
 
 /**
  * The plane edges (of `planeEdges`, one half each) to leave out of a fill's

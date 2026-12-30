@@ -44,6 +44,24 @@ export const WRITERS_EN = {
     'ledger.write.faces-left-out': {
         message: 'Left out of the file: they could not be written as surfaces the format holds.',
     },
+    'ledger.write.3dm-bent-faces': {
+        message: 'Flat faces whose corners lie off one plane: written on a plane, their edges up to {$gap :distance} from it, as tolerant edges.',
+        params: { gap: 'distance' },
+    },
+    'ledger.write.3dm-bent-split': {
+        message: 'Flat faces whose corners lie off one plane: each written as the flat triangles its corners span.',
+    },
+    'ledger.write.3dm-brep-refused': {
+        message: 'Left out of the file: openNURBS did not accept the Brep they make ({$why}).',
+        note: 'why: openNURBS\'s own reason, in English, not translated.',
+        params: { why: 'text' },
+    },
+    'ledger.write.3dm-meshes': {
+        message: 'Facets of triangle meshes read in, written back as Rhino mesh objects.',
+    },
+    'ledger.write.3dm-wires': {
+        message: 'Edges that bound no face: a .3dm Brep holds only edges of faces, so they are not in the file.',
+    },
     'ledger.write.triangles': {
         message: '.input {$triangles :integer} .match $triangles one {{Written as one triangle.}} * {{Written as {$triangles} triangles; curved faces lie within the chord tolerance of their surfaces.}}',
         params: { triangles: 'number' },
@@ -89,6 +107,15 @@ export const WRITERS_EN = {
     'unwritable#layer-name': {
         message: '"{$layer}" cannot name a DXF layer: a layer name is 1 to 255 characters, none of them < > / \\\\ " : ; ? * | = or `.',
         params: { layer: 'text' },
+    },
+    'ledger.write.gltf-holds-triangles': {
+        message: 'glTF holds triangles, so the exact surfaces and edges are not in the file; each model is a node, and faces are drawn sharp at their edges and smooth across them.',
+    },
+    'ledger.write.gltf-materials': {
+        message: 'Written as materials, one for each color.',
+    },
+    'ledger.write.gltf-y-up': {
+        message: 'Turned from Z up to Y up, as glTF requires: the file\'s y is the model\'s z, and its z the model\'s -y.',
     },
     'term.unit-mm': { message: 'millimeters' },
     'term.unit-cm': { message: 'centimeters' },

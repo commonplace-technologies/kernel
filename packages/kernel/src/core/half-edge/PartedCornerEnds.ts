@@ -14,6 +14,12 @@
  *   (fuzz hunt bucket fb386ba876: drawn from the corner, the line lay along
  *   the side with no vertex there, and the next line across the face was
  *   refused).
+ * - {@link arcEndsOnOneFace}: an arc between corners that share no face,
+ *   where another vertex at one end's point shares a flat face, in the
+ *   arc's plane, with the other end: the arc divides that face, so it is
+ *   drawn to that face's corner (fuzz hunt bucket 4eed79017c: drawn to a
+ *   tilted sheet's corner, the arc split the flat face round the wrong
+ *   side).
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -23,6 +29,7 @@ import { verticesAt } from './CoincidentVertices';
 import { coincidentArcEdge } from './MeshCurvedEdges';
 import { flatFaceNormal } from './FaceRegion';
 import { collectVertexFans } from './RadialRingCore';
+import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
 
 /**
  * The arc already joining a vertex at `v1`'s position to one at `v2`'s that
@@ -61,6 +68,35 @@ export function cornerOnSideEnds(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): [V
     const a = f1.size > 0 ? splitSideUnder(mesh, v1, f2) ?? v1 : v1;
     const b = f2.size > 0 ? splitSideUnder(mesh, v2, a === v1 ? f1 : facesAt(mesh, a)) ?? v2 : v2;
     return [a, b];
+}
+
+/**
+ * The ends to draw an arc between: `[v1, v2]`, unless they share no face
+ * and a vertex at one end's point shares with the other end a flat face
+ * the arc lies in the plane of; then that vertex takes the end's place.
+ * @internal
+ */
+export function arcEndsOnOneFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, arc: ArcCurve): [Vertex, Vertex] {
+    if (v1 === v2) return [v1, v2];
+    const f1 = facesAt(mesh, v1);
+    const f2 = facesAt(mesh, v2);
+    if ([...f1].some((f) => f2.has(f))) return [v1, v2];
+    const inArcPlane = (f: Face): boolean => {
+        const n = flatFaceNormal(mesh, f);
+        if (!n || n.clone().cross(arc.normal).length() > TANGENT_PARALLELISM) return false;
+        return Math.abs(n.dot(arc.center.clone().sub(v1.position))) <= activeWeldTolerance();
+    };
+    const other = (v: Vertex, faces: Set<Face>): Vertex | null => {
+        for (const w of verticesAt(mesh, v.position, v)) {
+            if (w === v) continue;
+            if ([...facesAt(mesh, w)].some((f) => faces.has(f) && inArcPlane(f))) return w;
+        }
+        return null;
+    };
+    const b = other(v2, f1);
+    if (b) return [v1, b];
+    const a = other(v1, f2);
+    return a ? [a, v2] : [v1, v2];
 }
 
 /** Every face around `v`, on any fan. */

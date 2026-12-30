@@ -95,9 +95,11 @@ export function fillDrawnLoops(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], c
  * A loop through one of `drawn`, lines no face has taken, that
  * {@link fillLoopInPlane} refuses only for what else meets it at a corner:
  * with corners of its own there it can be a face. `null` when there is none.
+ * `touching`: solids that touch along a line, each with its own edge there,
+ * are read as having one.
  * @internal
  */
-export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[]): HalfEdge[] | null {
+export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], touching = false): HalfEdge[] | null {
     let best: HalfEdge[] | null = null;
     for (const he of drawn) {
         if ((he.face && he.twin!.face) || he.rotationNext === he || he.twin!.rotationNext === he.twin) continue;
@@ -111,7 +113,7 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
         for (const frame of frames) {
             for (const side of [he, he.twin!].filter((h) => !h.face)) {
                 for (const f of [frame, buildPlaneFrame(frame.normal.clone().negate(), frame.origin)]) {
-                    const held: Held = { frames: [], corners: [], slits: [], apart: [] };
+                    const held: Held = { frames: [], corners: [], slits: [], apart: [], touching };
                     try {
                         fillCellBeside(mesh, side, f, he.curve.type !== 'line', false, held, false, null);
                     } catch (e) {
@@ -434,17 +436,17 @@ export function fillLoopInPlane(
 }
 
 /** The frames a fill was refused in: by a corner's ring (`frames`), by a sheet at a corner of `loop` (`corners`), or by a loose line that runs into the cell (`slits`). With `apart`, nothing is filled: it takes the loops nothing refuses but what meets them at a corner. */
-interface Held { frames: PlaneFrame[]; slits: PlaneFrame[]; corners: { frame: PlaneFrame; loop: HalfEdge[]; planeTol: number}[]; apart?: HalfEdge[][] }
+interface Held { frames: PlaneFrame[]; slits: PlaneFrame[]; corners: { frame: PlaneFrame; loop: HalfEdge[]; planeTol: number}[]; apart?: HalfEdge[][]; touching?: boolean }
 
 /**
  * The plane round `free`. Where two vertices stand at a point of it, the
  * loop is read as if they were one, and its loose lines there gathered on
  * one of them ({@link gatherLines}); `settle` ends that when the fill is done.
  */
-function adoptForFill(mesh: HalfEdgeMesh, free: HalfEdge, frame: PlaneFrame, settle: Settle[] | null, asOneCorner = false): Adoption | null {
+function adoptForFill(mesh: HalfEdgeMesh, free: HalfEdge, frame: PlaneFrame, settle: Settle[] | null, asOneCorner = false, lines = false): Adoption | null {
     const adopt = (split: SplitPoints) => adoptSketchPlane(
         mesh, [free.vertex.position, free.twin!.vertex.position], frame, true, true, true, [], split);
-    if (asOneCorner) return adopt({ read: true, found: false });
+    if (asOneCorner) return adopt({ read: true, found: false, lines });
     const split = { read: false, found: false };
     const ctx = adopt(split);
     if (!split.found || !settle) return ctx;
@@ -522,7 +524,7 @@ function fillCellBeside(
     const free = !he.face ? he : !he.twin!.face ? he.twin! : null;
     if (!free) return null;
     // (Two vertices at a point are read as one where the loop gets corners of its own.)
-    const ctx = adoptForFill(mesh, free, frame, settle, held?.apart !== undefined);
+    const ctx = adoptForFill(mesh, free, frame, settle, held?.apart !== undefined, held?.touching);
     if (!ctx) return null;
     const { cycles } = ctx.beforeStructure;
     const rec = cellBeside(ctx, free);
@@ -592,10 +594,10 @@ function fillCellBeside(
     if (nest && !nest.runsWithHost) return null;
     // (A free loop meeting a solid only at a corner stays lines: ADR-110 ruling 5.)
     if (!nest && loop.every((h) => !h.twin!.face) && loop.some((h) => isSolidCorner(mesh, h.vertex))) return null;
-    // (Loose lines, straight edges and arcs with a face across: such a loop
-    // can have corners of its own.)
+    // (Loose lines, straight edges and arcs with a face on either side: such
+    // a loop can have corners of its own.)
     if (holes.length === 0 && !nest
-        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line' || (h.curve.type === 'arc' && h.twin!.face !== null))) {
+        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line' || (h.curve.type === 'arc' && (h.face !== null || h.twin!.face !== null)))) {
         // (One cycle, not an outline and an island a foot joins. It may come
         // back to a corner, round an island that meets its outline there, as
         // face detection's loops do, but not to another vertex at that point.)

@@ -23,6 +23,10 @@ package reads.
   buildingSMART's community sample files (BSI (2020) Medical-Dental Test
   Files, CC BY 4.0).
 
+- `gltf-signature.png`: NIST's CTC 02 test part, a work of the United States
+  government, written by kernel-gltf and drawn from the file by three.js
+  (MIT).
+
 - `dxf-signature.png`: flat patterns of four models made with the kernel,
   written by kernel-dxf and drawn from the files by ezdxf (MIT).
 

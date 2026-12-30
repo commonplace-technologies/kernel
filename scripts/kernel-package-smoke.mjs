@@ -50,9 +50,15 @@ const stlManifest = JSON.parse(readFileSync(join(STL_DIST, 'package.json'), 'utf
 // The DXF package, built the same way.
 const DXF_DIST = join(ROOT, 'dist-kernel-dxf');
 const dxfManifest = JSON.parse(readFileSync(join(DXF_DIST, 'package.json'), 'utf8'));
+// The 3DM package, built the same way.
+const THREE_DM_DIST = join(ROOT, 'dist-kernel-3dm');
+const threeDmManifest = JSON.parse(readFileSync(join(THREE_DM_DIST, 'package.json'), 'utf8'));
 // The 3MF package, built the same way.
 const THREE_MF_DIST = join(ROOT, 'dist-kernel-3mf');
 const threeMfManifest = JSON.parse(readFileSync(join(THREE_MF_DIST, 'package.json'), 'utf8'));
+// The glTF package, built the same way.
+const GLTF_DIST = join(ROOT, 'dist-kernel-gltf');
+const gltfManifest = JSON.parse(readFileSync(join(GLTF_DIST, 'package.json'), 'utf8'));
 // The civil package, built the same way.
 const CIVIL_DIST = join(ROOT, 'dist-kernel-civil');
 const civilManifest = JSON.parse(readFileSync(join(CIVIL_DIST, 'package.json'), 'utf8'));
@@ -86,10 +92,12 @@ try {
     cpSync(FOLD_DIST, join(modules, foldManifest.name), { recursive: true });
     cpSync(STL_DIST, join(modules, stlManifest.name), { recursive: true });
     cpSync(DXF_DIST, join(modules, dxfManifest.name), { recursive: true });
+    cpSync(THREE_DM_DIST, join(modules, threeDmManifest.name), { recursive: true });
     cpSync(THREE_MF_DIST, join(modules, threeMfManifest.name), { recursive: true });
+    cpSync(GLTF_DIST, join(modules, gltfManifest.name), { recursive: true });
     cpSync(CIVIL_DIST, join(modules, civilManifest.name), { recursive: true });
     cpSync(CITYJSON_DIST, join(modules, cityJsonManifest.name), { recursive: true });
-    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(threeMfManifest.dependencies)]) {
+    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(threeDmManifest.dependencies), ...Object.keys(threeMfManifest.dependencies), ...Object.keys(gltfManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
     // The entry, its lane-free twin, the math classes and the STEP package's, and no declaration
@@ -118,7 +126,9 @@ import { readIfc } from '${ifcManifest.name}';
 import { readFold, writeFold } from '${foldManifest.name}';
 import { readStl, writeStl } from '${stlManifest.name}';
 import { drawDxf, readDxf, writeDxf } from '${dxfManifest.name}';
+import { read3dm, write3dm } from '${threeDmManifest.name}';
 import { write3mf } from '${threeMfManifest.name}';
+import { writeGltf } from '${gltfManifest.name}';
 import { alignmentFromDesign } from '${civilManifest.name}';
 import { readCityJson } from '${cityJsonManifest.name}';
 
@@ -293,6 +303,15 @@ const dxfDrawn = await drawDxf(dxfModel, dxfRead.drawing);
 check(dxfDrawn.drawnCount === 2 && query(dxfModel).counts().faceCount === 2, 'drawDxf did not draw the square and its hole');
 console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dxfManifest.name}');
 
+// 3DM: a 1 m cube written in millimeters as one Brep of six faces, read back as one closed body of six flat faces.
+const cube3dm = new Model();
+check((await draw.cuboid(cube3dm, box(0, 1))).ok, 'draw.cuboid was refused for the 3DM cube');
+const threeDm = await write3dm([{ model: cube3dm }]);
+check(threeDm.ok && new TextDecoder().decode(threeDm.bytes.subarray(0, 24)) === '3D Geometry File Format ', 'write3dm did not write a .3dm file');
+const threeDmRead = await read3dm(threeDm.bytes);
+check(threeDmRead.ok && threeDmRead.unit === 'mm' && threeDmRead.bodies.length === 1 && !threeDmRead.bodies[0].open
+    && threeDmRead.stats.planarFaces === 6, 'read3dm did not read the cube write3dm wrote');
+console.log('kernel-package-smoke: a cube written and read as .3dm through', '${threeDmManifest.name}');
 // 3MF: a 1 m cube written in millimeters, a stored ZIP whose model part holds one part of eight corners and twelve triangles.
 const cube3mf = new Model();
 check((await draw.cuboid(cube3mf, box(0, 1))).ok, 'draw.cuboid was refused for the 3MF cube');
@@ -301,6 +320,15 @@ const threeMfText = new TextDecoder().decode(threeMf.bytes);
 check(threeMf.ok && threeMf.bytes[0] === 0x50 && threeMf.bytes[1] === 0x4b && threeMfText.includes('unit="millimeter"')
     && threeMfText.split('<vertex ').length === 9 && threeMfText.split('<triangle ').length === 13 && threeMfText.includes('x="1000"'), 'write3mf did not write the cube');
 console.log('kernel-package-smoke: a cube written as 3MF through', '${threeMfManifest.name}');
+// glTF: a 1 m cube written as a GLB, Y up, its six faces' own four corners each.
+const gltfCube = new Model();
+check((await draw.cuboid(gltfCube, box(0, 1))).ok, 'draw.cuboid was refused for the glTF cube');
+const glb = writeGltf([{ model: gltfCube }]).bytes;
+const glbView = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+const glbJson = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + glbView.getUint32(12, true))));
+check(glbView.getUint32(0, true) === 0x46546c67 && glbView.getUint32(8, true) === glb.byteLength && glbJson.asset.version === '2.0'
+    && glbJson.accessors[glbJson.meshes[0].primitives[0].attributes.POSITION].count === 24, 'writeGltf did not write the cube');
+console.log('kernel-package-smoke: a cube written as glTF through', '${gltfManifest.name}');
 
 // Civil: a straight and a quarter circle of radius 100, its end, a station and a point's offset.
 const road = alignmentFromDesign({ startStation: 1000, horizontal: [
@@ -326,7 +354,9 @@ console.log('kernel-package-smoke: a city model read through', '${cityJsonManife
     // STEP package's is `false`.
     if (cityJsonManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${cityJsonManifest.name} declares sideEffects ${JSON.stringify(cityJsonManifest.sideEffects)}, not false`);
     if (threeMfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${threeMfManifest.name} declares sideEffects ${JSON.stringify(threeMfManifest.sideEffects)}, not false`);
+    if (gltfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${gltfManifest.name} declares sideEffects ${JSON.stringify(gltfManifest.sideEffects)}, not false`);
     if (civilManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${civilManifest.name} declares sideEffects ${JSON.stringify(civilManifest.sideEffects)}, not false`);
+    if (threeDmManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${threeDmManifest.name} declares sideEffects ${JSON.stringify(threeDmManifest.sideEffects)}, not false`);
     if (dxfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${dxfManifest.name} declares sideEffects ${JSON.stringify(dxfManifest.sideEffects)}, not false`);
     if (stlManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${stlManifest.name} declares sideEffects ${JSON.stringify(stlManifest.sideEffects)}, not false`);
     if (foldManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${foldManifest.name} declares sideEffects ${JSON.stringify(foldManifest.sideEffects)}, not false`);
@@ -335,7 +365,7 @@ console.log('kernel-package-smoke: a city model read through', '${cityJsonManife
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeMfManifest, civilManifest, cityJsonManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeDmManifest, threeMfManifest, gltfManifest, civilManifest, cityJsonManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part
