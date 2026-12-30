@@ -78,6 +78,8 @@ const CASES: { verb: string; why: string; params: (s: Scene) => unknown }[] = [
     { verb: 'unite', why: 'the model with itself', params: (s) => ({ other: s.mesh }) },
     { verb: 'subtract', why: 'the model from itself', params: (s) => ({ other: s.mesh }) },
     { verb: 'intersect', why: 'the model with itself', params: (s) => ({ other: s.mesh }) },
+    { verb: 'insert', why: 'the model into itself', params: (s) => ({ other: s.mesh }) },
+    { verb: 'insert', why: 'a matrix that scales', params: (s) => ({ other: s.other, matrix: { elements: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1] } }) },
     { verb: 'move', why: 'a matrix that flattens everything', params: () => ({ matrix: { elements: new Array(16).fill(0) } }) },
     { verb: 'transformEntities', why: 'an entity that is not there', params: () => ({ entityIds: ['no-such-entity'], matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1] } }) },
     { verb: 'offset', why: 'a face that is not there', params: () => ({ mode: 'push', faceIds: ['no-such-face'], distance: 1 }) },
@@ -179,6 +181,7 @@ const BUILDS: { verb: string; params: (b: Box) => unknown }[] = [
     { verb: 'intersect', params: (b) => ({ other: b.other }) },
     { verb: 'fillet', params: (b) => ({ kind: 'edge', edgeId: b.vertical, radius: 0.3 }) },
     { verb: 'move', params: () => ({ matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1] } }) },
+    { verb: 'insert', params: (b) => ({ other: b.other, matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 9, 0, 0, 1] } }) },
     { verb: 'transformEntities', params: (b) => ({ entityIds: [b.top], matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1] } }) },
     { verb: 'develop', params: () => ({ kind: 'rail', rail: [[10, 0, 0], [11, 1, 0], [12, 1, 0], [13, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } }) },
 ];

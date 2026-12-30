@@ -491,6 +491,20 @@ export interface MoveParams {
 }
 
 /**
+ * The operands of `insert`: the model to insert, and where it goes.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface InsertParams {
+    /** The model to insert: its solids, sheets, loose edges and points. It is read, never changed. */
+    readonly other: import('./Model').Model;
+    /** A rotation and a translation that place it; a scale or a mirror is refused (`not-rigid`). Left out, it comes in where it is. */
+    readonly matrix?: Mat4Like;
+}
+
+/**
  * The operands of `transformEntities`: `TransformParams`. Whether the
  * moved geometry imprints where it lands is an option, the third argument.
  *
