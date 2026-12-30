@@ -1,8 +1,8 @@
 /**
  * One face pushed to several depths: the volume follows from the shape at
  * every one of them, past each event of the slide as before it. Each part here
- * is the plain form of one where it jumped (ABC 00064646, 00065144, 00067494
- * and 00068728, Thingi10K 58877, 68645 and 129110).
+ * is the plain form of one where it jumped (ABC 00064646, 00065144, 00066658,
+ * 00067494 and 00068728, Thingi10K 58877, 68645 and 129110).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exactBoolean } from '../bsp/ExactBoolean';
@@ -143,6 +143,16 @@ describe('the round end of a slot that widens, pushed in', () => {
             return 2 * (Math.max(0, y - side) + (x > -2 ? side : 0));
         }, -4, 10);
         expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(140 - gone, 3);
+    });
+});
+
+describe('a narrow flat between two round walls it opens between, pushed in', () => {
+    /** The heights of the two walls at `x`: circles that cross again 0.003 in, on the far half of the upper one, which ends at 1. */
+    const above = (x: number) => Math.sqrt(25.0625 - (x - 5) ** 2) - 0.05, below = (x: number) => 0.1 - Math.sqrt(400.09 - (x - 20) ** 2);
+    it.each([[0.002], [0.01], [0.5], [1.5]])('by %s cuts both walls back, however their circles cross', async (d) => {
+        const mesh = prism([[0, 0.2], [0, -0.2, [20, 0.1, 1]], [2, below(2)], [15, below(2)], [15, above(1)], [1, above(1), [5, -0.05, 1]]], 3);
+        const before = computeSignedVolume(mesh);
+        expect(before - await pushed(mesh, facing(mesh, new Vector3(-1, 0, 0), 0), -d)).toBeCloseTo(3 * integral((x) => above(Math.min(x, 1)) - below(x), 0, d), 5);
     });
 });
 

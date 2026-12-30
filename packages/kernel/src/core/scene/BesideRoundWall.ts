@@ -116,7 +116,9 @@ function meetsRound(a: Round, b: Round, n: Vector3, width: Vector3): Meeting | n
     const foot = (apart * apart + a.radius * a.radius - b.radius * b.radius) / (2 * apart), half = a.radius * a.radius - foot * foot;
     if (half < 0) return null;
     const [cx, cy, h] = [(foot * x) / apart, (foot * y) / apart, Math.sqrt(half) / apart];
-    return [met(cx - h * y, cy + h * x), met(cx + h * y, cy - h * x)].filter((m) => m.distance > 0).sort((p, q) => p.distance - q.distance)[0] ?? null;
+    // Each corner stays on its own half of its circle: a crossing on the far half of either is not on its way (ABC 00066658).
+    const onWay = (m: Meeting): boolean => m.distance > 0 && [a, b].every((r) => m.at.clone().sub(r.center).dot(r.out) >= -TOLERANCES.planeResolveAgreement * r.radius);
+    return [met(cx - h * y, cy + h * x), met(cx + h * y, cy - h * x)].filter(onWay).sort((p, q) => p.distance - q.distance)[0] ?? null;
 }
 
 /** The point the face narrows to, seen along its sides, and how far the push is there. */
