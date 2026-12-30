@@ -69,6 +69,7 @@ import { kernelPart } from '../kernelPart';
 import { arcTangentAt, intersectArcArc, intersectLineArc, pointOnArc } from './ArcMath';
 import { ellipseTangentAt, intersectLineEllipse, pointOnEllipse } from './EllipseMath';
 import { CROSSING_TANGENT_SIN, LINE_CROSSING_PARAM_SLACK, LINE_PARALLEL_SINSQ } from './tolerances/math';
+import { PARAM_RESOLUTION } from './tolerances/basis';
 
 // ─── Public types ────────────────────────────────────────────────
 
@@ -264,11 +265,20 @@ export function segmentCrossing(a: CurveRef, b: CurveRef, tol: number): CurveCro
  * segment), so on a long segment it reaches past the end by more than
  * `tol`: a 2.5-unit cut ending 2.2e-4 short of a box's corner edge was read
  * as crossing it, and the imprint ran the cut on to the corner (verb soak,
- * two boxes meeting near a corner: `classify:seams-do-not-divide`). True
- * for any pair that is not two lines.
+ * two boxes meeting near a corner: `classify:seams-do-not-divide`).
+ *
+ * For any pair, a crossing at an end of either span's parameter lies
+ * within `tol` of one of that span's end points. Where two branches of a curve cross at a point (two
+ * walls touching there), a curve read at that end may run onto the other
+ * branch: a cut beginning on that branch 2.7e-5 from the crossing was read
+ * as meeting the edge ending there, at the cut's own start, and the cut
+ * had no vertex on the face to begin from (fuzz hunt fb9ff3ce53, two half
+ * cylinders touching at a point of one's edge: `imprint:unpartnered`).
  * @internal
  */
 export function crossingWithinEnds(a: CurveRef, b: CurveRef, c: CurveCrossing, tol: number): boolean {
+    const atEnd = (r: CurveRef, t: number) => (t <= PARAM_RESOLUTION || t >= 1 - PARAM_RESOLUTION) && c.point.distanceTo(r.start) > tol && c.point.distanceTo(r.end) > tol; // an edge's curve may run either way along it
+    if (atEnd(a, c.tA) || atEnd(b, c.tB)) return false;
     if (a.curve.type !== 'line' || b.curve.type !== 'line') return true;
     const off = (r: CurveRef, t: number) => c.point.distanceTo(r.start.clone().lerp(r.end, t));
     return off(a, c.tA) <= tol && off(b, c.tB) <= tol;
