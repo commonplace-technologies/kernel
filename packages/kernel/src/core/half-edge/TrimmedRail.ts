@@ -505,9 +505,10 @@ export function uvInRing(u: number, v: number, ring: readonly UvPoint[]): boolea
 }
 
 /**
- * Split a `(u, v)` polyline at every grid column it crosses (the points
- * the column triangulation would otherwise cut into the rim on this side
- * only). Returns the dense list; the inputs are kept as they are.
+ * Split a `(u, v)` polyline at every grid column it crosses (the points the column triangulation would otherwise cut
+ * into the rim on this side only), but not beside a point within rounding of the column: `snapRing` puts that point
+ * ON it, and a crossing a hair from it would be a second point there (fuzz hunt d51db0e2ea, run 110). Returns the
+ * dense list; the inputs are kept as they are.
  * @internal
  */
 function splitAtColumns(uvs: readonly UvPoint[], N: number): UvPoint[] {
@@ -525,7 +526,7 @@ function splitAtColumns(uvs: readonly UvPoint[], N: number): UvPoint[] {
             if (du < 0) ks.reverse();
             for (const c of ks) {
                 const t = (c / cells - u0) / du;
-                if (t <= UV_EPS || t >= 1 - UV_EPS) continue;
+                if (t <= UV_EPS || t >= 1 - UV_EPS || Math.abs(c / cells - u0) <= UV_EPS || Math.abs(c / cells - u1) <= UV_EPS) continue;
                 dense.push([c / cells, v0 + (v1 - v0) * t]);
             }
         }
@@ -535,12 +536,10 @@ function splitAtColumns(uvs: readonly UvPoint[], N: number): UvPoint[] {
 }
 
 /**
- * {@link splitAtColumns} on `frame`'s columns, and, where the frame has
- * rows, at every row the polyline crosses as well: the points the cell
- * triangulation ({@link triangulateOnFrame}) would otherwise cut into
- * the rim on this side only. A row crossing is read off the `(u, v)`
- * chord, `v` the row exactly; each one made is added to `rowHits`. The
- * inputs are kept as they are (the same objects).
+ * {@link splitAtColumns} on `frame`'s columns, and, where the frame has rows, at every row the polyline crosses as
+ * well (not beside a point within rounding of it): the points the cell triangulation ({@link triangulateOnFrame})
+ * would otherwise cut into the rim on this side only. A row crossing is read off the `(u, v)` chord, `v` the row
+ * exactly; each one made is added to `rowHits`. The inputs are kept as they are (the same objects).
  * @internal
  */
 function splitAtCells(uvs: readonly UvPoint[], frame: RailFrame, rowHits?: Set<UvPoint>): UvPoint[] {
@@ -559,7 +558,7 @@ function splitAtCells(uvs: readonly UvPoint[], frame: RailFrame, rowHits?: Set<U
             if (dv < 0) rs.reverse();
             for (const r of rs) {
                 const t = (r - v0) / dv;
-                if (t <= UV_EPS || t >= 1 - UV_EPS) continue;
+                if (t <= UV_EPS || t >= 1 - UV_EPS || Math.abs(r - v0) <= UV_EPS || Math.abs(r - v1) <= UV_EPS) continue;
                 const p: UvPoint = [u0 + (u1 - u0) * t, r];
                 rowHits?.add(p);
                 dense.push(p);

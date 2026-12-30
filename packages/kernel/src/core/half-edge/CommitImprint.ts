@@ -77,7 +77,7 @@ import { withMarchWindows } from '../math/PlaneMarchWindow';
 import { standsInside } from './StandsInside';
 import { meetPastSharedVertex } from './SharedVertexMeet';
 import { writeRingFromThreading } from './VertexRing';
-import { weldCrossingWires } from './SharedLines';
+import { joinOntoUncutEdges, weldCrossingWires } from './SharedLines';
 import { recordSheetAttachments } from './SheetOnSharedEdge';
 import { hasJoins, joinAtCommit } from './CommitJoin';
 import { atVertices, otherWires } from './CommitImprintReach';
@@ -414,7 +414,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
     // Every crossing cut, joined once the queue is done: a copy that stops
     // inside a face when it is cut may divide it once later cuts close a
     // ring round it (a sheet through a box).
-    const crossings: IntersectAndImprintResult[] = [];
+    const crossings: { res: IntersectAndImprintResult; faces: Face[] }[] = [];
     // The pieces of the faces they cut, for step 3: a sheet the operation's
     // result covers part of (a box made on it) leaves its piece under the
     // result lying on a solid's face, as a sheet drawn there would.
@@ -462,7 +462,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
             if (standsInside(mesh, o, s, closed, normalOf) || standsInside(mesh, s, o, closed, normalOf)) continue;
             try {
                 const res = intersectAndImprint(mesh, s, o);
-                crossings.push(res);
+                crossings.push({ res, faces: [s, o] });
                 changed([s, o]);
                 for (const c of res.cut) { const f = mesh.faces.get(c.faceId); if (f) changed([f]); }
                 const live = (faces: Face[]): Face[] => faces.filter((p) => mesh.faces.get(p.id) === p);
@@ -485,7 +485,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
             }
         }
     }
-    for (const res of crossings) joinCrossings(mesh, res);
+    for (const { res, faces } of crossings) { joinCrossings(mesh, res); joinOntoUncutEdges(mesh, res.cut, faces); }
     if (cut.size > 0) land(subjectFaces);
     report.cutFaces = cut.size;
 

@@ -108,6 +108,15 @@ export const WRITERS_EN = {
         message: '"{$layer}" cannot name a DXF layer: a layer name is 1 to 255 characters, none of them < > / \\\\ " : ; ? * | = or `.',
         params: { layer: 'text' },
     },
+    'ledger.write.gltf-holds-triangles': {
+        message: 'glTF holds triangles, so the exact surfaces and edges are not in the file; each model is a node, and faces are drawn sharp at their edges and smooth across them.',
+    },
+    'ledger.write.gltf-materials': {
+        message: 'Written as materials, one for each color.',
+    },
+    'ledger.write.gltf-y-up': {
+        message: 'Turned from Z up to Y up, as glTF requires: the file\'s y is the model\'s z, and its z the model\'s -y.',
+    },
     'term.unit-mm': { message: 'millimeters' },
     'term.unit-cm': { message: 'centimeters' },
     'term.unit-m': { message: 'meters' },
