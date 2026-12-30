@@ -24,6 +24,16 @@ export function restoreStart(mesh: HalfEdgeMesh, startState: unknown): void {
 }
 
 /**
+ * A mesh of its own as `startState` holds it.
+ * @internal
+ */
+export function meshAtStart(startState: unknown): HalfEdgeMesh {
+    const mesh = new HalfEdgeMesh();
+    mesh.fromJSON(startState);
+    return mesh;
+}
+
+/**
  * Where an Offset step's refusals go, and how it writes a distance in one.
  * @internal
  */

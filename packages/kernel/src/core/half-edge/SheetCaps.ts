@@ -36,8 +36,9 @@ export interface SheetCap {
  * loop by one face, one that is not flat by triangles between its corners
  * (ear clipping). `null` (the mesh unchanged) when the sheet has no open
  * loop, or a loop is not closed or bounds a hole in a face (a free loop a
- * face also holds as an inner loop), or a loop that is not flat passes through
- * a corner twice, crosses itself or spans no area seen in its own plane;
+ * face also holds as an inner loop), or a loop crosses itself
+ * (a scan's torn floor, its triangles over each other: Thingi10K 84131), or one that is
+ * not flat passes through a corner twice or spans no area seen in its own plane;
  * `null` with the mesh in some state the caller restores when a loop's
  * triangles do not come out as cut.
  * @internal
@@ -97,16 +98,18 @@ export function capSheetLoops(mesh: HalfEdgeMesh, faceId: string): SheetCap[] | 
 }
 
 /**
- * Whether the loop through `corners` can be capped: a flat one by one
- * face; one that is not flat by triangles, so it must pass through no
- * corner twice, not cross itself seen in the plane of its Newell normal,
- * span an area there, and be cut into triangles by ear clipping.
+ * Whether the loop through `corners` can be capped. It must not cross
+ * itself, seen in the plane of its Newell normal. A flat one is then capped
+ * by one face; one that is not flat by triangles, so it must pass through no
+ * corner twice, span an area there, and be cut into triangles by ear
+ * clipping.
  */
 function cappable(mesh: HalfEdgeMesh, corners: readonly Vertex[], flat: boolean): boolean {
+    const ps = corners.map((v) => v.position);
+    if (crossesItself(ps)) return false;
     if (flat) return true;
     if (new Set(corners).size !== corners.length) return false;
-    const ps = corners.map((v) => v.position);
-    return !crossesItself(ps) && spansArea(ps) && earChords(ps, joined(mesh, corners)) !== null;
+    return spansArea(ps) && earChords(ps, joined(mesh, corners)) !== null;
 }
 
 /** Whether corners `i` and `j` of `corners` are already joined by an edge (a chord there would be a second edge). */

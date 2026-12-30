@@ -1,0 +1,143 @@
+# The push-depths check, nightly: one face of a corpus model pushed in and
+# out to several depths, and the volumes held to one another. Pushed
+# deeper, a solid's volume changes by the moved face's area times the
+# depth; it may bend where the face meets something, but it cannot jump.
+# A step whose change keeps its size as it is halved is a wrong answer
+# (scripts/corpus/push-depths.ts says how), and the report job keeps one
+# `push-depths` issue for each (scripts/corpus/push-depths-report.mjs).
+#
+# Each night takes one seventh of every suite's parts, so the corpus comes
+# round once a week, and each week starts the face lists at another face,
+# so later weeks reach other faces. Two faces of each part's first solid,
+# in and out, six depths each.
+#
+# The models come from the Actions cache the corpus nightly (corpus.yml)
+# saves, with the same keys; a suite not in the cache is fetched.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Push depths (nightly)
+
+on:
+  schedule:
+    # Daily at 09:00 UTC, after the corpus nightly has filled the cache.
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+    inputs:
+      slice:
+        description: Which seventh of the corpus, 1 to 7 (empty = today's)
+        default: ''
+      file_issues:
+        description: Open and update push-depths issues
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-depths
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: ${{ matrix.suite }} ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: thingi10k, shard: 1/2 }
+          - { suite: thingi10k, shard: 2/2 }
+          - { suite: abc, shard: 1/3 }
+          - { suite: abc, shard: 2/3 }
+          - { suite: abc, shard: 3/3 }
+          - { suite: abc-0007, shard: 1/1 }
+          - { suite: nist, shard: 1/1 }
+          - { suite: nist-pmi, shard: 1/1 }
+          - { suite: deepcad, shard: 1/1 }
+          - { suite: mfcad, shard: 1/1 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Restore the models
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/kernel-corpus/${{ matrix.suite }}
+          key: corpus-models-${{ matrix.suite }}-${{ hashFiles(format('test-models/corpus/{0}/manifest.json', matrix.suite), 'scripts/corpus/occt-build.py') }}
+      - name: Fetch the models
+        env:
+          CORPUS_MIRROR: ${{ secrets.CORPUS_MIRROR_TOKEN && 'https://api.github.com/repos/commonplace-technologies/corpus-mirror/contents' || vars.CORPUS_MIRROR }}
+          CORPUS_MIRROR_TOKEN: ${{ secrets.CORPUS_MIRROR_TOKEN }}
+        run: node scripts/corpus/fetch.mjs ${{ matrix.suite }} --drop-archives
+
+      # The night's seventh, split again among the suite's shards: the
+      # slice is (day × shards + shard) of (7 × shards). The face lists
+      # turn by the week of the year.
+      - name: Check the pushes
+        env:
+          SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
+          SLICE: ${{ inputs.slice }}
+          PD_JOBS: 3
+          PD_PART_SECONDS: 600
+          PD_SOLIDS: 1
+          PD_FACES: 2
+          PD_DEPTHS: 6
+          PD_OUT: ${{ runner.temp }}/push-depths.jsonl
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          day=$(( ${SLICE:-$(( $(date -u +%u) ))} - 1 ))
+          shard=${SHARD%/*}; shards=${SHARD#*/}
+          export PD_SLICE="$(( day * shards + shard ))/$(( 7 * shards ))"
+          export PD_FACE_OFFSET=$(( 10#$(date -u +%V) ))
+          echo "slice $PD_SLICE, face offset $PD_FACE_OFFSET"
+          node scripts/corpus/push-depths-run.mjs "$SUITE"
+
+      - name: Name the output
+        if: always()
+        id: name
+        env:
+          SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
+        run: echo "artifact=push-depths-${SUITE}-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: ${{ runner.temp }}/push-depths.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  report:
+    needs: check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: push-depths-*
+          path: ${{ runner.temp }}/out
+      - name: Report, and keep one issue per wrong answer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FILE_ISSUES: ${{ github.event_name == 'schedule' || inputs.file_issues }}
+        run: |
+          flags=""
+          [ "$FILE_ISSUES" = "true" ] && flags="--issues"
+          node scripts/corpus/push-depths-report.mjs "$RUNNER_TEMP/out" --summary "$RUNNER_TEMP/summary.md" --run-url "$RUN_URL" $flags
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"

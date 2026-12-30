@@ -120,6 +120,7 @@ import { toleranceContext } from '../ToleranceContext';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { planExactSweep, profileBasisOf, sweepExact, type SweepPlacement } from './SweepExact';
+import { sweepAsDrawn } from './SweepAsDrawn';
 import { planTranslationSweep } from './SweepTranslation';
 import { SweepRefusal, assertPathDoesNotFoldBack, assertPathHasNoZeroLengthSegments, curvedProfileRefusal, profileHasCurve } from './SweepRefusal';
 export { assertSweptWallsDoNotFoldFlat, assertPathHasNoZeroLengthSegments } from './SweepRefusal';
@@ -221,14 +222,13 @@ export interface SweepOptions {
      */
     tightPath?: 'refuse' | 'keep';
     /**
-     * The profile swept where it stands, not moved to the path: its point
-     * `basis.centroid` on the path's start, its axes `basis.u`, `basis.v`
-     * (square to the path there, `u × v` along it) the first station's
-     * `right` and `up`, `up` set by `placed.up`, then carried by the least
-     * turn. Exact or refused (`path-curve-kind`), never faceted.
-     * An importer whose format fixes where the profile is uses it.
+     * The profile swept where it stands (an importer's): `basis.centroid` on
+     * the path's start, `basis.u`, `basis.v` (`u × v` along the path) the
+     * first station's `right` and `up`, `up` set by `placed.up`, carried by
+     * the least turn. `'as-drawn'`: the profile is the start cap unmoved
+     * (`SweepAsDrawn.ts`). Exact or refused (`path-curve-kind`).
      */
-    placed?: SweepPlacement;
+    placed?: SweepPlacement | 'as-drawn';
 }
 
 /**
@@ -905,8 +905,7 @@ export function profilePerpendicularExtent(
  *             includes the M welded seam faces for a closed path).
  * @throws On precondition violations (empty/degenerate path, zero-length
  *         path segment, < 1 segment, inner-loop profile, < 3 profile
- *         corners, path-too-tight self-intersection); a typed
- *         `SweepRefusal` (`SweepRefusal.ts`).
+ *         corners, path-too-tight self-intersection); a `SweepRefusal`.
  * @internal
  */
 export function sweepProfileAlongPath(
@@ -935,6 +934,7 @@ export function sweepProfileAlongPath(
     assertPathHasNoZeroLengthSegments(pathHalfEdges);
     assertPathDoesNotFoldBack(pathHalfEdges);
     const placed = typeof options === 'object' ? options.placed : undefined;
+    if (placed === 'as-drawn') return sweepAsDrawn(mesh, profileFace, pathHalfEdges, frameMode);
     if (placed && typeof options === 'object') {
         const plan = planExactSweep(mesh, profileFace, pathHalfEdges, 'rotation-minimizing', { polygonOnPolyline: true, placed });
         if (!plan) throw new SweepRefusal('path-curve-kind', sentences(say('path-curve-kind#profile-swept-where')));

@@ -133,6 +133,13 @@ export const offsetCheckParams = z
                 + '`follow`: that face holds its plane, and the pushed face widens or narrows along it. `straight`: the sides go straight along the '
                 + 'push. Left out, the sides of a whole face follow, those of a part of a face go straight, and so do those of a face beside one that slopes from it by a degree or less.',
             ),
+        miters: z
+            .boolean()
+            .optional()
+            .describe(
+                '`inset` only: `false` leaves out the edges from each corner of the outline to its inset corner, so the frame '
+                + 'is one ring around the inner face. Left out, or `true`, each side of the frame is a face of its own, mitered at the corners.',
+            ),
         toward: vec3
             .optional()
             .describe('`chain` only: a point on the side to offset to, in the chain\'s plane; `distance` is then taken as a length.'),
@@ -162,6 +169,7 @@ export const offsetCheckParams = z
         if (p.mode === 'ladder' && p.edgeIds.length + p.vertexIds.length !== 1) {
             say(/* internal */ '`ladder` takes exactly one vertex (`vertexIds`) or one edge (`edgeIds`).', 'edgeIds');
         }
+        if (p.miters !== undefined && p.mode !== 'inset') say(/* internal */ '`miters` is for an `inset`.', 'miters');
     });
 
 /**

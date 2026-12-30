@@ -21,7 +21,10 @@
  *
  * @module
  */
-import type { Box3 } from '../math/linear';
+import { type Box3, Vector3 } from '../math/linear';
+import { shellClassifier } from '../half-edge/ExactSolidClassify';
+import { offsetFaceNormal } from '../half-edge/OffsetFaceBoundary';
+import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { turnedEndSweep } from '../half-edge/ClosedBandPastReach';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
@@ -33,7 +36,7 @@ import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import { pushCylinderWallPastReach, type CarverOrLoading, type ExactCarver } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
-import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
+import { meshAtStart, restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
 import { sweptBesideRoundWall } from './BesideRoundWall';
 import { wallsStandSquare } from './OffsetFaceWalls';
 import { frustumSolid, slideFrustum } from './OffsetPastEvent';
@@ -124,19 +127,21 @@ export function pushThroughItself(
     if (drill && shell && face) {
         const solid = solidPartOf(mesh, [shell]);
         const wall = solid.faces.get(input.faceId);
-        if (wall && pushCylinderWallPastReach(solid, wall, input.distance, () => drill, () => undefined) === true && meet.checkFacesMeet(solid).length === 0) {
+        if (wall && pushCylinderWallPastReach(solid, wall, input.distance, () => drill, () => undefined) === true && !meet.crossesAnew(solid, () => mesh)) {
             putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
             return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
         }
     }
     // Slid, no wall of its own beside it: what it swept runs between the faces beside it, which may lean.
     const slid = !!face && beside.every((id) => mesh.faces.has(id)) && !wallsStandSquare(mesh, face, true);
-    const slab = !drill || !face ? null : slid ? leaningSlab(mesh, face, input.distance, drill) : slabOf(mesh, input, apply);
-    if (!drill || !shell || !face || !slab) return refused();
+    if (!drill || !shell || !face) return refused();
     const solid = solidPartOf(mesh, [shell]);
+    // Over holes the solid fills already (a post stands in each), or leaves empty for a cut, the slab runs straight on: their walls would lie in the posts' own.
+    const slab = slid ? leaningSlab(mesh, face, input.distance, drill) : slabOf(mesh, input, apply, holesAnswered(solid, input) ? 'outer' : 'all');
+    if (!slab) return refused();
     const refusal = input.distance > 0 ? drill.fuseSolidExactly(solid, slab.mesh) : drill.carveCutterExactly(solid, slab.mesh);
     if (refusal) return notJoined(refusal.detail);
-    if (meet.checkFacesMeet(solid).length > 0) return refused();
+    if (meet.crossesAnew(solid, () => mesh)) return refused();
     // The slab's far cap stands for the pushed face: its id and its color.
     const top = solid.faces.get(slab.topId);
     if (top) {
@@ -204,7 +209,7 @@ function sheetThroughItself(
  * sheet had at the start, `startFaces`; `startJSON` is that start).
  * `false` (the mesh in some state the caller restores) when the imprint
  * is not loaded, no such shell is left, or the result is not valid or
- * still crosses itself.
+ * crosses itself where the start did not.
  */
 function cutPastSheet(
     mesh: HalfEdgeMesh,
@@ -220,13 +225,31 @@ function cutPastSheet(
         && computeSignedVolume(solidPartOf(mesh, [shell])) < 0);
     if (inside.length === 0) return false;
     deleteFacesAndLeftovers(mesh, new Set(inside.flatMap((shell) => [...shell])));
-    return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
+    return !meet.crossesAnew(mesh, () => meshAtStart(startJSON)) && validateMesh(mesh).length === 0;
 }
 
 /** The faces across the edges of `faceId`, holes' edges too. */
 function facesBeside(mesh: HalfEdgeMesh, faceId: string): string[] {
     const face = mesh.faces.get(faceId);
     return face ? mesh.getFaceHalfEdges(face, 'all').flatMap((h) => (h.twin?.face && h.twin.face !== face ? [h.twin.face.id] : [])) : [];
+}
+
+/** Points read over a hole: this far in from its rim to its middle, and this far along the push. */
+const INTO_A_HOLE = [0.02, 0.5, 1], ALONG_THE_PUSH = [0.02, 0.5, 0.98];
+
+/** Whether, over every hole of the flat pushed face, `solid` is full as far as the push goes out, or empty as far as it goes in. */
+function holesAnswered(solid: HalfEdgeMesh, input: FaceOffsetInput): boolean {
+    const face = solid.faces.get(input.faceId!), normal = face?.surface.kind === 'planar' ? offsetFaceNormal(solid, face).normalize() : null;
+    if (!face || !normal || face.innerLoops.length === 0) return false;
+    const sideOf = shellClassifier(solid), side = input.distance > 0 ? 'in' : 'out';
+    return face.innerLoops.every((_, i) => {
+        const rim = solid.getFaceHalfEdges(face, i).flatMap((h) => sampleHalfEdgeUniform(h, 3, solid));
+        const middle = rim.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(rim.length);
+        return rim.every((p) => INTO_A_HOLE.every((into) => ALONG_THE_PUSH.every((along) => {
+            const at = sideOf(p.clone().lerp(middle, into).addScaledVector(normal, along * input.distance));
+            return at.kind === 'classified' && at.side === side;
+        })));
+    });
 }
 
 /**
@@ -261,17 +284,18 @@ function leaningSlab(mesh: HalfEdgeMesh, face: Face, distance: number, drill: Ex
  * vertices duplicated, then everything else removed), pushed as `input`
  * says. `null` when the copy holds more than the face (another face or a
  * wire on its corners) or its push is refused (a curved face the push
- * cannot lay out as a slab on its own: (#915)).
+ * cannot lay out as a slab on its own: (#915)). With `loops` `'outer'`, over its holes too.
  */
 function slabOf(
     mesh: HalfEdgeMesh,
     input: FaceOffsetInput,
     apply: (sheet: HalfEdgeMesh, input: FaceOffsetInput, env: OffsetNoticeEnv) => FaceOffsetApplied,
+    loops: 'all' | 'outer' = 'all',
 ): { mesh: HalfEdgeMesh; topId: string } | null {
     const sheet = new (mesh.constructor as new () => HalfEdgeMesh)();
     sheet.fromJSON(mesh.toJSON());
     const face = sheet.faces.get(input.faceId)!;
-    const map = sheet.duplicateEntitiesMapped(new Set(sheet.getFaceVertices(face).map((v) => v.id)));
+    const map = sheet.duplicateEntitiesMapped(new Set(sheet.getFaceVertices(face, loops).map((v) => v.id)));
     const copyId = map.faces.get(input.faceId);
     sheet.deleteEntities(new Set([...mesh.faces.keys(), ...mesh.halfEdges.keys(), ...mesh.vertices.keys()]));
     const copy = copyId ? sheet.faces.get(copyId) : undefined;

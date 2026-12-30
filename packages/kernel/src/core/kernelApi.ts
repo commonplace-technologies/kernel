@@ -165,7 +165,8 @@ export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>('skin'
  */
 export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>, {
     /** `'follow'` (the default) turns the profile with the path; `'keep'` keeps its orientation. */ readonly orientation?: 'follow' | 'keep';
-}>('sweep', pathSweep, [{ keys: ['orientation'] }]);
+    /** `'center'` (the default) moves the profile onto the path; `'keep'` sweeps it where it is drawn. */ readonly position?: 'center' | 'keep';
+}>('sweep', pathSweep, [{ keys: ['orientation', 'position'] }]);
 
 /**
  * Imprint the curves where faces cross onto those faces.
@@ -360,10 +361,11 @@ export type TransformValue = TransformValueImpl;
  */
 export const offset = publicVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>, {
     /** `push` only, beside a face that leans: `'follow'`, that face holds its plane; `'straight'`, the push goes straight. Left out, a whole face's sides follow, but beside a face that slopes from it by a degree or less they go straight, as a part's do. */ readonly sides?: 'straight' | 'follow';
+    /** `inset` only: `false` leaves out the edges from each corner to its inset corner, so the frame is one ring. Left out, the frame is mitered. */ readonly miters?: boolean;
 }>('offset', (ctx, params, run) => {
     const parsed = offsetParams.safeParse(params);
     return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-}, [{ keys: ['sides'] }]);
+}, [{ keys: ['sides', 'miters'] }]);
 
 /**
  * Make a developable face. With `rail`, the face one rail and its ruling

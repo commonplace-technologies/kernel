@@ -37,6 +37,7 @@ import { flipGrain, propagateGrain, rationalizeGrain, type FlipGrainParams, type
 import { imprintIntersections } from './verbs/imprintIntersectionsVerb';
 import { drawPolyline } from './verbs/lineVerb';
 import { eraseEntities, eraseEntitiesParams, type EraseParams, type EraseValue } from './verbs/eraseEntitiesVerb';
+import { annotateFaces, annotateParams, type AnnotateParams } from './verbs/annotateVerb';
 import { loft as loftImpl } from './verbs/loftVerb';
 import { offsetCheckParams, offsetVerb, type OffsetOutcome } from './verbs/offsetVerb';
 import { toMatrix4, type Mat4Like } from './math/Vec3Like';
@@ -59,7 +60,7 @@ import {
 import {
     ARC_CODES, CIRCLE_CODES, COMBINE_CODES, CUBOID_CODES, CURVE_CODES, DEVELOP_CODES, ELLIPSE_CODES, FILLET_CODES,
     FOLD_CODES, FOLD_CURVED_CREASE_CODES, FOLD_LAYERS_CODES, FOLD_UP_NET_CODES, GRAIN_CODES, IMPRINT_CODES, LAY_OUT_NET_CODES, LINE_CODES, LOFT_CODES, MARK_CREASE_CODES,
-    ERASE_CODES, MERGE_CODES, MOVE_CODES, INSERT_CODES, OFFSET_CODES, PATCH_CODES, POINT_CODES, RECTANGLE_CODES, REVOLVE_CODES, SKIN_CODES, SWEEP_CODES,
+    ANNOTATE_CODES, ERASE_CODES, MERGE_CODES, MOVE_CODES, INSERT_CODES, OFFSET_CODES, PATCH_CODES, POINT_CODES, RECTANGLE_CODES, REVOLVE_CODES, SKIN_CODES, SWEEP_CODES,
 } from './verbs/verbCodes';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
@@ -99,6 +100,7 @@ const VERB_CODES = {
     imprint: IMPRINT_CODES,
     merge: MERGE_CODES,
     erase: ERASE_CODES,
+    annotate: ANNOTATE_CODES,
     unite: COMBINE_CODES,
     subtract: COMBINE_CODES,
     intersect: COMBINE_CODES,
@@ -180,6 +182,10 @@ const VERB_CHECKS = {
     erase: (ctx: MeshVerbContextImpl, params: EraseParams, run?: VerbRunOptions) => {
         const parsed = eraseEntitiesParams.safeParse(params);
         return parsed.success ? eraseEntities(ctx, parsed.data, run) : invalidOperands<EraseValue>(parsed.error.issues);
+    },
+    annotate: (ctx: MeshVerbContextImpl, params: AnnotateParams, run?: VerbRunOptions) => {
+        const parsed = annotateParams.safeParse(params);
+        return parsed.success ? annotateFaces(ctx, parsed.data, run) : invalidOperands<undefined>(parsed.error.issues);
     },
     unite: uniteImpl,
     subtract: subtractImpl,
@@ -298,6 +304,8 @@ export interface VerbParamsMap {
     merge: MergeParams;
     /** The operands of `erase`. */
     erase: EraseParams;
+    /** The operands of `annotate`. */
+    annotate: AnnotateParams;
     /** The operands of `unite`. */
     unite: CombineParams;
     /** The operands of `subtract`. */
