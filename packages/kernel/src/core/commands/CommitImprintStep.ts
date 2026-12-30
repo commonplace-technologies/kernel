@@ -154,12 +154,14 @@ function subjectFromDelta(command: Command, before: unknown): CommitImprintSubje
 }
 
 function subjectOf(
-    impl: CommitImprintImpl, mesh: HalfEdgeMesh, command: Command, opts: CommitImprintOptions,
+    impl: CommitImprintImpl, mesh: HalfEdgeMesh, command: Command, opts: CommitImprintOptions, changedSince = false,
 ): CommitImprintSubject | null {
     if (opts.subject) return opts.subject;
     const before = beforeOf(command, opts);
     if (!before) return null;
-    const fast = opts.before === undefined ? subjectFromDelta(command, before) : null;
+    // The command's delta is what it wrote: once the mesh has changed since (the result's
+    // crossings cut, `changedSince`), only the mesh says what is new (fuzz hunt 13ba2c012f, run 110).
+    const fast = opts.before === undefined && !changedSince ? subjectFromDelta(command, before) : null;
     if (fast && CHECK_SUBJECT) {
         const full = impl.subjectSince(mesh, before);
         for (const key of ['vertexIds', 'halfEdgeIds', 'faceIds'] as const) {
@@ -247,7 +249,7 @@ function runCommitImprintIn(
         const self: SelfCrossingReport | undefined = selfCuts
             ? impl.resolveSelfCrossings(mesh, resultIds)
             : selfFound.length > 0 ? { found: selfFound, cutFaces: 0, reported: selfFound } : undefined;
-        const now = selfCuts && before && !opts.subject ? subjectOf(impl, mesh, command, opts) ?? subject : subject;
+        const now = selfCuts && before && !opts.subject ? subjectOf(impl, mesh, command, opts, true) ?? subject : subject;
         // A cut that closes part of an open surface into a shell wound
         // inside out, with sheets still attached to it (Thingi10K 50108: a
         // face of a sheet pushed in, its walls cut where they cross the
