@@ -8,8 +8,8 @@ import { buildBrepShell, isBrepShellRefusal } from '../half-edge/BrepShellBuilde
 import { exactBoolean } from '../bsp/ExactBoolean';
 import { loadExactCarve } from '../bsp/TrimmedRailDrill';
 import { meshVerbContext } from '../commands/MeshHistory';
-import { addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
-import { loadFacesMeet } from '../half-edge/FacesMeetCore';
+import { addCuboidShell, addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import { facesMeetImplOrNull, loadFacesMeet } from '../half-edge/FacesMeetCore';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { lineTrim } from '../half-edge/TrimmedNurbsFace.testutil';
@@ -17,7 +17,9 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadKernel } from '../kernelLoad';
 import { Vector3 } from '../math/linear';
 import { pushFaceVerb } from '../verbs/offsetVerb';
+import { shellBox } from '../half-edge/PushJoinsSolids';
 import { arcJSON } from './RoundPart';
+import { sweptOverFace } from './SweptOverFaces';
 
 beforeAll(async () => { await loadKernel(); await loadExactCarve(); await loadFacesMeet(); });
 
@@ -96,4 +98,17 @@ describe('a steep curved sheet given thickness', () => {
         expect(mesh.faces.size).toBe(corners.length + 2);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
+});
+
+it('reads no face that the pushed one cannot have reached', () => {
+    const mesh = prism([[0, 0], [1, 0], [1, 1], [0, 1]], 2);
+    addCuboidShell(mesh, { min: new Vector3(0, 0, 20), max: new Vector3(1, 1, 21) });
+    const flatAt = (z: number) => [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z - z) < 1e-9))!;
+    const top = flatAt(2), asked: string[] = [];
+    const fills = { get: (id: string) => { asked.push(id); return undefined; } } as unknown as Map<string, number[]>;
+    const start = shellBox(mesh, new Set([top.id])).translate(new Vector3(0, 0, -0.5));
+    expect(sweptOverFace(mesh, facesMeetImplOrNull()!, top.id, 0.5, start, new Set(mesh.faces.keys()), [], fills)).not.toBe(flatAt(20).id);
+    expect(asked).toContain(top.id);
+    expect(asked).not.toContain(flatAt(20).id);
+    expect(asked).not.toContain(flatAt(0).id);
 });
