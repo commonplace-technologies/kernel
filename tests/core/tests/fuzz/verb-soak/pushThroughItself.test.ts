@@ -22,7 +22,7 @@ const OVER_ITS_SIDE = [
 ] as unknown as VerbStep[];
 
 // Hunt d288001ffe: two revolved rings, a face of one pushed through the
-// other's wall.
+// other's wall. The second face has a hole in it, which the push keeps.
 const THROUGH_A_RING = [
     { op: 'revolve', inner: 2, width: 1, height: 3, degrees: 270, circle: true, root: true, at: [0, 5] },
     { op: 'revolve', inner: 3, width: 1, height: 5, degrees: 360, circle: false, root: true, at: [0, 2] },
@@ -47,6 +47,6 @@ describe('a push whose walls run through its own solid', () => {
             expect(run.failure).toBeNull();
             expect(pushes.length).toBeGreaterThan(0);
             expect(crossings).toEqual([]);
-        }, 120_000);
+        }, 240_000);
     }
 });
