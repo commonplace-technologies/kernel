@@ -1,6 +1,6 @@
 /**
  * A sweep along a polyline that turns back on itself, sharper than its
- * profile is wide: the legs, mitred at the corner, run through each other.
+ * profile is wide: the legs, mitered at the corner, run through each other.
  * The commit's imprint cuts the result where it crosses itself, resolving
  * it as the solid its surface encloses (ADR-108 Layer 4).
  *
