@@ -500,3 +500,11 @@ export const SCALE_MIN_FACTOR = 1e-4;
  * @internal
  */
 export const RESIZE_NOOP_LINEAR = 1;
+
+/**
+ * A face met within this part of the push from either end of it is one the
+ * push ends or begins on (`SweptOverFaces`): {@link APPROXIMATION_REL} three
+ * decades up, clear of what a face a hair off its plane is out by.
+ * @internal
+ */
+export const SWEPT_OVER_END_REL = decades(APPROXIMATION_REL, 3); // 1e-3

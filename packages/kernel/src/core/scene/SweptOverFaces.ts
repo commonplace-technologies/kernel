@@ -11,6 +11,7 @@
  *
  * @module
  */
+import { SWEPT_OVER_END_REL } from '../math/tolerances/scene';
 import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import type { FacesMeetImpl } from '../half-edge/FacesMeetCore';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -24,9 +25,6 @@ const MOST_TRIANGLES = 8;
 
 /** Where on a triangle: its middle, and close to each corner, which may go over a face before the middle does. */
 const FROM = [[1 / 3, 1 / 3, 1 / 3], [0.98, 0.01, 0.01], [0.01, 0.98, 0.01], [0.01, 0.01, 0.98]] as const;
-
-/** A face met within this part of the push from either end of it is one the push ends or begins on. */
-const NEAR_AN_END = 1e-3;
 
 /** The three corners of the triangle at `i` of a fill. */
 const cornersAt = (fill: readonly number[], i: number): [Vector3, Vector3, Vector3] =>
@@ -55,7 +53,7 @@ export function sweptOverFace(mesh: HalfEdgeMesh, meet: FacesMeetImpl, topId: st
     const top = mesh.faces.get(topId), fill = top && faceFillTriangles(mesh, top);
     const walls = new Set(beside), others = [...among].filter((id) => id !== topId && !walls.has(id));
     if (!top || !fill || others.length === 0) return null;
-    const near = NEAR_AN_END * Math.abs(distance);
+    const near = SWEPT_OVER_END_REL * Math.abs(distance);
     // One shift for all of it, or each point along its own normal.
     const shift = movedAsOne(mesh, topId, distance, startBox);
     const targets = [...others, ...walls].flatMap((id) => {
