@@ -22,6 +22,7 @@ import type { SweepPlacement } from '../half-edge/SweepExact';
 import { SWEEP_CODES } from './verbCodes';
 import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { say } from '../messages/say';
+import { resolveClosedPathLoop } from './pathLoop';
 
 /**
  * The operands of {@link pathSweep}.
@@ -36,8 +37,9 @@ export const pathSweepParams = z.object({
         .array(z.string().min(1))
         .min(1)
         .describe(
-            'The path: half-edge ids (either half of each edge) of one open chain of free wire edges, '
-            + 'no face on either side, in any order. The path is consumed by the sweep.',
+            'The path: half-edge ids (either half of each edge) of one chain of free wire edges, '
+            + 'no face on either side, in any order: open, or closed in one loop for a ring with no end caps. '
+            + 'The path is consumed by the sweep.',
         ),
     orientation: z
         .enum(['follow', 'keep'])
@@ -107,7 +109,8 @@ function sweepAlong(ctx: MeshVerbContext, params: PathSweepParams, placed: Sweep
                     throw new VerbOperandError(say('path-not-a-wire', { edge: id }));
                 }
             }
-            const chain = resolveOpenPathChainFromSelection(m, new Set(params.pathEdgeIds));
+            const selection = new Set(params.pathEdgeIds);
+            const chain = resolveOpenPathChainFromSelection(m, selection) ?? resolveClosedPathLoop(m, selection, profileFace);
             if (!chain) {
                 throw new VerbOperandError(say('path-not-open-chain'));
             }

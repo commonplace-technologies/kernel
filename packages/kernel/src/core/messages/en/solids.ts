@@ -112,8 +112,8 @@ export const SOLIDS_EN = {
         params: { edge: 'id' },
     },
     'path-not-open-chain': {
-        message: 'The path edges do not form one open chain.',
-        detail: 'Give edges that run end to end, with two ends and no branches or loops.',
+        message: 'The path edges do not form one chain.',
+        detail: 'Give edges that run end to end, either with two ends or closed in one loop, and with no branches.',
     },
     'developableBrush.ruled-fallback': {
         message: 'These rails do not make a developable surface, so a general ruled face was made instead.',
