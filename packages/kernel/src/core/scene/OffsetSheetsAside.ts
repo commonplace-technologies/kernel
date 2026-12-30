@@ -16,14 +16,14 @@ import { radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
 import type { FaceOffsetStepResult } from './OffsetCore';
 import type { Step, StepInput } from './OffsetCappedSheet';
 import { withRetry } from './OffsetRetry';
-import type { OffsetStepEnv } from './OffsetStepEnv';
+import { meshAtStart, type OffsetStepEnv } from './OffsetStepEnv';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
 /**
  * Run `step`; where its answer was not a solid (`cannot-build`) and open
  * sheets stand beside the solid pushed, run it without them and put them
  * back. The answer stands only where the whole is valid and no two faces
- * run through each other.
+ * run through each other that did not before.
  * @internal
  */
 export function withSheetsAside(mesh: HalfEdgeMesh, input: StepInput, env: OffsetStepEnv, step: Step): FaceOffsetStepResult {
@@ -36,7 +36,7 @@ export function withSheetsAside(mesh: HalfEdgeMesh, input: StepInput, env: Offse
         return {
             finish: () => {
                 m.fromJSON(drill.sheetsBesideChange(m, split, Math.abs(input.distance) / 2).toJSON());
-                return validateMesh(m, '+1').length === 0 && meet.checkFacesMeet(m).length === 0;
+                return validateMesh(m, '+1').length === 0 && !meet.crossesAnew(m, () => meshAtStart(input.startState));
             },
         };
     });

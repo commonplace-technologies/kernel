@@ -262,11 +262,11 @@ describe('a face between a round wall and a flat one that leans, pulled out', ()
         expect((await pull(mesh, top, d)).ok).toBe(true);
         expect((computeSignedVolume(mesh) - start) / DEEP).toBeCloseTo(2 * d, 6);
     });
-    it('pushed in beside that slope with a slot at its end, the part past the slot stays', async () => {
+    it('pushed in beside that slope with a slot at its end, the slope and the part past the slot stay', async () => {
         // The slope falls to x = -2; a slot 1 wide and 3 deep, and a post beyond it as high as the slope's end.
         const low = 4 - fall * 3 / 7, { mesh, top } = topped([at(-2, low), at(-2, 1), at(-3, 1), at(-3, low), at(-6, low)]), start = computeSignedVolume(mesh);
         expect((await pull(mesh, top, -0.5)).ok).toBe(true);
-        const gone = between(0.5, (u) => right(u) - 1) + 3 * 0.5 - 3 * (4 - low) / 2;
+        const gone = between(0.5, (u) => right(u) - 1);
         expect((start - computeSignedVolume(mesh)) / DEEP).toBeCloseTo(gone, 6);
     });
     it('pushed in past the floor a slope falls to, its side goes on in the slope', async () => {

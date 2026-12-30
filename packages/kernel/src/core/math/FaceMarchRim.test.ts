@@ -54,3 +54,17 @@ describe('endOnRim', () => {
         expect(lands(face, at(1 - d)).distanceTo(at(-1))).toBeLessThan(BAND);
     });
 });
+
+describe('straysFromRim', () => {
+    // g = k(x - a - bz): besides the shared edge, the faces meet on one straight line of the (x, z) square, from x = a.
+    it.each([[1, 0, 1], [1, -0.43, 0.2], [0.3, 0, 1], [0.3, -0.43, 0.2]])('finds the shared edge once and the other curve once: k = %f, a = %f, b = %f', (k, a, b) => {
+        const r = faceFaceCurvesNow(wall(), graph([[1 / 4, 2, 0], [k, 1, 1], [-a * k, 0, 1], [-k * b, 0, 2]]));
+        if (r.kind !== 'intersection') throw new Error(r.kind);
+        const ends = r.curves.map((c) => [c.point(0), c.point(1)]);
+        const at = (x: number, z: number) => new Vector3(x, x * x / 4, z);
+        const shared = [at(-1, 0), at(1, 0)], other = [at(a, 0), at(a + b, 1)];
+        expect(ends).toHaveLength(2);
+        expect(r.contacts).toEqual([]);
+        for (const want of [shared, other]) expect(ends.some((e) => want.every((q) => e.some((p) => p.distanceTo(q) < 1e-6)))).toBe(true);
+    });
+});

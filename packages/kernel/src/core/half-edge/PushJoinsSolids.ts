@@ -51,8 +51,9 @@ export interface PushJoin {
  * curved edge sampled), which bound a flat face and a ruled one (it lies
  * between its rails); any other kind is boxed by its bounding sphere
  * (`FaceBounds`, which bounds the kinds that bulge past their edges).
+ * @internal
  */
-function shellBox(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): Box3 {
+export function shellBox(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): Box3 {
     const box = new Box3();
     const s: FaceBoundingSphere = { cx: 0, cy: 0, cz: 0, maxRsq: 0 };
     for (const id of ids) {

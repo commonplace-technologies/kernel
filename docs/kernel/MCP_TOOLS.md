@@ -294,6 +294,7 @@ Changes the scene; undo takes it back.
 | `profileFaceId` | id | required | The profile: a flat face. |
 | `pathEdgeIds` | list of ids (at least 1) | required | The path's edges, any order. |
 | `orientation` | `follow`, `keep` | `follow` | follow turns the profile with the path; keep does not. |
+| `position` | `center`, `keep` | `center` | center moves the profile onto the path; keep sweeps it where it is drawn. |
 | `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### skin

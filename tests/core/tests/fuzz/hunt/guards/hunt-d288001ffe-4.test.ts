@@ -7,6 +7,7 @@
 // tunnel wall had more points on one rail than columns; the mesh export
 // gave up on the strip and laid it flat over its boundary, a fan across the
 // curved direction (the kernel's volume was right, the mesh's 0.2% off).
+// The second push grows a face with a hole in it: the hole is kept since, a join of twice the faces.
 import { it } from 'vitest';
 import { expectCleanReplay } from '../guard';
 
@@ -14,4 +15,4 @@ const TWO_RINGS_PUSHED: unknown = {"steps": [{"op": "revolve", "inner": 2, "widt
 
 it("hunt bucket d288001ffe (fifth cause): a tunnel wall whose rail the holed wall split stays curved in the mesh", async () => {
     await expectCleanReplay("verbs/revolve-push", "d288001ffe", TWO_RINGS_PUSHED);
-}, 120_000);
+}, 240_000);

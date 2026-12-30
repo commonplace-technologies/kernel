@@ -34,6 +34,7 @@ import { IMPORT_EN } from './en/import';
 import { FACE_KINDS_EN } from './en/faceKinds';
 import { CIVIL_EN } from './en/civil';
 import { CITYJSON_EN } from './en/cityjson';
+import { LANDXML_EN } from './en/landXml';
 import { PUSH_EN } from './en/push';
 import { IFC_WHY_EN } from './en/ifcWhy';
 import { STEP_WHY_EN } from './en/stepWhy';
@@ -62,6 +63,7 @@ export const MESSAGES_EN = {
     ...FACE_KINDS_EN,
     ...CIVIL_EN,
     ...CITYJSON_EN,
+    ...LANDXML_EN,
     ...PUSH_EN,
     ...IFC_WHY_EN,
     ...STEP_WHY_EN,
