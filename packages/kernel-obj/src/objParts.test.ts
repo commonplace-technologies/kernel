@@ -71,5 +71,6 @@ describe('writeObj on the OpenCASCADE test parts', () => {
             const det = m ? m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]) : 1;
             expect(Math.abs(got.volume / (volume * Math.abs(det) * 1e9) - 1)).toBeLessThan(0.01);
         });
-    });
+        // A large part takes several seconds to read, more than a host's default test timeout.
+    }, 60_000);
 });
