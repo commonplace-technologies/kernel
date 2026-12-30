@@ -12,23 +12,8 @@ import {
 } from '@commonplace-technologies/kernel';
 import { writeStep } from '@commonplace-technologies/kernel-step';
 import { writeStl } from '@commonplace-technologies/kernel-stl';
+import { writeObj } from '@commonplace-technologies/kernel-obj';
 import { METERS_PER_UNIT, type NamedModel, type Units } from './scene';
-
-interface Triangles {
-    name: string;
-    positions: number[];
-}
-
-/** Every face's fill triangles, in double precision (the display frame is single precision). */
-function triangles(model: NamedModel): Triangles {
-    const q = query(model.model);
-    const positions: number[] = [];
-    for (const id of q.faceIds()) {
-        const p = q.faceTriangles(id);
-        if (p) for (let i = 0; i < p.length; i++) positions.push(p[i]);
-    }
-    return { name: model.name, positions };
-}
 
 /** STEP: the models as one part, in the scene's units, faces exact where the kernel holds them exactly. */
 export function exportStep(models: readonly NamedModel[], units: Units, name: string): { text: string; ledger: ReturnType<typeof writeStep>['ledger'] } {
@@ -51,30 +36,17 @@ export function exportStl(models: readonly NamedModel[], units: Units): Uint8Arr
     return writeStl(models.map((m) => ({ model: m.model, matrix })), { units, name: 'Commonplace kernel STL' }).bytes;
 }
 
-/** Wavefront OBJ: one object per model, its triangles welded by position. */
-export function exportObj(models: readonly NamedModel[]): string {
-    const lines = ['# Commonplace kernel OBJ'];
-    let base = 1;
-    for (const b of models) {
-        const { positions } = triangles(b);
-        const index = new Map<string, number>();
-        const verts: string[] = [];
-        const faces: string[] = [];
-        const corner = (i: number): number => {
-            const key = `${positions[i].toPrecision(12)} ${positions[i + 1].toPrecision(12)} ${positions[i + 2].toPrecision(12)}`;
-            let n = index.get(key);
-            if (n === undefined) {
-                n = base + verts.length;
-                index.set(key, n);
-                verts.push(`v ${positions[i]} ${positions[i + 1]} ${positions[i + 2]}`);
-            }
-            return n;
-        };
-        for (let t = 0; t + 8 < positions.length; t += 9) faces.push(`f ${corner(t)} ${corner(t + 3)} ${corner(t + 6)}`);
-        lines.push(`o ${b.name.replace(/\s+/g, '_')}`, ...verts, ...faces);
-        base += verts.length;
-    }
-    return `${lines.join('\n')}\n`;
+/**
+ * Wavefront OBJ, in the scene's units: one object per model and one group
+ * per face, over the same print tessellation as STL (`writeObj`), with
+ * smooth normals on curved faces and face colors as materials.
+ */
+export function exportObj(models: readonly NamedModel[], units: Units, materialsFile: string): { text: string; materials?: string } {
+    const s = METERS_PER_UNIT[units];
+    // writeObj reads each model in meters: scale the scene's numbers to meters, and write the file in its units.
+    const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
+    const result = writeObj(models.map((m) => ({ model: m.model, matrix })), { units, names: models.map((m) => m.name), name: 'Commonplace kernel OBJ', materialsFile });
+    return { text: result.text, materials: result.materials };
 }
 
 /** Twice the signed area of a closed polygon, halved. */

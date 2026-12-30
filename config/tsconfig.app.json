@@ -59,6 +59,9 @@
       "@commonplace-technologies/kernel-gltf": [
         "./packages/kernel-gltf/src/index.ts"
       ],
+      "@commonplace-technologies/kernel-obj": [
+        "./packages/kernel-obj/src/index.ts"
+      ],
       "@commonplace-technologies/kernel-civil": [
         "./packages/kernel-civil/src/index.ts"
       ],

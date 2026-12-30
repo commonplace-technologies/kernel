@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const SCOPE_DIRS = ['packages/kernel/src/core', 'packages/kernel-step/src', 'packages/kernel-ifc/src', 'packages/kernel-fold/src', 'packages/kernel-stl/src', 'packages/kernel-dxf/src', 'packages/kernel-3dm/src', 'packages/kernel-3mf/src', 'packages/kernel-gltf/src', 'packages/kernel-civil/src', 'packages/kernel-cityjson/src', 'tests/core'];
+const SCOPE_DIRS = ['packages/kernel/src/core', 'packages/kernel-step/src', 'packages/kernel-ifc/src', 'packages/kernel-fold/src', 'packages/kernel-stl/src', 'packages/kernel-dxf/src', 'packages/kernel-3dm/src', 'packages/kernel-3mf/src', 'packages/kernel-gltf/src', 'packages/kernel-obj/src', 'packages/kernel-civil/src', 'packages/kernel-cityjson/src', 'tests/core'];
 
 function collectFiles(dir) {
     const out = [];
