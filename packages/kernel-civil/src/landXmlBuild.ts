@@ -12,6 +12,8 @@ import type { SurfaceRead } from './landXmlRead';
  */
 export interface SurfaceBuilt {
     readonly name: string;
+    /** The surface as read. */
+    readonly read: SurfaceRead;
     readonly model: Model;
     readonly matrix: readonly number[];
 }
@@ -33,7 +35,7 @@ export function buildSurfaces(surfaces: readonly SurfaceRead[], precision: numbe
         if (!s.definition) continue;
         const b = byId.get(s.definition.id);
         if (b?.status === 'built' && b.mesh) {
-            built.push({ name: s.name, model: modelOf(b.mesh), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, s.at[0], s.at[1], s.at[2], 1] });
+            built.push({ name: s.name, read: s, model: modelOf(b.mesh), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, s.at[0], s.at[1], s.at[2], 1] });
         } else failed.push(s.name);
     }
     return { built, ledger: result.ledger, failed };

@@ -25,28 +25,40 @@ function leavesFaceFrom(mesh: HalfEdgeMesh, face: Face, v: Vertex, next: Vertex)
 }
 
 /**
- * Do the straight lines `p` and `q` cross each other, each strictly
- * between its ends by more than `band`, read in the plane of `normal`?
- * Lines that share a vertex do not.
+ * Do the segments `a b` and `c d` cross each other, each strictly between
+ * its ends by more than `band`, read in the plane of `normal`? Segments
+ * that meet at an end do not.
  */
-function linesCross(p: readonly [Vertex, Vertex], q: readonly [Vertex, Vertex], normal: Vector3, band: number): boolean {
-    if (p[0] === q[0] || p[0] === q[1] || p[1] === q[0] || p[1] === q[1]) return false;
-    // Signed distance of `x` from the line `a b`, in the plane.
-    const side = (a: Vector3, b: Vector3, x: Vector3): number => {
-        const d = b.clone().sub(a);
-        const len = d.length();
-        return len > 0 ? d.cross(x.clone().sub(a)).dot(normal) / len : 0;
+function segmentsCross(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, band: number): boolean {
+    // Signed distance of `x` from the line `p q`, in the plane.
+    const side = (p: Vector3, q: Vector3, x: Vector3): number => {
+        const dir = q.clone().sub(p);
+        const len = dir.length();
+        return len > 0 ? dir.cross(x.clone().sub(p)).dot(normal) / len : 0;
     };
-    const [a, b] = [p[0].position, p[1].position];
-    const [c, d] = [q[0].position, q[1].position];
     const sc = side(a, b, c), sd = side(a, b, d), sa = side(c, d, a), sb = side(c, d, b);
     return Math.min(Math.abs(sc), Math.abs(sd), Math.abs(sa), Math.abs(sb)) > band
         && Math.sign(sc) !== Math.sign(sd) && Math.sign(sa) !== Math.sign(sb);
 }
 
-/** A straight line (a curved one is not read for crossings here). */
-function isStraight(h: HalfEdge): boolean {
-    return !h.curve || h.curve.type === 'line';
+/** Points along a loose line read for crossings: a curved one is sampled. */
+const CROSSING_SAMPLES = 17;
+
+/** The loose line `h` as a polyline: its ends, or samples along a curve. */
+function polylineOf(mesh: HalfEdgeMesh, h: HalfEdge): Vector3[] {
+    return !h.curve || h.curve.type === 'line'
+        ? [h.twin!.vertex.position, h.vertex.position]
+        : sampleHalfEdgeUniform(h, CROSSING_SAMPLES, mesh);
+}
+
+/** Do the polylines `p` and `q` cross each other (see {@link segmentsCross})? */
+function polylinesCross(p: readonly Vector3[], q: readonly Vector3[], normal: Vector3, band: number): boolean {
+    for (let i = 0; i + 1 < p.length; i++) {
+        for (let j = 0; j + 1 < q.length; j++) {
+            if (segmentsCross(p[i], p[i + 1], q[j], q[j + 1], normal, band)) return true;
+        }
+    }
+    return false;
 }
 
 /** The loose lines (no face on either side) out of `v`. */
@@ -83,7 +95,7 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
     // two (fuzz hunt bucket 2f372b6604), to a vertex of the loops, a tip
     // or a fork.
     // The runs' lines, both ends', read below for crossing each other.
-    const runs: [Vertex, Vertex][] = [];
+    const runs: HalfEdge[] = [];
     for (const end of [v1, v2]) {
         let prev: Vertex | null = null;
         let v = end;
@@ -103,7 +115,8 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
             if (v !== end && next.length === 1 && looseVertexOnStraightSide(mesh, face, v) && !leavesFaceFrom(mesh, face, v, next[0])) return true;
             if (next.length !== 1) break;
             if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;
-            if (looseLinesFrom(mesh, v).some((h) => h.vertex === next[0] && isStraight(h))) runs.push([v, next[0]]);
+            const line = looseLinesFrom(mesh, v).find((h) => h.vertex === next[0]);
+            if (line) runs.push(line);
             prev = v;
             v = next[0];
         }
@@ -136,11 +149,13 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
     // Two of the lines the split takes crossing each other, with no vertex
     // there: the new loop crosses itself (fuzz hunt bucket 2f372b6604,
     // fifth cause: lines from two corners of a triangle crossing inside
-    // it, the chord joining their tips).
-    const straight = [...runs, ...kept.filter(isStraight).map((h): [Vertex, Vertex] => [h.twin!.vertex, h.vertex])];
-    for (let i = 0; i < straight.length; i++) {
-        for (let j = i + 1; j < straight.length; j++) {
-            if (linesCross(straight[i], straight[j], plane.normal, LOOP_BOX_PAD_REL * plane.extent)) return true;
+    // it, the chord joining their tips; bucket bee3d54d57: a Bézier wire
+    // bowing across a line from its end to a corner).
+    const paths = [...runs, ...kept].map((h) => polylineOf(mesh, h));
+    const pad = LOOP_BOX_PAD_REL * plane.extent;
+    for (let i = 0; i < paths.length; i++) {
+        for (let j = i + 1; j < paths.length; j++) {
+            if (polylinesCross(paths[i], paths[j], plane.normal, pad)) return true;
         }
     }
     // A chord that itself leaves the plane splits nothing there (it is

@@ -31,14 +31,6 @@ import { hasRails, type FaceSurface } from './FaceSurface';
 import type { RecognizedSurface } from './RecognizedSurface';
 import type { FaceSource } from './FaceSource';
 import { meshToJSON, meshFromJSON, indexEdgesAndFaces, fitSpatialIndex } from './HalfEdgeMeshIO';
-import { findEdgeAtPoint, nearestPointOnEdge } from './MeshEdgePick';
-import { invalidateFaceSimpleCacheAtVertex, isFaceOuterLoopSimple, isLoopSimple } from './MeshFaceSimple';
-import { fillHole, punchHole } from './MeshHoles';
-import { computePathNormal } from './MeshNormals';
-import { countConnectedComponents, getConnectedComponent } from './MeshConnectivity';
-import { orientFreeWireCornersForClosure } from './FreeWireCorner';
-import { deleteEntitiesFrom } from './MeshDelete';
-import { linkEdgePairAtVertex } from './VertexFanSort';
 import type { DuplicateEntitiesMap } from './DuplicateEntities';
 import { arcMidpoint } from '../math/ArcMath';
 import type { RulingFamily } from '../math/BezierMath';
@@ -55,15 +47,9 @@ import { collectVertexFans, halfEdgesOfEdge } from './RadialRingCore';
 import { detachWire } from './VertexRing';
 import { CurvedEdgeIndexBook } from './CurvedEdgeIndexBook';
 import type { ImprintMonogonResult } from './ImprintMonogon';
-import { facesAroundVertexRegion, rebuildFaceRegion, traceRegionCycle } from './FaceRegion';
 import { detectFacePair as detectFacePairImpl, detectFromArrangement } from './FaceDetection';
 // The builders load with the tools that call them (`CurvedSurfaceBuildersCore.ts`).
 import { requireCurvedSurfaceBuilders } from './CurvedSurfaceBuildersCore';
-import {
-    pointInFaceTrimmedTriState as pointInFaceTrimmedTriStateImpl,
-    isFaceOuterLoopPlanar as isFaceOuterLoopPlanarImpl,
-    projectPointToRuledUV as projectPointToRuledUVImpl,
-} from './PointLocation';
 import { FACE_PLANARITY } from '../math/tolerances/halfEdge';
 import { deviationOf } from './RenderDeviation';
 import { markCarried } from './CreationTags';
@@ -890,7 +876,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @param ids - Set of entity IDs (face, half-edge, or vertex) to remove.
      */
     deleteEntities(ids: Set<string>) {
-        deleteEntitiesFrom(this, ids);
+        editLane().deleteEntitiesFrom(this, ids);
     }
 
     /**
@@ -994,7 +980,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         const newVertex = this.addVertex(position);
         const { h1, h2 } = this.createHalfEdgePair(startVertex, newVertex); // h1: start->new, h2: new->start
         // Linked detached (no face either side): see `makeFaceEdge` step 5.
-        linkEdgePairAtVertex(this, startVertex, h1, h2, true);
+        editLane().linkEdgePairAtVertex(this, startVertex, h1, h2, true);
         // The tip's ring is h2 alone; the wire is in no `.next` chain.
         newVertex.halfEdge = h2;
         h2.rotationNext = h2;
@@ -1418,7 +1404,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         // `VertexRingCorruption` (ADR-109 phase 3; the
         // bounded-walker discipline).
         if (!v1.halfEdge) return null;
-        for (const f of facesAroundVertexRegion(this, v1, 'findCommonFace')) {
+        for (const f of editLane().facesAroundVertexRegion(this, v1, 'findCommonFace')) {
             if (this.isVertexInFace(v2, f)) return f;
         }
         return null;
@@ -1432,7 +1418,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
     facesContainingBoth(v1: Vertex, v2: Vertex): Face[] {
         const out: Face[] = [];
         if (!v1.halfEdge) return out;
-        for (const f of facesAroundVertexRegion(this, v1, 'facesContainingBoth')) {
+        for (const f of editLane().facesAroundVertexRegion(this, v1, 'facesContainingBoth')) {
             if (this.isVertexInFace(v2, f)) out.push(f);
         }
         return out;
@@ -1478,7 +1464,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         // This runs on EVERY `makeFaceEdge` (via
         // `findCommonFace`); a corrupt ring or loop that does not close is
         // bounded, warned and answered `false`.
-        const traced = traceRegionCycle(this, f.outerLoop, f);
+        const traced = editLane().traceRegionCycle(this, f.outerLoop, f);
         if (!traced) {
             this.warnStepCapExceeded(/* internal */ `isVertexInFace: face ${f.id} outer region`, this.loopWalkBound());
             return false;
@@ -1541,7 +1527,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * The full contract is on `isLoopSimple`, which this calls.
      */
     isLoopSimple(startEdge: HalfEdge): boolean {
-        return isLoopSimple(this, startEdge);
+        return editLane().isLoopSimple(this, startEdge);
     }
 
     /**
@@ -1554,7 +1540,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * The full contract is on `isFaceOuterLoopSimple`, which this calls.
      */
     isFaceOuterLoopSimple(face: Face): boolean {
-        return isFaceOuterLoopSimple(this, face);
+        return editLane().isFaceOuterLoopSimple(this, face);
     }
 
     /**
@@ -1597,7 +1583,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         t.rotationNext = out;
         out.rotationNext = arrival.next;
         if (!v.halfEdge) v.halfEdge = out;
-        invalidateFaceSimpleCacheAtVertex(this, v);
+        editLane().invalidateFaceSimpleCacheAtVertex(this, v);
         return true;
     }
 
@@ -1642,9 +1628,9 @@ export class HalfEdgeMesh implements IGeometryKernel {
         // holds no wire, the chord goes into that sector directly (the
         // face's corner is the only place it can be); anywhere else the
         // vertex sort places it among the edges and wires at that end.
-        if (!this.insertChordInFaceSector(face, vA, hAB)) linkEdgePairAtVertex(this, vA, hAB, hBA, true, face);
-        if (!this.insertChordInFaceSector(face, vB, hBA)) linkEdgePairAtVertex(this, vB, hBA, hAB, true, face);
-        const rebuilt = rebuildFaceRegion(this, face, { chord: hAB });
+        if (!this.insertChordInFaceSector(face, vA, hAB)) editLane().linkEdgePairAtVertex(this, vA, hAB, hBA, true, face);
+        if (!this.insertChordInFaceSector(face, vB, hBA)) editLane().linkEdgePairAtVertex(this, vB, hBA, hAB, true, face);
+        const rebuilt = editLane().rebuildFaceRegion(this, face, { chord: hAB });
         if (!rebuilt.split && !rebuilt.chordInRegion) {
             // Not in the face at either end: an ordinary wire.
             this.detectFacePair(hAB, hBA);
@@ -1790,7 +1776,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * The full contract is on `computePathNormal`, which this calls.
      */
     computePathNormal(vertices: Vertex[]): Vec3Out {
-        return computePathNormal(this, vertices);
+        return editLane().computePathNormal(this, vertices);
     }
 
     /**
@@ -1887,7 +1873,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         // Implementation extracted to PointLocation.ts — this facade delegate keeps the call sites and
         // instance-level overridability
         // (PointInFace.triState.test.ts) unchanged.
-        return pointInFaceTrimmedTriStateImpl(this, point, face, planarTolerance);
+        return editLane().pointInFaceTrimmedTriState(this, point, face, planarTolerance);
     }
 
     /**
@@ -1908,7 +1894,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      */
     isFaceOuterLoopPlanar(face: Face, tol: number): boolean {
         // Implementation extracted to PointLocation.ts — this facade delegate is the public API.
-        return isFaceOuterLoopPlanarImpl(this, face, tol);
+        return editLane().isFaceOuterLoopPlanar(this, face, tol);
     }
 
     /**
@@ -1951,7 +1937,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         // Implementation extracted to PointLocation.ts — this facade delegate is the public API. The
         // implementation reads only its arguments, so no mesh
         // reference is threaded.
-        return projectPointToRuledUVImpl(point, face);
+        return editLane().projectPointToRuledUV(point, face);
     }
 
     /**
@@ -1962,7 +1948,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * The full contract is on `punchHole`, which this calls.
      */
     punchHole(face: Face, innerLoopStart: HalfEdge): number {
-        return punchHole(this, face, innerLoopStart);
+        return editLane().punchHole(this, face, innerLoopStart);
     }
 
     /**
@@ -1973,7 +1959,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * The full contract is on `fillHole`, which this calls.
      */
     fillHole(face: Face, innerLoopIndex: number): void {
-        return fillHole(this, face, innerLoopIndex);
+        return editLane().fillHole(this, face, innerLoopIndex);
     }
 
     /**
@@ -1993,7 +1979,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
     detectFacePair(h1: HalfEdge, h2: HalfEdge, orientSheets: boolean = false) {
         // Settle the sense of any free wire corner the
         // closing loops pass through before `.next` is walked.
-        orientFreeWireCornersForClosure(this, h1, h2);
+        editLane().orientFreeWireCornersForClosure(this, h1, h2);
         // Implementation lives in FaceDetection.ts
         // — this facade delegate keeps the private visibility unchanged.
         // A drawn line's second side is looked at again once the first has
@@ -2061,7 +2047,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
     }
 
     /** The edge nearest a point, measured to its true curve, when it lies within `tolerance` (default 0.1); otherwise `null`. */ findEdgeAtPoint(pointIn: Vec3Like, tolerance: number = 0.1): HalfEdge | null {
-        return findEdgeAtPoint(this, pointIn, tolerance);
+        return editLane().findEdgeAtPoint(this, pointIn, tolerance);
     }
 
     /**
@@ -2077,7 +2063,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * their vertex (found by the tool fuzzer, `offset-disc-and-chord-arc-gap`).
      */
     nearestPointOnEdge(edge: HalfEdge, pointIn: Vec3Like): Vec3Out | null {
-        return nearestPointOnEdge(this, edge, pointIn);
+        return editLane().nearestPointOnEdge(this, edge, pointIn);
     }
 
     /** The half-edges around a face, in loop order: its outline (`'outer'`, the default), its outline then every hole (`'all'`), or the hole at an index. */ getFaceEdges(face: Face, loop: FaceLoopSelector = 'outer'): HalfEdge[] {
@@ -2101,7 +2087,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * The full contract is on `countConnectedComponents`, which this calls.
      */
     countConnectedComponents(): number {
-        return countConnectedComponents(this);
+        return editLane().countConnectedComponents(this);
     }
 
     /**
@@ -2119,7 +2105,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
     }
 
     /** The ids of every vertex, half-edge and face connected to the entity with id `startId`, that entity included. */ getConnectedComponent(startId: string): Set<string> {
-        return getConnectedComponent(this, startId);
+        return editLane().getConnectedComponent(this, startId);
     }
 
     /**

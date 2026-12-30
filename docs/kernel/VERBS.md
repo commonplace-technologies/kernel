@@ -140,7 +140,7 @@ table names; `push`, `move`, `wall`, `inset` and `chain` take a
 | `push` | `faceIds`: one face | Moves the face along its normal: out extends the solid, in carves it, through cuts it. `shear` slants the walls. Beside a face that leans, the option `sides` picks between `'follow'` (that face runs on in its plane) and `'straight'`; left out, a whole face follows and a part of one goes straight, as does a face beside one that slopes from it by a degree or less. |
 | `move` | `faceIds`: one or more | Moves the faces along their normals, with their neighbors following. |
 | `wall` | `faceIds`: one or more | Gives sheet faces a wall of one thickness (negative builds it behind them). |
-| `inset` | `faceIds`: one flat face | Draws the face's outline again inside it (negative: outside, on the face's plane). |
+| `inset` | `faceIds`: one flat face | Draws the face's outline again inside it (negative: outside, on the face's plane). An edge joins each corner to its copy; the option `miters: false` leaves those out, so the face and its frame are two faces, one inside the other. |
 | `chain` | `edgeIds`: an open chain | Draws the offset of a flat chain of lines and arcs, joined to the chain at both ends. |
 | `group` | `edgeIds` or `vertexIds`: loose ones | Moves loose edges by a `vector`, each sweeping a face to its copy; loose vertices each draw an edge. |
 | `ladder` | one id in `edgeIds` or `vertexIds` | One edge sweeps a face to its copy moved by `vector`; one vertex draws an edge. |
@@ -190,6 +190,22 @@ await skin(model, { firstRailEdgeId: a.created.halfEdges[0], secondRailEdgeId: b
 dome or a shell. `loft` takes several targets, and guide rails in
 `railEdgeIds`. `sweep` with the option `orientation: 'keep'` moves the profile
 without turning it.
+
+`sweep` moves the profile onto the start of the path and centers it there.
+With the option `position: 'keep'` it sweeps the profile where it is
+drawn instead, so a cornice drawn beside a roof edge stays beside it.
+`'keep'` becomes the default in 0.3.0. A path that closes in a loop
+sweeps a ring with mitered corners and no end caps; the path has to be
+loose edges, so erase the face a closed outline fills before sweeping
+along it.
+
+```ts
+// A cornice around a 12 by 8 outline, kept where it is drawn.
+const outline = await draw.line(model, { points: [[0, 30, 3], [12, 30, 3], [12, 38, 3], [0, 38, 3]], closed: true });
+await erase(model, { entityIds: outline.created.faces }); // keep the loop's edges
+const section = await draw.line(model, { points: [[5, 29.8, 3], [5, 28.8, 3], [5, 28.8, 4], [5, 29.8, 4]], closed: true });
+await sweep(model, { profileFaceId: section.created.faces[0], pathEdgeIds: outline.value!.halfEdgeIds }, { position: 'keep' });
+```
 
 ## Round, fill, cut and join
 
@@ -253,6 +269,33 @@ through a Boolean elsewhere on them.
 `transformEntities` moves, rotates or scales corners, edges and faces,
 and `planTransform` previews it: [Move, rotate and scale](TRANSFORM.md).
 `move` moves the whole model by a matrix.
+
+## Color, tags and copies
+
+`annotate` gives faces a color and tags, in one undo step. The kernel
+saves them, carries them onto the pieces when a face is split, and never
+reads them to decide geometry; `color: null` clears the color.
+`extract` makes a new model that holds only the entities you name, and
+`insert` copies another model into this one, placed by a rotation and a
+translation, in one undo step. Ids that are already taken come in new,
+and what comes in is not cut against what is there: solids that touch or
+overlap stay separate (`unite` joins them).
+
+```ts
+import { annotate, extract, insert } from '@commonplace-technologies/kernel';
+
+const crate = await draw.cuboid(model, {
+    base: { kind: 'rectangle', corners: [[0, 40, 0], [1, 40, 0], [1, 41, 0], [0, 41, 0]] },
+    height: 1,
+});
+await annotate(model, { faceIds: crate.created.faces, color: '#b5651d', tags: ['crate'] });
+
+const part = extract(model, { entityIds: crate.created.faces }); // a new model: the crate alone
+if (part.ok) {
+    // A copy two units along x.
+    await insert(model, { other: part.model, matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1] } });
+}
+```
 
 ## In the testbed
 

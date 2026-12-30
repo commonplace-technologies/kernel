@@ -7,20 +7,25 @@ that most road and site design programs write: Civil 3D, 12d, Trimble
 Business Center, Bentley's OpenRoads and many others. InfraModel, the
 Finnish national profile of it, is read too.
 
-`readLandXml` reads three things from a LandXML file:
+`readLandXml` reads these from a LandXML file:
 
-- **Terrain surfaces.** Each TIN (triangulated irregular network) becomes a
-  model with a matrix that places it, with its breaklines kept as edges.
+- **Terrain surfaces.** Each TIN (triangulated irregular network) or grid
+  becomes a model with a matrix that places it, with its breaklines kept
+  as edges, and its boundaries and data points beside it.
 - **Alignments.** The horizontal geometry of a road, rail or path (lines,
   arcs and spirals), its stationing, and its first design profile, as the
   same alignment `alignmentFromDesign` builds from design parameters.
+  Beside it: every profile, design and ground, each as its own alignment;
+  its cross sections; and its superelevation as the file states it.
 - **Named points.** Each survey point's name, code, description and
   position.
+- **Plan features and parcels.** Their lines and arcs, and a parcel's face.
+- **Pipe networks.** Each structure and pipe as a solid.
 
-It reads; it does not write. It doesn't read cross sections, corridors,
-pipe networks, parcels, plan features, grid surfaces or superelevation.
-Each of those is counted in the ledger when a file has it. It is
-experimental in version 0.2, and the API may change.
+It reads; it does not write. It doesn't read corridors (LandXML has no
+corridor model, only the cross sections it reads). What it doesn't read is
+counted in the ledger when a file has it. It is experimental in version
+0.2, and the API may change.
 
 Two promises shape everything below:
 
@@ -56,11 +61,20 @@ And these jobs it is not meant for:
 const site = await readLandXml(bytes, { origin });  // origin is optional
 ```
 
-- `surfaces`: each `{ name, model, matrix }`. The model is in meters about
-  the surface's own center, and the matrix places that center.
-- `alignments`: each `{ name, alignment }`, or `{ name, alignment: null,
-  refused }` with a sentence saying why it wasn't read.
+- `surfaces`: each `{ name, model, matrix, boundaries, points }`. The model
+  is in meters about the surface's own center, and the matrix places that
+  center. Each boundary is `{ name, kind, model, matrix }`, its lines
+  placed the same way; `points` are the data points, each `[x, y, z]`.
+- `alignments`: each `{ name, alignment, profiles, sections,
+  superelevation }`, `alignment` null and `refused` a sentence saying why
+  when it wasn't read. Each profile is `{ name, ground, alignment }`, each
+  section `{ name, station, model, matrix }`, each superelevation entry
+  `{ rate, stations, adverse }`.
 - `points`: each `{ name, code, description, position }`.
+- `features` and `parcels`: each `{ name, model, matrix }`.
+- `pipeNetworks`: each `{ name, kind, pipes, structures }`; each pipe
+  `{ name, model, matrix, from, to }` and each structure `{ name, model,
+  matrix }`.
 - `origin`: east, north and height, in the file's unit, taken off every
   coordinate.
 - `unit`: the file's length unit, as LandXML names it.
@@ -97,6 +111,13 @@ isn't an edge of the file's triangles changes nothing in the surface and is
 counted. The build checks every face; a sliver too thin to be a face at the
 kernel's tolerance is left out and counted.
 
+A grid surface (`Faces` of four points) is read cell by cell: a cell whose
+four corners lie in one plane, to the file's precision, stays one face;
+any other is split along its shorter diagonal into two triangles, and the
+ledger counts the cells split. A surface's boundaries (`Boundary`) come
+back as lines and its data points (`DataPoints`) as points; neither
+changes the surface, since the reader uses the file's own triangles.
+
 **Alignments.** LandXML states each segment twice over: by its points
 (start, end, center, PI) and by its length and radii. The two agree only to
 the digits the file wrote. The reader builds each segment from its start,
@@ -118,9 +139,52 @@ whose stated station differs from the one its place along the alignment
 gives is counted, with the largest difference.
 
 **Profiles.** The first design profile (`ProfAlign`) of each alignment is
-read: grades between PVIs, with symmetric parabolas (`ParaCurve`),
-unsymmetric parabolas (`UnsymParaCurve`) and circular arcs (`CircCurve`) at
-them. Later design profiles and ground profiles (`ProfSurf`) are counted.
+its vertical layout: grades between PVIs, with symmetric parabolas
+(`ParaCurve`), unsymmetric parabolas (`UnsymParaCurve`) and circular arcs
+(`CircCurve`) at them. Every profile, the first included, also comes back
+in `profiles` as its own alignment. A ground profile (`ProfSurf`) is
+straight grades between its points, as the file gives nothing between
+them; a gap between two of its point lists stays a gap. A point written
+twice over is skipped; two heights at one station are refused.
+
+**Cross sections.** Each section (`CrossSect`) is placed upright across
+the alignment at its station, offsets positive to the right of the
+direction of travel, as the schema defines them: ground lines
+(`CrossSectSurf`) and design lines (`DesignCrossSectSurf`), a design line
+closed when the file marks it a closed area. A skewed section, points
+given by slope and distance, and a station off the alignment are counted,
+not guessed.
+
+**Superelevation.** Returned as the file states it: each entry's cross
+slope as rise over run (the file writes percent), whether it is adverse,
+and its stations (start and end of the runout, runoff, full
+superelevation and so on). It is not turned into cant: that takes the lane
+widths and the normal crown, which LandXML doesn't give.
+
+**Plan features and parcels.** Lines and arcs are drawn as stated, joined
+end to end. A parcel's closed outline makes its face; a plan feature stays
+its lines. An arc whose ends are at different heights, or at different
+distances from its center, is refused, and so is a spiral: the kernel
+draws lines and arcs, and a spiral is neither. A segment shorter than the
+weld of the whole line is kept; a point written twice in a row is left out
+and counted.
+
+**Pipe networks.** A round structure (`CircStruct`) is a cylinder as wide
+as its outside (its diameter and twice its wall), from its sump to its
+rim. A pipe runs from its invert at its start structure's center to its
+invert at its end structure's center, the bottom of its bore on that line:
+round (`CircPipe`), box (`RectPipe`) and oval (`ElliPipe`) pipes as solids
+as wide as their outside, an open channel (`Channel`) as its section from
+the invert up, the room the water has, and its banks not built. Diameters,
+widths and heights are read in the units the file states for them, which
+may differ from its length unit. A connection (`Connection`), where pipes
+only join, has no body: it is kept as the point the pipes run to.
+
+Refused, each with a sentence: a box structure (`RectStruct`), since which
+way it faces is written in conventions that differ between programs; an
+egg-shaped pipe (`EggPipe`), since its height and span don't fix its
+shape; a curved pipe; and a section larger than its pipe is long, which
+means the size is written in another unit than the one the file states.
 
 ## What to expect from real files today
 
@@ -134,10 +198,23 @@ for those committed here):
 | Alignments | 18 | 18; none refused |
 | Terrain surfaces | 24 | 24 built |
 | Breakline segments | 50,708 | 50,699 kept as edges; 9 lie on no triangle edge |
+| Surface boundaries | 1 | 1 |
+| Surface data points | 15,256 | 15,256 |
+| Ground profiles | 2 | 2 |
+| Plan features and parcels | 4 | 4 |
+| Pipe networks | 3 | 17 pipes and 7 structures built; 9 pipes refused |
 
 Of 477,300 triangles, 27 were left out: slivers in one file (the Indiana
 Department of Transportation's combined terrain), each thinner than the
 kernel's tolerance.
+
+The 9 pipes refused are the open ditches of one buildingSMART sample,
+which states its widths and heights in meters and writes a ditch 300 deep
+and 600 wide; the sample's corrected copy writes 0.3 and 0.6, and all its
+pipes are built. Connections, which have no body, are counted apart: 22 in
+those two files. None of the public files has a grid surface, a cross
+section or superelevation, so those are checked against small files built
+for the purpose.
 
 Five alignments have an IFC 4.3 twin written by the same program. Each
 reads within about a micrometer of its twin in plan, except one whose LandXML
@@ -148,8 +225,8 @@ Read and build times, in one thread on a cloud machine:
 | Surface | Triangles | Time |
 |---|---|---|
 | InfraModel M3 terrain | 36,067 | 2.7 s |
-| Civil 3D test surface S6 | 87,772 | 7.4 s |
-| Civil 3D test surface S7 | 277,956 | 34 s |
+| Civil 3D test surface S6 | 87,772 | 8.8 s |
+| Civil 3D test surface S7 | 277,956 | 31 s |
 
 ## How it's tested, and how to report a file
 

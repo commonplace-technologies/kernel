@@ -594,10 +594,10 @@ function fillCellBeside(
     if (nest && !nest.runsWithHost) return null;
     // (A free loop meeting a solid only at a corner stays lines: ADR-110 ruling 5.)
     if (!nest && loop.every((h) => !h.twin!.face) && loop.some((h) => isSolidCorner(mesh, h.vertex))) return null;
-    // (Loose lines, straight edges and arcs with a face across: such a loop
-    // can have corners of its own.)
+    // (Loose lines, straight edges and arcs with a face on either side: such
+    // a loop can have corners of its own.)
     if (holes.length === 0 && !nest
-        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line' || (h.curve.type === 'arc' && h.twin!.face !== null))) {
+        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line' || (h.curve.type === 'arc' && (h.face !== null || h.twin!.face !== null)))) {
         // (One cycle, not an outline and an island a foot joins. It may come
         // back to a corner, round an island that meets its outline there, as
         // face detection's loops do, but not to another vertex at that point.)

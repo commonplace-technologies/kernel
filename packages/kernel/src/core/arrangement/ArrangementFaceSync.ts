@@ -109,7 +109,7 @@ import { activeWeldTolerance } from '../half-edge/Cutter';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { Arrangement2D } from './Arrangement2D';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
-import { arcAtPartedCorner, cornerOnSideEnds } from '../half-edge/PartedCornerEnds';
+import { arcAtPartedCorner, arcEndsOnOneFace, cornerOnSideEnds } from '../half-edge/PartedCornerEnds';
 import { SKETCH_FRAME } from './CurveFrame';
 import { curvedArrangementReady } from './Curve2D';
 import { makeBezierEdgeWithCrossings } from '../half-edge/BezierCrossings';
@@ -689,6 +689,7 @@ export function sketchDrawCurve(
     // An arc drawn again from another sheet's vertex at its end is the arc.
     const again = curve.type === 'arc' ? arcAtPartedCorner(mesh, v1, v2, curve) : null;
     if (again) return [again];
+    if (curve.type === 'arc') [v1, v2] = arcEndsOnOneFace(mesh, v1, v2, curve);
     const drawn = drawCurveRouted(mesh, v1, v2, curve, allowDigon);
     // A piece left a line between two sheets wound against each other (the
     // pieces beside it closed them, one each): one is turned over.

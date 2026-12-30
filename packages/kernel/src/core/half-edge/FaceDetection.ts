@@ -52,29 +52,21 @@
 import { editLane } from './EditLane';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
-import { pointInLoop2D, type Point2D } from './PointInLoop2D';
+import type { Point2D } from './PointInLoop2D';
 import { makeQuadRuledSurface } from './FaceSurface';
-import { chordIsDrawn } from './ChordPath';
 import { pointOnArc } from '../math/ArcMath';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { halfEdgeDebug } from './HalfEdgeDebug';
-import { faceMayContainPoint } from './FacePrefilter';
-import { enclosingFaceCandidates } from './FaceBoxIndex';
-import { inscribedLoopRunsWithHost } from './InscribedLoopOrientation';
-import { flatFaceNormal } from './FaceRegion';
-import { arcLeavesPlane } from './FaceRegionLoop';
 import { getPlanarityRel } from './useExactTopology';
 import { FACE_PLANARITY_REL, planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
-import { degenerateLoopAreaFloorSq } from './DegenerateLoopFloor';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { isDetachedWire, threadedSuccessor } from './VertexRing';
-import { loopThreadsIntoOtherFaces, takeLoop } from './LoopThreading';
 import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption, edgeStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
 import { LEGACY_LOOP_AREA_FLOOR_SQ, UNIT_NORMAL_LENGTH_SQ_BAND } from '../math/tolerances/halfEdge';
 import { newFace as mintFace } from './KernelJournal';
-import { newellVector as newellOfPoints } from '../math/PlanarPolygon';
+import { degenerateLoopAreaFloorSq } from './DegenerateLoopFloor';
 
 // The loop-area floor lives in its own module so `PointLocation` can read it
 // without importing this one (plan 132 W1: no runtime import cycles).
@@ -281,7 +273,7 @@ class OutlinePlane {
  */
 function boundaryIsFlat(path: readonly HalfEdge[]): boolean {
     const dense = arcDensifiedLoop(path);
-    return (!dense || OutlinePlane.of(dense, newellOfPoints(dense).normalize()) !== null)
+    return (!dense || OutlinePlane.of(dense, editLane().newellVector(dense).normalize()) !== null)
         && !freeCurvesLeavePlane(path, ['ellipse', 'bezier-cubic', 'rational-bezier-cubic', 'bezier-general', 'rational-bezier-general']);
 }
 
@@ -297,7 +289,7 @@ function freeCurvesLeavePlane(path: readonly HalfEdge[], kinds?: readonly string
     const curves = path.filter((e) => e.curve.type !== 'line' && e.curve.type !== 'arc' && e.twin && (!kinds || kinds.includes(e.curve.type)));
     if (curves.length === 0) return false;
     const corners = arcDensifiedLoop(path) ?? path.map((e) => e.vertex.position);
-    const plane = OutlinePlane.of(corners, newellOfPoints(corners).normalize());
+    const plane = OutlinePlane.of(corners, editLane().newellVector(corners).normalize());
     if (!plane) return true;
     return !plane.holds(curves.flatMap((e) => sampleHalfEdgeAtParameters(e, [0.25, 0.5, 0.75])), FACE_PLANARITY_REL);
 }
@@ -632,7 +624,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // (an Offset of a half-circle) has all four corners on one line
         // and zero corner area, yet a real face (2026-10-04).
         const dense = path.length >= 3 ? arcDensifiedLoop(path) : null;
-        const newellVector = dense ? newellOfPoints(dense) : newellOfPoints(vertices.map((v) => v.position));
+        const newellVector = dense ? editLane().newellVector(dense) : editLane().newellVector(vertices.map((v) => v.position));
         const areaSq = newellVector.lengthSq(); // Actually proportional to area^2 * 4
 
         // ADR-083: the floor is scale-relative. `areaSq` carries [L⁴] (it is
@@ -757,7 +749,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
                     const neighborLoop = neighborVertices.length >= 3 ? mesh.getFaceEdges(face, 'outer') : [];
                     const denseNeighbor = neighborLoop.length >= 3 ? arcDensifiedLoop(neighborLoop) : null;
                     if (denseNeighbor) {
-                        const raw = newellOfPoints(denseNeighbor);
+                        const raw = editLane().newellVector(denseNeighbor);
                         n = raw.lengthSq() < degenerateLoopAreaFloorSq(denseNeighbor) ? raw : raw.normalize();
                     } else {
                         n = neighborVertices.length >= 3 ? mesh.computePathNormal(neighborVertices) : null;
@@ -869,7 +861,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // A loop found through detached wires that sit in another face's
         // sector at one of its corners (lines leaving a solid's corner):
         // threading it would break that face's loop. The lines stay lines.
-        if (path.some(isDetachedWire) && loopThreadsIntoOtherFaces(path, mesh.loopWalkBound())) {
+        if (path.some(isDetachedWire) && editLane().loopThreadsIntoOtherFaces(path, mesh.loopWalkBound())) {
             halfEdgeDebug(`Ignored loop (${path.length} edges) — it would thread into another face's corner`);
             return;
         }
@@ -893,7 +885,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // a ruled patch follows its twist). The arcs count too: a circle standing
         // up from a rectangle's corner is off its plane. Nor is a skew quad with
         // a curve whose chord is drawn: the curve closed the flat region there.
-        if (!holeHost && !(path.length === 4 && mesh.canBeRuledQuad(path) && (boundaryIsFlat(path) || !path.some((e) => e.curve.type !== 'line' && chordIsDrawn(e, mesh.loopWalkBound()))))
+        if (!holeHost && !(path.length === 4 && mesh.canBeRuledQuad(path) && (boundaryIsFlat(path) || !path.some((e) => e.curve.type !== 'line' && editLane().chordIsDrawn(e, mesh.loopWalkBound()))))
             && ((path.length >= 4 && !candidateLoopIsPlanar(mesh, path)) || !boundaryIsFlat(path))) {
             halfEdgeDebug(`Ignored non-coplanar loop (${path.length} edges)`);
             return;
@@ -905,7 +897,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
             // winds against it (ADR-006). The drawn direction decides
             // nothing: a loop running against its host puts the pane on
             // the twin cycle and the drawn cycle becomes the hole.
-            if (inscribedLoopRunsWithHost(mesh, holeHost, path) === false) {
+            if (editLane().inscribedLoopRunsWithHost(mesh, holeHost, path) === false) {
                 // Only when the twin cycle is exactly the twins of `path`
                 // (no wire hanging off it would be walked into).
                 const twinLoop = walkCandidateLoop(mesh, holeStart);
@@ -938,7 +930,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // ADR-109 phase 4: a loop the ring walk found through detached
         // wires (in no `.next` chain) is threaded now that it bounds a
         // face.
-        takeLoop(mesh, faceLoop, newFace);
+        editLane().takeLoop(mesh, faceLoop, newFace);
         // An edge other uses share takes the new face into its ring.
         for (const e of faceLoop) if (edgeStoresRadialRing(e)) requireRadialEdgeOps('detectFace').resortAndPair(mesh, e);
         // Indexed once the loop is threaded: before, a loop found through
@@ -978,7 +970,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
 export function loopIsDegenerate(_mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
     const dense = loop.length >= 3 ? arcDensifiedLoop(loop) : null;
     const vertices = loop.map((e) => e.vertex);
-    const newell = newellOfPoints(dense ?? vertices.map((v) => v.position));
+    const newell = editLane().newellVector(dense ?? vertices.map((v) => v.position));
     return newell.lengthSq() < degenerateLoopAreaFloorSq(dense ?? vertices.map((v) => v.position));
 }
 
@@ -991,7 +983,7 @@ export function loopIsDegenerate(_mesh: HalfEdgeMesh, loop: readonly HalfEdge[])
  */
 export function holeRoutingHostOf(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): { host: Face; runsWithHost: boolean } | null {
     const host = findHoleRoutingHost(mesh, loop, loop.map((e) => e.vertex), new Set());
-    return host ? { host, runsWithHost: inscribedLoopRunsWithHost(mesh, host, loop) !== false } : null;
+    return host ? { host, runsWithHost: editLane().inscribedLoopRunsWithHost(mesh, host, loop) !== false } : null;
 }
 
 /**
@@ -1039,15 +1031,15 @@ function findHoleRoutingHost(
         // between scans, `FaceBoxIndex.ts`), or every face; then a box test
         // that drops only faces the containment test cannot accept. Without
         // the two, N separate faces take O(N²) loop walks to author.
-        for (const f of enclosingFaceCandidates(mesh, samplePoint) ?? mesh.faces.values()) {
+        for (const f of editLane().enclosingFaceCandidates(mesh, samplePoint) ?? mesh.faces.values()) {
             if (!f.outerLoop) continue;
             holeRoutingScanStats.boxTests++;
-            if (!faceMayContainPoint(samplePoint, f)) continue;
+            if (!editLane().faceMayContainPoint(samplePoint, f)) continue;
             holeRoutingScanStats.containmentTests++;
             // pointInFaceTrimmed handles planar faces (arc edges too) and
             // ruled non-planar ones via UV-space inversion (ADR-008). Not a
             // flat face an arc of the loop leaves: the loop crosses its plane.
-            if (mesh.pointInFaceTrimmed(samplePoint, f) && !path.some((e) => arcLeavesPlane(e, f, () => flatFaceNormal(mesh, f)))) {
+            if (mesh.pointInFaceTrimmed(samplePoint, f) && !path.some((e) => editLane().arcLeavesPlane(e, f, () => editLane().flatFaceNormal(mesh, f)))) {
                 enclosing = f;
                 break;
             }
@@ -1304,7 +1296,7 @@ function cycleEnclosesInteriorChord(
         const my = (origin.position.y + dest.position.y) * 0.5;
         const mz = (origin.position.z + dest.position.z) * 0.5;
         const [px, py] = project(new Vector3(mx, my, mz));
-        return pointInLoop2D(px, py, poly2D);
+        return editLane().pointInLoop2D(px, py, poly2D);
     };
 
     chordScanStats.calls++;
