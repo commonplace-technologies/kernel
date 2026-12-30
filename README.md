@@ -64,6 +64,10 @@ an AI agent use them:
     ([`packages/kernel-obj/src/`](packages/kernel-obj/README.md)): OBJ
     export for viewers, renderers and the web, one group per face, with
     smooth normals and face colors as materials.
+  - `@commonplace-technologies/kernel-cityjson`
+    ([`packages/kernel-cityjson/src/`](packages/kernel-cityjson/README.md)): CityJSON
+    import. A city's buildings and terrain come in as site context, each
+    body placed exactly however far it stands from the map's origin.
 
   Each add-on has a "What to expect" page that says, in plain terms, what
   it reads and writes, what it changes or refuses, and how it is tested:
@@ -73,9 +77,10 @@ an AI agent use them:
   [STL](packages/kernel-stl/EXPECTATIONS.md),
   [DXF](packages/kernel-dxf/EXPECTATIONS.md),
   [3DM](packages/kernel-3dm/EXPECTATIONS.md),
-  [3MF](packages/kernel-3mf/EXPECTATIONS.md) and
-  [glTF](packages/kernel-gltf/EXPECTATIONS.md) and
-  [OBJ](packages/kernel-obj/EXPECTATIONS.md).
+  [3MF](packages/kernel-3mf/EXPECTATIONS.md),
+  [glTF](packages/kernel-gltf/EXPECTATIONS.md),
+  [OBJ](packages/kernel-obj/EXPECTATIONS.md) and
+  [CityJSON](packages/kernel-cityjson/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
   ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
   path alignments as IFC 4.3 states them (straights, arcs and transition

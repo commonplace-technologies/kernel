@@ -64,6 +64,9 @@
       ],
       "@commonplace-technologies/kernel-civil": [
         "./packages/kernel-civil/src/index.ts"
+      ],
+      "@commonplace-technologies/kernel-cityjson": [
+        "./packages/kernel-cityjson/src/index.ts"
       ]
     },
     "moduleResolution": "bundler",
