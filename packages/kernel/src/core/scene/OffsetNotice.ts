@@ -16,6 +16,11 @@ export interface OffsetNotice {
     code: string;
     message: string;
     detail?: string;
+    /**
+     * Internal text behind a refusal, for bug reports (the verb result's
+     * `cause`); never shown on the footer.
+     */
+    cause?: string;
     /** For `too-far`: every amount the step can stop at, nearest first, signed as its distance (`VerbError.stops`). */
     stops?: number[];
 }

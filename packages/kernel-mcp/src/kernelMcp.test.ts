@@ -453,7 +453,7 @@ const MIRRORS: Record<string, keyof typeof VERB_OPERANDS> = {
 const OWN_FIELDS: Record<string, readonly string[]> = {
     '*': ['model', 'dryRun'],
     draw_circle: ['normal'],
-    sweep: ['orientation'],
+    sweep: ['orientation', 'position'],
     transform_entities: ['translate', 'rotate', 'scale', 'about', 'bend'],
     fold: ['followMarks'],
 };

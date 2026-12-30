@@ -67,21 +67,26 @@ export function slidePastEvent(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePl
 
 /**
  * The push of a flat face whole round an axis (a rod's end, a tube's) by
- * `distance`, past the first event of its slide: what it sweeps between the
+ * `distance`, past the first event of its slide or to where its outline runs into a hole in it: what it sweeps between the
  * cones and cylinders beside it is cut away or joined on, to the circle or the
- * point it narrows to and no farther. `null`, the mesh untouched, where it is
+ * point it narrows to and no farther. A hole off the axis goes on up through a
+ * pull (a flange's bolt holes, ABC 00069769). `null`, the mesh untouched, where it is
  * no such face, or that is not built exactly.
  * @internal
  */
 export function pushTurnedEndPast(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): 'done' | 'refused' | null {
-    const swept = onClosedSolid(mesh, face.id) ? turnedEndSweep(mesh, face, distance) : null;
+    const holes: HalfEdge[] = [];
+    const swept = onClosedSolid(mesh, face.id) ? turnedEndSweep(mesh, face, distance, holes) : null;
     if (!swept) return null;
+    const kept = holes.length === 0 ? [] : loopsKept(mesh, face, distance).filter((i) => holes.includes(face.innerLoops[i]));
+    if (!kept.every((i) => edgesStandSquare(mesh, face, i))) return null;
     if ('meetAt' in swept) {
         refuseSaid(env, 'too-far', offsetSaid('offset/past-line', { limit: swept.meetAt }, env.formatDistance), [Math.sign(distance) * swept.meetAt]);
         return 'refused';
     }
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
     if (!drill || !swept.less.every((part) => drill.carveCutterExactly(swept.whole, part) === null)) return null;
+    if (!clearOfLoops(mesh, swept.whole, flatFaceNormal(mesh, face)!.normalize(), distance, kept.map((i) => face.innerLoops[i]))) return null;
     return (distance < 0 ? drill.carveCutterExactly(mesh, swept.whole) : drill.fuseSolidExactly(mesh, swept.whole)) === null ? 'done' : null;
 }
 

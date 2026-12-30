@@ -165,7 +165,8 @@ export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>('skin'
  */
 export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>, {
     /** `'follow'` (the default) turns the profile with the path; `'keep'` keeps its orientation. */ readonly orientation?: 'follow' | 'keep';
-}>('sweep', pathSweep, [{ keys: ['orientation'] }]);
+    /** `'center'` (the default) moves the profile onto the path; `'keep'` sweeps it where it is drawn. */ readonly position?: 'center' | 'keep';
+}>('sweep', pathSweep, [{ keys: ['orientation', 'position'] }]);
 
 /**
  * Imprint the curves where faces cross onto those faces.
@@ -360,10 +361,11 @@ export type TransformValue = TransformValueImpl;
  */
 export const offset = publicVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>, {
     /** `push` only, beside a face that leans: `'follow'`, that face holds its plane; `'straight'`, the push goes straight. Left out, a whole face's sides follow, but beside a face that slopes from it by a degree or less they go straight, as a part's do. */ readonly sides?: 'straight' | 'follow';
+    /** `inset` only: `false` leaves out the edges from each corner to its inset corner, so the frame is one ring. Left out, the frame is mitered. */ readonly miters?: boolean;
 }>('offset', (ctx, params, run) => {
     const parsed = offsetParams.safeParse(params);
     return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-}, [{ keys: ['sides'] }]);
+}, [{ keys: ['sides', 'miters'] }]);
 
 /**
  * Make a developable face. With `rail`, the face one rail and its ruling
@@ -601,6 +603,7 @@ export function unfold(model: Model, faceIds?: readonly string[], options: Unfol
      */
     readonly features?: readonly SheetFeature[];
 } = {}): PatternImpl {
+    checkFaceIdsArgument('unfold', faceIds);
     const mesh = meshOf(model);
     const { features, ...rest } = options;
     const pattern = unfoldFaces(mesh, faceIds, rest);
@@ -642,7 +645,18 @@ export type UnfoldOptions = UnfoldOptionsImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export function paperModel(model: Model, faceIds?: readonly string[], options: PaperOptionsImpl = {}): PaperModelImpl {
+    checkFaceIdsArgument('paperModel', faceIds);
     return paperModelImpl(meshOf(model), faceIds, options);
+}
+
+/**
+ * Plain JavaScript can pass the options where the face ids go
+ * (`paperModel(model, { paper })`), which TypeScript catches: say which
+ * argument is which instead of failing inside the kernel (#1554).
+ */
+function checkFaceIdsArgument(name: string, faceIds: unknown): void {
+    if (faceIds === undefined || Array.isArray(faceIds)) return;
+    throw new TypeError(`${name}: the second argument is the face ids (an array, or undefined for every face), and the third the options.`);
 }
 
 /**

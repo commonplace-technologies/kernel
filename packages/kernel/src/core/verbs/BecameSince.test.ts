@@ -82,18 +82,18 @@ describe('a history keeps what became of the model since its base', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         await draw.cuboid(ctx, BOX);
-        ctx.commandManager.markBecameBase();
+        ctx.commandManager.markBecameBase(mesh);
         const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 3) < 1e-9))!.id;
         return { mesh, ctx, top };
     }
     const lineAcrossTop = (x: number) => ({ points: [[x, 0, 3], [x, 1, 3]] as [number, number, number][] });
 
     it('chains two cuts, and undo and redo take the last out and put it back', async () => {
-        const { ctx, top } = await boxWithHistory();
+        const { mesh, ctx, top } = await boxWithHistory();
         const first = await draw.line(ctx, lineAcrossTop(1));
         const second = await draw.line(ctx, lineAcrossTop(0.5));
         expect(first.ok && second.ok).toBe(true);
-        const both = ctx.commandManager.becameSince();
+        const both = ctx.commandManager.becameSince(mesh);
         expect(both.untracked).toBe(false);
         const pieces = both.became.faces.filter((l) => l.kind === 'split');
         expect(pieces).toHaveLength(2);
@@ -101,9 +101,9 @@ describe('a history keeps what became of the model since its base', () => {
         expect(both.became.faces).toContainEqual({ face: top, kind: 'kept', from: [top] });
 
         ctx.commandManager.undo();
-        expect(ctx.commandManager.becameSince().became.faces.filter((l) => l.kind === 'split')).toHaveLength(1);
+        expect(ctx.commandManager.becameSince(mesh).became.faces.filter((l) => l.kind === 'split')).toHaveLength(1);
         ctx.commandManager.redo();
-        expect(ctx.commandManager.becameSince().became).toEqual(both.became);
+        expect(ctx.commandManager.becameSince(mesh).became).toEqual(both.became);
     });
 
     it('a cut erased again reads as no change to the top', async () => {
@@ -113,7 +113,7 @@ describe('a history keeps what became of the model since its base', () => {
             && Math.abs(h.vertex.position.x - 1) < 1e-9 && Math.abs(h.twin!.vertex.position.x - 1) < 1e-9)!;
         const erased = await erase(ctx, { entityIds: [edge.id] });
         expect(erased.ok).toBe(true);
-        const since = ctx.commandManager.becameSince().became;
+        const since = ctx.commandManager.becameSince(mesh).became;
         expect(since.faces.filter((l) => l.face === top || l.from.includes(top)).map((l) => l.kind)).toEqual(['kept']);
     });
 
@@ -121,13 +121,13 @@ describe('a history keeps what became of the model since its base', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         await draw.cuboid(ctx, BOX);
-        ctx.commandManager.markBecameBase();
+        ctx.commandManager.markBecameBase(mesh);
         ctx.commandManager.undo();
-        expect(ctx.commandManager.becameSince().untracked).toBe(true);
+        expect(ctx.commandManager.becameSince(mesh).untracked).toBe(true);
         await draw.line(ctx, { points: [[5, 0, 0], [6, 0, 0]] });
-        expect(ctx.commandManager.becameSince().untracked).toBe(true);
-        ctx.commandManager.markBecameBase();
-        expect(ctx.commandManager.becameSince()).toEqual({ became: { faces: [], halfEdges: [], bodies: [] }, untracked: false });
+        expect(ctx.commandManager.becameSince(mesh).untracked).toBe(true);
+        ctx.commandManager.markBecameBase(mesh);
+        expect(ctx.commandManager.becameSince(mesh)).toEqual({ became: { faces: [], halfEdges: [], bodies: [] }, untracked: false });
     });
 
     it('steps that fall off the undo stack stay in the chain', async () => {
@@ -138,7 +138,7 @@ describe('a history keeps what became of the model since its base', () => {
         const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 3) < 1e-9))!.id;
         await draw.line(ctx, lineAcrossTop(1));
         await draw.line(ctx, lineAcrossTop(0.5));
-        const since = ctx.commandManager.becameSince();
+        const since = ctx.commandManager.becameSince(mesh);
         expect(since.untracked).toBe(false);
         // From an empty model, every face is made: the cuts are pieces of nothing from before.
         expect(since.became.faces.every((l) => l.kind === 'made')).toBe(true);
@@ -151,7 +151,7 @@ describe('a diff of two saves of one model', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         await draw.cuboid(ctx, BOX);
-        ctx.commandManager.markBecameBase();
+        ctx.commandManager.markBecameBase(mesh);
         const before = mesh.toJSON() as never;
         const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 3) < 1e-9))!.id;
         await draw.line(ctx, { points: [[1, 0, 3], [1, 1, 3]] });
@@ -163,7 +163,7 @@ describe('a diff of two saves of one model', () => {
         const piece = plain.became.faces.find((l) => l.kind === 'made')!;
         expect(piece).toBeDefined();
 
-        const recorded = diffSavedModels(before, after, ctx.commandManager.becameSince().became);
+        const recorded = diffSavedModels(before, after, ctx.commandManager.becameSince(mesh).became);
         expect(recorded.origins).toBe('recorded');
         expect(recorded.became.faces).toContainEqual({ face: piece.face, kind: 'split', from: [top] });
         expect(recorded.became.faces.some((l) => l.kind === 'made' || l.kind === 'removed')).toBe(false);

@@ -9,6 +9,11 @@ import type { MessageCatalog } from '../say';
  * @internal
  */
 export const DRAW_EN = {
+    'point-touch': {
+        message: 'The outline stays as lines: it meets a solid only at a corner.',
+        detail: 'Draw it apart from the solid, or along one of its edges.',
+        note: 'Notice from Rectangle and a closed Line: the outline closes, but one of its corners is a corner of a solid, and a face there would make that corner non-manifold (ADR-034, ADR-110 ruling 5), so no face is made.',
+    },
     'invalid-operands#not-finite': {
         message: 'Every coordinate must be a finite number.',
         note: 'invalid-operands: a point given to a draw verb has a coordinate that is not a number, or is infinite.',

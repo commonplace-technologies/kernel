@@ -358,7 +358,7 @@ export function sweepPathStep(
     mesh: HalfEdgeMesh,
     operands: PathSweepOperands,
     commandManager: CommandExecutor,
-    options?: { frameMode?: 'translation'; placed?: SweepPlacement },
+    options?: { frameMode?: 'translation'; placed?: SweepPlacement | 'as-drawn' },
 ): PathSweepStepResult {
     const { profileFace, pathHalfEdges, pathEdgeIds, pathVertexIds } = operands;
     const kernel = sweepKernel;

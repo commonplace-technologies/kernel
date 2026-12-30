@@ -1,0 +1,260 @@
+/**
+ * kernel-civil's LandXML reader: units and the origin taken off in decimal,
+ * TIN surfaces (hidden and missing faces, breaklines kept as edges, faced
+ * up), alignments against the same design built by `alignmentFromDesign`,
+ * the three vertical curves, the file-level refusals, and real files from
+ * test-models/import/landxml (credits in its README).
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { alignmentFromDesign, loadKernel, type Alignment } from '@commonplace-technologies/kernel/step-support';
+import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
+import { readLandXml, type LandXmlReadResult } from './landXmlApi';
+import { parseXml, XmlError } from './landXmlParse';
+
+const FIXTURES = join(__dirname, '../../../test-models/import/landxml');
+const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(FIXTURES, name)));
+
+beforeAll(async () => { await loadKernel(); });
+
+/** A LandXML document around `body`, in `units`. */
+const landXml = (body: string, units = '<Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" angularUnit="radians" directionUnit="radians"/>', extra = ''): string =>
+    `<?xml version="1.0" encoding="UTF-8"?>\n<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="2026-12-29" time="12:00:00">\n<Units>${units}</Units>${extra}\n${body}\n</LandXML>\n`;
+
+/** The read, which must succeed. */
+async function read(text: string | Uint8Array, origin?: readonly [number, number, number]): Promise<Extract<LandXmlReadResult, { ok: true }>> {
+    const r = await readLandXml(text, origin ? { origin } : {});
+    if (!r.ok) throw new Error(`refused: ${r.error.message}`);
+    return r;
+}
+
+/** The ledger's count for a subject and effect, 0 when it has no entry. */
+const counted = (r: Extract<LandXmlReadResult, { ok: true }>, subject: string, effect: string): number =>
+    r.ledger.filter((e) => e.subject === subject && e.effect === effect).reduce((n, e) => n + (e.count ?? 0), 0);
+
+/** A TIN: points by id as [east, north, height], faces by ids (a leading '!' hides one). */
+function surface(name: string, points: Record<string, readonly [number, number, number]>, faces: readonly string[], breaklines: readonly (readonly (readonly [number, number, number])[])[] = []): string {
+    const pnts = Object.entries(points).map(([id, [e, n, z]]) => `<P id="${id}">${n} ${e} ${z}</P>`).join('');
+    const fs = faces.map((f) => (f.startsWith('!') ? `<F i="1">${f.slice(1)}</F>` : `<F>${f}</F>`)).join('');
+    const brk = breaklines.length
+        ? `<SourceData><Breaklines>${breaklines.map((b) => `<Breakline><PntList3D>${b.map(([e, n, z]) => `${n} ${e} ${z}`).join(' ')}</PntList3D></Breakline>`).join('')}</Breaklines></SourceData>`
+        : '';
+    return `<Surface name="${name}">${brk}<Definition surfType="TIN"><Pnts>${pnts}</Pnts><Faces>${fs}</Faces></Definition></Surface>`;
+}
+
+describe('the file and its frame', () => {
+    it('takes the origin off in decimal, before the digits are lost', async () => {
+        // At 4.3 million, a double keeps about 9 decimals; the text has 9 after the point, and all of them survive.
+        const r = await read(landXml('<CgPoints><CgPoint name="A" code="IP" desc="iron pin">4300123.123456789 500321.987654321 1612.345678912</CgPoint></CgPoints>'));
+        expect(r.origin).toEqual([500300, 4300100, 1600]);
+        expect(r.unit).toBe('meter');
+        expect(r.crs).toBeNull();
+        expect(r.points).toEqual([{ name: 'A', code: 'IP', description: 'iron pin', position: [21.987654321, 23.123456789, 12.345678912] }]);
+    });
+
+    it('reads US survey feet into meters, the origin staying in feet', async () => {
+        const r = await read(landXml(
+            '<CgPoints><CgPoint name="B">1000250.5 3000075.25 5280</CgPoint></CgPoints>',
+            '<Imperial linearUnit="USSurveyFoot" areaUnit="squareFoot" volumeUnit="cubicYard" angularUnit="decimal degrees" directionUnit="decimal degrees"/>',
+        ));
+        const ft = 1200 / 3937;
+        expect(r.origin).toEqual([3000000, 1000200, 5200]);
+        expect(r.unit).toBe('USSurveyFoot');
+        const [x, y, z] = r.points[0].position as readonly [number, number, number];
+        expect(x).toBeCloseTo(75.25 * ft, 12);
+        expect(y).toBeCloseTo(50.5 * ft, 12);
+        expect(z).toBeCloseTo(80 * ft, 12);
+        expect(r.ledger.find((e) => e.subject === 'units')?.detail).toContain('US survey feet');
+    });
+
+    it('takes the origin it is given, so two files of one site share one frame', async () => {
+        const r = await read(landXml('<CgPoints><CgPoint name="C">4300123.5 500321.25 1612</CgPoint></CgPoints>'), [500000, 4300000, 0]);
+        expect(r.origin).toEqual([500000, 4300000, 0]);
+        expect(r.points[0].position).toEqual([321.25, 123.5, 1612]);
+    });
+
+    it('reports the coordinate system as stated, and refuses a geographic one', async () => {
+        const projected = await read(landXml('', undefined, '<CoordinateSystem epsgCode="3067" name="ETRS-TM35FIN"/>'));
+        expect(projected.crs).toBe('EPSG:3067');
+        const r = await readLandXml(landXml('', undefined, '<CoordinateSystem epsgCode="4326"/>'));
+        expect(r.ok).toBe(false);
+        if (!r.ok) {
+            expect(r.error.code).toBe('rejected');
+            expect(r.error.message).toContain('EPSG:4326');
+        }
+    });
+
+    it.each([
+        ['not XML', '<LandXML><Units>', 'not well-formed XML'],
+        ['another XML', '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>', 'root element is svg'],
+        ['no unit', '<LandXML version="1.2"><Units/></LandXML>', 'states no unit'],
+        ['an unknown unit', '<LandXML version="1.2"><Units><Metric linearUnit="cubit"/></Units></LandXML>', 'cubit'],
+    ])('refuses %s, saying why', async (_what, text, says) => {
+        const r = await readLandXml(text);
+        expect(r.ok).toBe(false);
+        if (!r.ok) {
+            expect(r.error.code).toBe('unreadable');
+            expect(r.error.message).toContain(says);
+        }
+    });
+
+    it('reads the predefined entities and character references, and expands no DTD entity', async () => {
+        const doc = parseXml('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x "boom">]><a n="&lt;&amp;&#65;&#x42;"><![CDATA[<raw>]]><!-- c --></a>');
+        expect(doc.attrs.n).toBe('<&AB');
+        expect(doc.text).toBe('<raw>');
+        expect(() => parseXml('<!DOCTYPE a [<!ENTITY x "boom">]><a>&x;</a>')).toThrow(XmlError);
+    });
+});
+
+describe('surfaces', () => {
+    const square = { 1: [0, 0, 10], 2: [10, 0, 10], 3: [10, 10, 10], 4: [0, 10, 10] } as const;
+
+    it('builds a TIN faced up, whichever way the file winds it, placed by its matrix', async () => {
+        const r = await read(landXml(`<Surfaces>${surface('Pad', { 1: [500000, 4300000, 10], 2: [500010, 4300000, 11], 3: [500000, 4300010, 12] }, ['1 3 2'])}</Surfaces>`));
+        expect(r.surfaces.map((s) => s.name)).toEqual(['Pad']);
+        const s = r.surfaces[0];
+        const mesh = meshOf(s.model);
+        expect(mesh.faces.size).toBe(1);
+        // Counterclockwise seen from above: the face looks up.
+        const [a, b, c] = mesh.getFaceVertices([...mesh.faces.values()][0]).map((v) => v.position);
+        expect((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)).toBeGreaterThan(0);
+        // The matrix places the surface's center in the file frame, in meters from the origin.
+        expect(r.origin).toEqual([500000, 4300000, 0]);
+        expect(s.matrix.slice(12)).toEqual([5, 5, 11, 1]);
+    });
+
+    it('counts hidden faces as kept out and faces naming missing points as lost', async () => {
+        const r = await read(landXml(`<Surfaces>${surface('S', square, ['1 2 3', '!1 3 4', '1 3 9'])}</Surfaces>`));
+        expect(counted(r, 'triangles', 'kept')).toBe(1);
+        expect(counted(r, 'triangles', 'lost')).toBe(1);
+        expect(meshOf(r.surfaces[0].model).faces.size).toBe(1);
+    });
+
+    it('keeps a breakline as an edge between triangles that lie in one plane', async () => {
+        const plain = await read(landXml(`<Surfaces>${surface('S', square, ['1 2 3', '1 3 4'])}</Surfaces>`));
+        expect(meshOf(plain.surfaces[0].model).faces.size).toBe(1);
+        const kept = await read(landXml(`<Surfaces>${surface('S', square, ['1 2 3', '1 3 4'], [[[0, 0, 10], [10, 10, 10]]])}</Surfaces>`));
+        expect(meshOf(kept.surfaces[0].model).faces.size).toBe(2);
+        expect(counted(kept, 'breakline segments', 'kept')).toBe(1);
+        const off = await read(landXml(`<Surfaces>${surface('S', square, ['1 2 3', '1 3 4'], [[[0, 0, 10], [5, 5, 10]]])}</Surfaces>`));
+        expect(counted(off, 'breakline segments', 'lost')).toBe(1);
+    });
+});
+
+/** Points written to the file: east and north far from the origin, so the decimal origin matters. */
+const E0 = 500000, N0 = 4300000;
+const xy = (p: readonly number[]): string => `${(N0 + p[1]).toFixed(6)} ${(E0 + p[0]).toFixed(6)}`;
+
+/** The largest plan and height misses between two alignments over their length. */
+function misses(a: Alignment, b: Alignment, heights = false): { plan: number; height: number } {
+    let plan = 0, height = 0;
+    for (let k = 0; k <= 200; k++) {
+        const d = (Math.min(a.length, b.length) * k) / 200;
+        const p = a.at(d).point, q = b.at(d).point;
+        plan = Math.max(plan, Math.hypot(p[0] - q[0], p[1] - q[1]));
+        if (heights) height = Math.max(height, Math.abs(a.heightAt(d).height - b.heightAt(d).height));
+    }
+    return { plan, height };
+}
+
+describe('alignments', () => {
+    it('reads a line, a clothoid and an arc as the design they state', async () => {
+        // Each segment starts where the one before it ends, heading the way it does.
+        type Piece = { kind: 'LINE' | 'CLOTHOID' | 'CIRCULARARC'; startRadius: number | null; endRadius: number | null; length: number };
+        const pieces: Piece[] = [
+            { kind: 'LINE', startRadius: null, endRadius: null, length: 100 },
+            { kind: 'CLOTHOID', startRadius: null, endRadius: 200, length: 60 },
+            { kind: 'CIRCULARARC', startRadius: 200, endRadius: 200, length: 80 },
+        ];
+        let at: readonly [number, number] = [100, 200], heading = Math.PI / 6;
+        const horizontal = pieces.map((p) => {
+            const seg = { ...p, start: at, startDirection: heading };
+            const end = alignmentFromDesign({ horizontal: [seg] }).at(p.length);
+            at = [end.point[0], end.point[1]];
+            heading = (end.headingDegrees * Math.PI) / 180;
+            return seg;
+        });
+        const design = alignmentFromDesign({ horizontal, startStation: 1000 });
+        expect(design.gaps).toEqual([]);
+        const end = (i: number) => design.at([100, 160, 240][i]);
+        const startOf = (i: number) => design.at([0, 100, 160][i]);
+        // The spiral's PI: where the tangents at its two ends cross.
+        const s = startOf(1), e = end(1);
+        const u0 = [Math.cos((s.headingDegrees * Math.PI) / 180), Math.sin((s.headingDegrees * Math.PI) / 180)];
+        const u1 = [Math.cos((e.headingDegrees * Math.PI) / 180), Math.sin((e.headingDegrees * Math.PI) / 180)];
+        const d = [e.point[0] - s.point[0], e.point[1] - s.point[1]];
+        const t = (d[0] * u1[1] - d[1] * u1[0]) / (u0[0] * u1[1] - u0[1] * u1[0]);
+        const pi = [s.point[0] + t * u0[0], s.point[1] + t * u0[1]];
+        // The arc's center: 200 m to the left of its start.
+        const a = startOf(2), h = (a.headingDegrees * Math.PI) / 180;
+        const center = [a.point[0] - 200 * Math.sin(h), a.point[1] + 200 * Math.cos(h)];
+        const r = await read(landXml(`<Alignments><Alignment name="Test road" length="240" staStart="1000"><CoordGeom>
+            <Line length="100"><Start>${xy(startOf(0).point)}</Start><End>${xy(end(0).point)}</End></Line>
+            <Spiral length="60" radiusStart="INF" radiusEnd="200" rot="ccw" spiType="clothoid"><Start>${xy(s.point)}</Start><PI>${xy(pi)}</PI><End>${xy(e.point)}</End></Spiral>
+            <Curve rot="ccw" radius="200" length="80"><Start>${xy(a.point)}</Start><Center>${xy(center)}</Center><End>${xy(end(2).point)}</End></Curve>
+        </CoordGeom></Alignment></Alignments>`), [E0, N0, 0]);
+        expect(r.alignments).toHaveLength(1);
+        const read1 = r.alignments[0];
+        expect(read1.name).toBe('Test road');
+        expect(read1.refused).toBeUndefined();
+        const got = read1.alignment!;
+        expect(got.length).toBeCloseTo(240, 9);
+        expect(got.startStation).toBe(1000);
+        // The file writes micrometers; the read is within a few of them everywhere.
+        expect(misses(got, design).plan).toBeLessThan(5e-6);
+    });
+
+    it.each([
+        ['a symmetric parabola', '<ParaCurve length="60">120 103.6</ParaCurve>', 103.6 + (-0.05 * 60) / 8],
+        ['an unsymmetric parabola', '<UnsymParaCurve lengthIn="40" lengthOut="80">120 103.6</UnsymParaCurve>', 103.6 + (-0.05 * 40 * 80) / (2 * 120)],
+        ['a circular arc', '<CircCurve radius="1500">120 103.6</CircCurve>', 103.6 - 1500 / Math.cos(Math.atan(0.025)) + 1500],
+    ])('reads the profile with %s at its PVI', async (_what, curve, atPvi) => {
+        // Grades +3 % then -2 %; for the arc, +2.5 % either way, made symmetric below.
+        const pvis = curve.startsWith('<CircCurve')
+            ? `<PVI>0 100.6</PVI>${curve}<PVI>240 100.6</PVI>`
+            : `<PVI>0 100</PVI>${curve}<PVI>240 101.2</PVI>`;
+        const r = await read(landXml(`<Alignments><Alignment name="P" length="240" staStart="0"><CoordGeom>
+            <Line length="240"><Start>${xy([0, 0])}</Start><End>${xy([240, 0])}</End></Line>
+        </CoordGeom><Profile><ProfAlign name="Design">${pvis}</ProfAlign></Profile></Alignment></Alignments>`), [E0, N0, 0]);
+        const al = r.alignments[0].alignment!;
+        expect(al.heightAt(120).height).toBeCloseTo(atPvi, 9);
+        expect(al.heightAt(0).height).toBeCloseTo(curve.startsWith('<CircCurve') ? 100.6 : 100, 9);
+    });
+
+    it('refuses an alignment it cannot read exactly, saying why, and reads the rest', async () => {
+        const r = await read(landXml(`<Alignments>
+            <Alignment name="Bad spiral" length="50"><CoordGeom><Spiral length="50" radiusStart="INF" radiusEnd="100" rot="cw" spiType="revBiquadratic"><Start>${xy([0, 0])}</Start><PI>${xy([25, 0])}</PI><End>${xy([50, -1])}</End></Spiral></CoordGeom></Alignment>
+            <Alignment name="Misses" length="10"><CoordGeom><Line length="10"><Start>${xy([0, 0])}</Start><End>${xy([10.5, 0])}</End></Line></CoordGeom></Alignment>
+            <Alignment name="Fine" length="10"><CoordGeom><Line length="10"><Start>${xy([0, 0])}</Start><End>${xy([10, 0])}</End></Line></CoordGeom></Alignment>
+        </Alignments>`));
+        const [bad, missesEnd, fine] = r.alignments;
+        expect(bad.alignment).toBeNull();
+        expect(bad.refused).toContain('revBiquadratic');
+        expect(missesEnd.alignment).toBeNull();
+        expect(missesEnd.refused).toContain('0.5');
+        expect(fine.alignment?.length).toBe(10);
+        expect(counted(r, 'Bad spiral', 'lost')).toBe(1);
+    });
+});
+
+describe('real files', () => {
+    it('reads Aplitop\'s alignment with spirals and its profile (buildingSMART unit test, CC BY 4.0)', async () => {
+        const r = await read(fixture('UT-Alignment-Aplitop-1.xml'));
+        expect(r.alignments.filter((a) => a.alignment)).toHaveLength(r.alignments.length);
+        expect(r.alignments[0].alignment!.length).toBeCloseTo(507.066812, 5);
+    });
+
+    it('reads INDOT\'s alignment in US survey feet (buildingSMART unit test, CC BY 4.0)', async () => {
+        const r = await read(fixture('PR_Twin_Branch_section_alignment.xml'));
+        expect(r.unit).toBe('USSurveyFoot');
+        expect(r.alignments[0].alignment!.length).toBeCloseTo(852.429472, 5);
+    });
+
+    it.each(['cplx_test.xml', '2slopes2HV.xml', '2slopes2H.xml'])('builds the Civil 3D surface in %s (tin2dem, MIT)', async (name) => {
+        const r = await read(fixture(name));
+        expect(r.surfaces.length).toBeGreaterThan(0);
+        for (const s of r.surfaces) expect(meshOf(s.model).faces.size).toBeGreaterThan(0);
+        expect(r.ledger.some((e) => e.effect === 'lost' && e.subject === 'faces')).toBe(false);
+    });
+});

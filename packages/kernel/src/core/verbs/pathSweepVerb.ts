@@ -8,7 +8,8 @@
  * @internal
  */
 import { z } from 'zod';
-import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Vector3 } from '../math/linear';
 import {
     PATH_SWEEP_NAME,
     SWEEP_SELF_CROSSING_HINT,
@@ -45,6 +46,14 @@ export const pathSweepParams = z.object({
             "'follow' (the default) turns the profile with the path. 'keep' keeps the profile's orientation and "
             + 'moves it along the path, exact along lines, arcs, ellipses and cubic Béziers; the path must cross the '
             + "profile's plane one way all along it.",
+        ),
+    position: z
+        .enum(['center', 'keep'])
+        .optional()
+        .describe(
+            "'center' (the default) moves the profile onto the path, the mean of its corners on the path's start. "
+            + "'keep' sweeps it where it is drawn, from the end of the path nearer it, keeping its distance from the "
+            + 'path; exact along lines and arcs, else refused.',
         ),
 });
 
@@ -98,17 +107,18 @@ function sweepAlong(ctx: MeshVerbContext, params: PathSweepParams, placed: Sweep
                     throw new VerbOperandError(say('path-not-a-wire', { edge: id }));
                 }
             }
-            const path = resolveOpenPathChainFromSelection(m, new Set(params.pathEdgeIds));
-            if (!path) {
+            const chain = resolveOpenPathChainFromSelection(m, new Set(params.pathEdgeIds));
+            if (!chain) {
                 throw new VerbOperandError(say('path-not-open-chain'));
             }
+            const path = params.position === 'keep' ? fromNearerEnd(m, profileFace, chain) : chain;
             return { m, profileFace, path };
         },
         body: (notify, { m, profileFace, path }) => {
             const before = new Set(m.faces.keys());
             const step = sweepPathStep(m, { profileFace, ...path }, ctx.commandManager, {
                 frameMode: params.orientation === 'keep' ? 'translation' : undefined,
-                placed,
+                placed: placed ?? (params.position === 'keep' ? 'as-drawn' : undefined),
             });
             if (!step.committed) return { committed: false };
             // Every wall is flat, ruled or mitered exactly where the path
@@ -122,3 +132,19 @@ function sweepAlong(ctx: MeshVerbContext, params: PathSweepParams, placed: Sweep
         },
     }, run);
 }
+
+/** The path run from its end nearer the profile: a profile kept where it is drawn starts the sweep there. */
+function fromNearerEnd(mesh: HalfEdgeMesh, profileFace: Face, chain: OpenPathChain): OpenPathChain {
+    const corners = mesh.getFaceVertices(profileFace).map((v) => v.position);
+    const reach = (p: Vector3) => Math.min(...corners.map((c) => c.distanceTo(p)));
+    const first = chain.pathHalfEdges[0].twin!.vertex.position;
+    const last = chain.pathHalfEdges[chain.pathHalfEdges.length - 1].vertex.position;
+    if (!(reach(last) < reach(first))) return chain;
+    return {
+        pathHalfEdges: chain.pathHalfEdges.map((h) => h.twin!).reverse(),
+        pathEdgeIds: chain.pathEdgeIds,
+        pathVertexIds: [...chain.pathVertexIds].reverse(),
+    };
+}
+
+type OpenPathChain = NonNullable<ReturnType<typeof resolveOpenPathChainFromSelection>>;
