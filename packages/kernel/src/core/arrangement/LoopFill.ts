@@ -596,10 +596,12 @@ function fillCellBeside(
     // can have corners of its own.)
     if (holes.length === 0 && !nest
         && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line' || (h.curve.type === 'arc' && h.twin!.face !== null))) {
-        // (One cycle through each of its corners once: not an outline and an island a foot joins.)
+        // (One cycle, not an outline and an island a foot joins. It may come
+        // back to a corner, round an island that meets its outline there, as
+        // face detection's loops do, but not to another vertex at that point.)
         const at = loop.map((h) => ctx.vertexToVid.get(h.vertex.id));
         const from = loop.map((h) => ctx.vertexToVid.get(h.twin!.vertex.id));
-        if (new Set(at).size === loop.length && at.every((v, i) => v === from[(i + 1) % loop.length])) held?.apart?.push(loopFrom(loop, free));
+        if (new Set(at).size === new Set(loop.map((h) => h.vertex)).size && at.every((v, i) => v === from[(i + 1) % loop.length])) held?.apart?.push(loopFrom(loop, free));
     }
     if (held?.apart) return null;
     // (Not an edge of a face off the plane standing on it: a fin. One that
@@ -640,11 +642,14 @@ function fillCellBeside(
     // edges at a corner, leaves that corner: `FootOnEdge.ts`.)
     const rejoinFeet = separateFeetAtCorners(mesh, loop, frame, ctx.planeTol, mesh.loopWalkBound(), held === null);
     // (A loose line of the loop at a corner, in another fan there than the
-    // loop's other edge, moves to that edge's fan.)
+    // loop's other edge, moves to that edge's fan. Which faces across the
+    // loop lie in the plane is read before its rings are sorted: until the
+    // loop is threaded, the loop of a face across it can be broken.)
     const loose = new Set(loop.filter(isDetachedWire));
+    const acrossInPlane = new Set(loop.map((h) => h.twin!.face).filter((f): f is Face => !!f && Math.abs(flatFaceNormal(mesh, f)?.dot(frame.normal) ?? 0) >= -AGAINST_IN_PLANE_COS));
     setHalfEdgeFace([...loop, ...holes.flat()], face);
     resortRings(mesh, [...loop, ...holes.flat()]);
-    const rejoinFans = joinLoopFans(mesh, loop, loose, (f) => Math.abs(flatFaceNormal(mesh, f)?.dot(frame.normal) ?? 0) >= -AGAINST_IN_PLANE_COS);
+    const rejoinFans = joinLoopFans(mesh, loop, loose, (f) => f === face || acrossInPlane.has(f));
     const bound = mesh.loopWalkBound();
     const all = [...new Set(loop.map((h) => h.vertex)), ...holes.flatMap((hl) => hl.map((h) => h.vertex))];
     // (Tried again: a sheet that only touches the loop's corner, standing in

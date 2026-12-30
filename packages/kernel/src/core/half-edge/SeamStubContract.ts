@@ -27,6 +27,7 @@ import { pointOnArc } from '../math/ArcMath';
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { spliceOutEdge } from './BendEdits';
 import { edgeHolds, tubeOf } from './ImprintTubes';
+import { arcOntoEnds } from './ChartOntoEnds';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { vertexBand, vertexTolerance } from './TouchBand';
 import { setVertexTolerance } from './ToleranceOps';
@@ -544,6 +545,116 @@ export function snapTolerantCorners(
             setVertexTolerance(end, vertexTolerance(end) + moved);
             n++;
             break;
+        }
+    }
+    return n;
+}
+
+/**
+ * Whether `h` runs along another edge from one of its ends: a longer edge
+ * leaving that end holds every sample of `h` within the two edges' bands,
+ * and `h` is longer than twice that band (any edge holds one shorter than
+ * its band: the piece of a cut across a sliver narrower than the band,
+ * Thingi10K 61201). Two curves leaving a corner tangent to each other stay
+ * that close over a length the band cannot tell apart from one curve.
+ * Tangent, `h` leaves the other by the square of its length; crossing it
+ * at an angle, by its length: so it is held to the band shrunk by the
+ * band over its length (a cut 4 bands long leaving a patch edge at a
+ * small angle, half a band off it at its far end, is a cut: ABC 0007
+ * 00072399; the tangent piece of fuzz hunt fb9ff3ce53 lies on the rim to
+ * 1e-5 of the band).
+ */
+function runsAlong(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
+    const length = originOf(h).position.distanceTo(h.vertex.position);
+    const pts = sampleHalfEdgeUniform(h, 5, mesh);
+    for (const v of [originOf(h), h.vertex]) {
+        for (const g of collectVertexRing(v, mesh.halfEdges.size + 1, 'runsAlong')) {
+            if (g === h || g === h.twin || !g.twin || g.vertex.position.distanceTo(v.position) <= length) continue;
+            const r = tol + tubeOf(h) + tubeOf(g);
+            if (length > 2 * r && pts.every((p) => edgeHolds(mesh, g, p, (r * r) / length))) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Contract the corners a tangency was solved as, on both operands, into
+ * one. Where curves meet tangent to each other (a cone's rim touching a
+ * cylinder's rim from inside, and the curve where the two walls cross,
+ * tangent to both rims there), each crossing is found only within the
+ * lens a tangency hides, `sqrt(2 tol D)` across (`seamsOnlyTouch`), and
+ * the imprint put the one point of contact at three or four corners a few
+ * bands apart, joined by pieces of the curves running along each other
+ * (fuzz hunt fb9ff3ce53: four corners within 1.8e-5 at a band of 2.5e-6;
+ * the piece of one curve along the rim was a second copy of the rim piece,
+ * and the wall was left undivided). A seam edge no longer than the lens
+ * that runs along another edge from one of its ends (`runsAlong`) marks
+ * its two ends as one corner; the partners carry that to the other
+ * operand, and every seam edge between two corners of one such cluster
+ * goes, onto the corner of each operand nearest the other's. A cluster is
+ * left as it is unless that corner lies on both solids within the band.
+ * The curves at the kept corner are put on it (`arcOntoEnds`). Returns how
+ * many edges were contracted.
+ * @internal
+ */
+export function contractTangentCorners(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, partners: ReadonlyArray<{ a: HalfEdge; b: HalfEdge }>,
+    lonely: { a: readonly HalfEdge[]; b: readonly HalfEdge[] }, tol: number,
+    on: { a: (p: Vector3) => boolean; b: (p: Vector3) => boolean },
+): number {
+    const lens = Math.sqrt(2 * tol * rigidSpan([a, b]));
+    const parent = new Map<Vertex, Vertex>();
+    const find = (v: Vertex): Vertex => { let r = v; while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!; parent.set(v, r); return r; };
+    const union = (x: Vertex, y: Vertex) => { const rx = find(x), ry = find(y); if (rx !== ry) parent.set(rx, ry); };
+    const seams: Array<[HalfEdgeMesh, HalfEdge]> = [
+        ...partners.flatMap((p) => [[a, p.a], [b, p.b]] as Array<[HalfEdgeMesh, HalfEdge]>),
+        ...lonely.a.map((h) => [a, h] as [HalfEdgeMesh, HalfEdge]), ...lonely.b.map((h) => [b, h] as [HalfEdgeMesh, HalfEdge]),
+    ];
+    const lengthOf = (h: HalfEdge) => originOf(h).position.distanceTo(h.vertex.position);
+    const marked = new Set<Vertex>();
+    for (const [mesh, h] of seams) {
+        if (!h.twin || !(lengthOf(h) <= lens) || !runsAlong(mesh, h, tol)) continue;
+        union(originOf(h), h.vertex);
+        marked.add(originOf(h)); marked.add(h.vertex);
+    }
+    if (marked.size === 0) return 0;
+    for (const p of partners) {
+        const a0 = originOf(p.a), a1 = p.a.vertex, b0 = originOf(p.b), b1 = p.b.vertex;
+        const forward = a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
+            <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
+        union(a0, forward ? b0 : b1);
+        union(a1, forward ? b1 : b0);
+    }
+    const roots = new Set([...marked].map(find));
+    const cluster = (m: HalfEdgeMesh, root: Vertex) => [...m.vertices.values()].filter((v) => parent.has(v) && find(v) === root);
+    let n = 0;
+    for (const root of roots) {
+        const va = cluster(a, root), vb = cluster(b, root);
+        if (va.length === 0 || vb.length === 0 || va.length + vb.length < 3) continue;
+        let best: [Vertex, Vertex] | null = null;
+        for (const x of va) for (const y of vb) if (!best || x.position.distanceTo(y.position) < best[0].position.distanceTo(best[1].position)) best = [x, y];
+        const [ka, kb] = best!;
+        if (!on.a(kb.position) || !on.b(ka.position)) continue;
+        for (const [mesh, keep, members] of [[a, ka, va], [b, kb, vb]] as const) {
+            const reach = Math.max(...members.map((v) => v.position.distanceTo(keep.position)));
+            if (!(reach <= lens)) continue;
+            // Edges at the kept corner first, then between two others onto the one nearer it, until none is left.
+            const inside = (x: HalfEdge) => !!x.twin && x.vertex !== originOf(x) && members.includes(x.vertex) && members.includes(originOf(x));
+            for (let pass = 0; pass < members.length; pass++) {
+                const all = [...mesh.halfEdges.values()].filter(inside);
+                const h = all.find((x) => x.vertex === keep || originOf(x) === keep) ?? all[0];
+                if (!h) break;
+                const [x0, x1] = [originOf(h), h.vertex];
+                const hold = x0 === keep || (x1 !== keep && x0.position.distanceTo(keep.position) <= x1.position.distanceTo(keep.position)) ? x0 : x1;
+                if (!contractEdge(mesh, h, hold, hold === x0 ? x1 : x0, reach + tol)) break;
+                n++;
+            }
+            const done = new Map<EdgeCurve, EdgeCurve>();
+            for (const h of mesh.halfEdges.values()) {
+                if (!h.twin || (h.vertex !== keep && originOf(h) !== keep)) continue;
+                const c = done.get(h.curve) ?? arcOntoEnds(h.curve, originOf(h), h.vertex, reach + tol);
+                done.set(h.curve, c); h.curve = c; h.twin.curve = c; h.paramTrim = undefined; h.twin.paramTrim = undefined;
+            }
         }
     }
     return n;

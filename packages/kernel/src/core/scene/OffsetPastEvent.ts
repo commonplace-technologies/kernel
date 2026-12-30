@@ -36,38 +36,39 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from '../half-edge/HalfEdgeMesh';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
-import { outlinePlane } from '../half-edge/FaceFlatness';
 import { type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { hasCurvedFace } from '../half-edge/ExactCarve';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import '../half-edge/CurvedSurfaceBuilders'; // registers the extrude this stacks layers with
-import { triangulateRings } from '../half-edge/CollinearRuns';
-import { meshGLToHalfEdge } from '../half-edge/MeshGLConverter';
-import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
+import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { composeAssemblySyncIfReady } from '../half-edge/LiveComposer';
 import { contractEdge } from '../half-edge/SeamStubContract';
 import { edgeEndsOn, openingRates, type EdgeEnd, type EdgeEnds } from './OffsetCornerEvent';
 import { facesAlike } from './OffsetFaceWalls';
 import { besidePlane, cornerRate, type Plane } from './BesidePlane';
 import { distanceToSegment, outlineKeepsItsTurn, planeFrame, segmentsMeet, type P } from './PlaneOutline';
+import { doublesBack, ridgedSolid } from './RidgedStack';
 import { slotsOf, type Outline } from './SlottedOutline';
 import { facesAround } from './RuledStanding';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 
 /**
  * The plane of a face beside, how far off it the face's corners stand along the pushed face (`off`, 0 where not given),
  * and at signed distance `t` the edge (`ends`) where the face ends and one across the pushed face goes on. `cut`: no
- * face's, the upright side where the pushed face goes on past its edge ({@link cutSide}).
+ * face's, the upright side where the pushed face goes on past its edge ({@link cutSide}); `into`, where
+ * the face ends instead in a face beside the pushed one already: that face, and the edge they share; `tip`, where it ends in one corner.
  */
-interface Side extends Plane { readonly face: string; readonly off?: number; readonly cut?: true; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side } }
+interface Side extends Plane { readonly face: string; readonly off?: number; readonly cut?: true; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side }; readonly into?: { readonly face: string; readonly ends: readonly [Vector3, Vector3] }; readonly tip?: { readonly t: number; readonly at: Vector3 } }
 
 /**
  * One frustum of the stack: the outline at signed distance `t0`, where its corners are at `t1`, and
  * whether an arm of it has narrowed to a line there (`ridge`: its far outline runs out along the line and back),
  * or a corner of it opened into edges at `t0` (`opened`: near corners coincide).
  * Where the outline parts in two at `t1`, the frustums of each go on in `parts`, and no layer follows.
+ * @internal
  */
-interface Layer { readonly t0: number; readonly t1: number; readonly near: readonly Vector3[]; readonly far: readonly Vector3[]; ridge?: boolean; readonly opened?: boolean; parts?: readonly (readonly Layer[])[] }
+export interface Layer { readonly t0: number; t1: number; readonly near: readonly Vector3[]; far: readonly Vector3[]; ridge?: boolean; readonly opened?: boolean; parts?: readonly (readonly Layer[])[] }
 
 type Segment = readonly [Vector3, Vector3];
 
@@ -224,15 +225,19 @@ function sideOf(mesh: HalfEdgeMesh, f: Face, normal: Vector3, from: Vector3, dep
     const end = Math.max(...mesh.getFaceVertices(f, 'outer').map((v) => at(v) * dir));
     const near = TOLERANCES.facePlanarity * Math.max(1, from.length(), Math.abs(end));
     if (end <= depth * dir + near) return side;
+    let into: Side['into'];
     for (const h of mesh.getFaceHalfEdges(f, 'outer')) {
         const [a, b, g] = [h.vertex, h.twin?.vertex, h.twin?.face];
-        if (!b || !g || beside.has(g) || Math.min(at(a) * dir, at(b) * dir) < end - near - 2 * side.off) continue;
+        if (!b || !g || Math.min(at(a) * dir, at(b) * dir) < end - near - 2 * side.off) continue;
+        if (beside.has(g)) { into = { face: g.id, ends: [a.position.clone(), b.position.clone()] }; continue; }
         const m = besidePlane(mesh, g)?.n;
         if (!m || Math.abs(m.dot(normal)) >= TOLERANCES.coplanarNormalDot) continue;
         const beyond = sideOf(mesh, g, normal, from, end * dir, dir, beside);
         if (beyond) return { ...side, next: { t: end * dir, ends: [a.position.clone(), b.position.clone()], side: beyond } };
     }
-    return side;
+    if (into) return { ...side, into };
+    const last = mesh.getFaceVertices(f, 'outer').filter((v) => at(v) * dir >= end - near);
+    return last.length === 1 ? { ...side, tip: { t: end * dir, at: last[0].position.clone() } } : side;
 }
 
 /** The side along the push from edge `h` of the pushed face, where the face across `h` goes on in its plane; `null` elsewhere. */
@@ -360,11 +365,16 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
         }
         const step = Math.max(0, Math.min(first, Math.abs(travel - t)));
         const at = ring.map((c): Corner => ({ ...c, fresh: false, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
-        for (const [i, c] of at.entries()) c.p = endAt(at, i, t + dir * step, w)?.at.clone() ?? c.p;
-        if (w.slack > 0) meetTheEnds(at, t + dir * step, w);
-        // Two edges gone at one distance: the second takes no layer of its own.
+        for (const [i, c] of at.entries()) {
+            const e = endAt(at, i, t + dir * step, w);
+            if (e) c.p = e.at.clone().addScaledVector(c.rate, t + dir * step - e.t);
+        }
+        meetTheEnds(at, t + dir * step, w);
+        meetTheTips(at, t + dir * step, w);
+        // Two edges gone at one distance: the second takes no layer of its own, and the one before ends where it does.
         const layer: Layer | undefined = step > w.tol || layers.length === 0 ? { t0: t, t1: t + dir * step, near: ring.map((c) => c.p), far: at.map((c) => c.p.clone()), opened: justOpened } : undefined;
         if (layer) layers.push(layer);
+        else carryEnd(layers[layers.length - 1], ring, at, t + dir * step, w.tol);
         t += dir * step;
         for (let i = 0; i < at.length; i++) takeNext(at, i, t, w, noted);
         const settled = settle(at, w.normal, w.tol);
@@ -407,7 +417,7 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
             if (!e || !rates) continue;
             const hand = handOpened(ring, i, e, w)!;
             ring[i].rate = rates[0];
-            ring.splice(i + 1, 0, ...e.between.map((side, k): Corner => ({ p: e.at.clone(), rate: rates[k + 1], side, hand, fresh: true })));
+            ring.splice(i + 1, 0, ...e.between.map((side, k): Corner => ({ p: ring[i].p.clone(), rate: rates[k + 1], side, hand, fresh: true })));
             for (const s of e.between) taken?.add(s.face);
             opened?.push(e.at);
             events += e.between.length + 1;
@@ -417,16 +427,60 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
     return null;
 }
 
-/** Puts edge `i` of the outline on the plane beyond where its side ends at `t`: `true` where it did, `false` (and nothing changed) where a corner of it then meets no line. */
+/**
+ * Ends `layer` at `t`, a step within the tolerance past where it did: its corners go with those of the outline, from `from`
+ * to `to`, so that the next layer starts where it ends. Corners just opened out of one go with the one of them that moves least.
+ */
+function carryEnd(layer: Layer, from: readonly Corner[], to: readonly Corner[], t: number, tol: number): void {
+    layer.t1 = t;
+    layer.far = layer.far.map((p) => {
+        const one = [...from.keys()].filter((k) => from[k].p.distanceTo(p) <= tol);
+        if (one.length === 0) return p;
+        const k = one.reduce((a, b) => (from[b].p.distanceTo(to[b].p) < from[a].p.distanceTo(to[a].p) ? b : a));
+        for (const o of one) to[o].p = to[k].p.clone();
+        return to[k].p.clone();
+    });
+}
+
+/**
+ * Puts edge `i` of the outline on the plane beyond where its side ends at `t`, and with it each edge in line with it, of a
+ * wall that is several triangles: `true` where it did, `false` (and nothing changed) where a corner then meets no line.
+ * Where only part of that run ends, at the mouth of a notch, the plane goes on in all of it, and what is over the mouth
+ * (`open`) goes on with the rest where that ends.
+ */
 function takeNext(ring: Corner[], i: number, t: number, w: Wavefront, { passed, taken }: Noted): boolean | undefined {
-    const n = ring.length, j = (i - 1 + n) % n, { side } = ring[i];
-    if (!side.next || Math.abs(side.next.t - t) > w.tol || !reachesEnd(ring, i, [ring[i].p, ring[j].p], side.next.ends, w.tol + w.slack)) return undefined;
-    const beyond = side.next.side;
-    const rates = [cornerRate(ring[j].side, beyond, w.normal), cornerRate(beyond, ring[(i + 1) % n].side, w.normal)];
-    if (!rates[0] || !rates[1]) return false;
-    passed?.add(side.face); taken?.add(beyond.face);
-    ring[i] = { ...ring[i], side: beyond, rate: rates[1] };
-    ring[j] = { ...ring[j], rate: rates[0] };
+    const n = ring.length, at = (e: number): number => (e + n) % n, { side } = ring[i];
+    const past = (e: number): Side | undefined => {
+        const { next } = ring[e].side;
+        return next && Math.abs(next.t - t) <= w.tol && reachesEnd(ring, e, [ring[e].p, ring[at(e - 1)].p], next.ends, w.tol + w.slack) ? next.side : undefined;
+    };
+    if (!past(i)) return undefined;
+    // The edges either side, past those of no length, which {@link settle} takes.
+    const beside = (e: number, way: 1 | -1): number => {
+        let to = at(e + way);
+        while (to !== e && ring[to].p.distanceTo(ring[at(to - 1)].p) <= w.tol) to = at(to + way);
+        return to;
+    };
+    const inLine = (e: number): boolean => ring[e].side.n.dot(side.n) >= 1 - ANGULAR_RESOLUTION;
+    const run = [i];
+    for (let e = beside(i, -1); !run.includes(e) && inLine(e); e = beside(e, -1)) run.unshift(e);
+    for (let e = beside(run[run.length - 1], 1); !run.includes(e) && inLine(e); e = beside(e, 1)) run.push(e);
+    const beyond = run.map(past);
+    if (run.some((e, k) => !beyond[k] && !ring[e].open)) {
+        ring[i] = { ...ring[i], side: { ...side, next: undefined }, open: true };
+        return undefined;
+    }
+    const sides = beyond.map((b, k) => b ?? beyond.slice(0, k).reverse().find((x) => x) ?? beyond.find((x) => x)!);
+    const edges = [beside(run[0], -1), ...run, beside(run[run.length - 1], 1)];
+    const all = edges.map((e, k) => sides[k - 1] ?? ring[e].side);
+    const rates = all.slice(1).map((b, k) => cornerRate(all[k], b, w.normal));
+    if (!rates.every((r) => r !== null)) return false;
+    for (const [k, rate] of rates.entries()) for (let e = edges[k]; e !== edges[k + 1]; e = at(e + 1)) ring[e] = { ...ring[e], rate: rate! };
+    for (const [k, e] of run.entries()) {
+        passed?.add(ring[e].side.face);
+        taken?.add(sides[k].face);
+        ring[e] = { ...ring[e], side: sides[k], open: beyond[k] ? undefined : true };
+    }
     return true;
 }
 
@@ -548,21 +602,30 @@ const endAt = (ring: readonly Corner[], i: number, t: number, w: Wavefront): Edg
     openEnds(ring, i, t, w).find((e) => Math.abs(e.t - t) <= w.tol) ?? null;
 
 /** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in, `hand` 1 where that edge has the solid on its left (seen against the way the face faces) and -1 on its right, `fresh` while that edge has no length yet. */
-interface Corner { p: Vector3; rate: Vector3; side: Side; readonly hand: number; fresh?: boolean }
+interface Corner { p: Vector3; rate: Vector3; side: Side; readonly hand: number; fresh?: boolean; open?: boolean }
 
-/** Where the faces beside stand off their planes, puts the corners of each edge that reaches the end of its face at `t` on that end, so no sliver is left between. */
-function meetTheEnds(at: { p: Vector3; readonly side: Side }[], t: number, w: Wavefront): void {
-    const ends = at.map(({ p, side: { next } }, i) => {
-        const from = at[(i - 1 + at.length) % at.length].p;
-        if (!next || Math.abs(next.t - t) > w.tol + w.slack || !sameEnds([p, from], next.ends, w.tol + w.slack)) return null;
-        const [a, b] = next.ends;
-        return p.distanceTo(a) + from.distanceTo(b) <= p.distanceTo(b) + from.distanceTo(a) ? [a, b] : [b, a];
+/** Puts the corners of each edge that reaches the end of its face at `t` on that end, so no sliver is left between and no corner carries what it is out by on to the next face. */
+function meetTheEnds(at: { p: Vector3; readonly rate: Vector3; readonly side: Side }[], t: number, w: Wavefront): void {
+    const ends = at.map((to, i) => {
+        const from = at[(i - 1 + at.length) % at.length], { next } = to.side, within = (w.tol + w.slack) * Math.max(to.rate.length(), from.rate.length());
+        if (!next || Math.abs(next.t - t) > w.tol + w.slack || !sameEnds([to.p, from.p], next.ends, within)) return null;
+        const [a, b] = next.ends, turned = to.p.distanceTo(a) + from.p.distanceTo(b) > to.p.distanceTo(b) + from.p.distanceTo(a);
+        // Where the end was, at this level.
+        return [[turned ? b : a, to], [turned ? a : b, from]].map(([p, c]) => (p as Vector3).clone().addScaledVector((c as typeof to).rate, t - next.t));
     });
     ends.forEach((e, i) => {
         if (!e) return;
-        at[i].p = e[0].clone();
-        at[(i - 1 + at.length) % at.length].p = e[1].clone();
+        [at[i].p, at[(i - 1 + at.length) % at.length].p] = e;
     });
+}
+
+/** Puts both corners of each edge whose face ends in one corner at `t` where that corner is: a level the tolerance off it leaves the edge a length the more the slower its corners close. */
+function meetTheTips(at: { p: Vector3; readonly rate: Vector3; readonly side: Side }[], t: number, { normal, tol }: Wavefront): void {
+    for (const [i, { side }] of at.entries()) {
+        const ends = [at[i], at[(i - 1 + at.length) % at.length]], down = side.tip && Math.abs(side.tip.t - t) <= tol && cornerRate(side, side, normal);
+        const tip = down && side.tip!.at.clone().addScaledVector(down, t - side.tip!.t);
+        if (tip && ends.every((c) => c.p.distanceTo(tip) <= tol * (1 + c.rate.length()))) for (const c of ends) c.p = tip.clone();
+    }
 }
 
 /** Whether two points are the two `ends`, either way round. */
@@ -602,7 +665,7 @@ function settle(at: readonly Corner[], normal: Vector3, tol: number): { ring: Co
         const rate = cornerRate(ring[m].side, ring[(m + 1) % ring.length].side, normal);
         // Two sides back on one another with no line between them: the run between goes in a later turn, or no outline is left.
         if (rate) ring[m] = { ...ring[m], rate };
-        else if (dropLevelStep(ring, m, tol)) ridge = true; // the levels either side differ, as at a ridge
+        else if (dropLevelStep(ring, m, tol) || runInto(ring, m, normal, tol)) ridge = true; // the levels either side differ, as at a ridge
         else if (!doublesBack(ring, m, tol)) return null;
         i = 0;
     }
@@ -629,12 +692,23 @@ function dropLevelStep(ring: Corner[], i: number, tol: number): boolean {
     return false;
 }
 
-/** Whether the outline runs back along itself at corner `i`, or has no length there: `settle` takes that corner next. */
-function doublesBack(ring: readonly Corner[], i: number, tol: number): boolean {
-    const n = ring.length;
-    const u = ring[i].p.clone().sub(ring[(i - 1 + n) % n].p), v = ring[(i + 1) % n].p.clone().sub(ring[i].p);
-    if (u.length() <= tol || v.length() <= tol) return true;
-    return u.dot(v) < 0 && u.clone().cross(v).length() <= tol * Math.max(u.length(), v.length());
+/**
+ * Two edges of the outline in line at corner `i`, the side of one having run out in the plane of the other's (a slope
+ * down to the end of an L, where the arm beside it ends): made one edge in `ring`, on the plane that goes on. `false`,
+ * `ring` as it was, elsewhere.
+ */
+function runInto(ring: Corner[], i: number, normal: Vector3, tol: number): boolean {
+    const n = ring.length, [h, k, l] = [(i - 1 + n) % n, (i + 1) % n, (i + 2) % n];
+    const ends = (at: number, on: number): boolean => ring[at].side.into?.face === ring[on].side.face
+        && sameEnds([ring[at].p, ring[(at - 1 + n) % n].p], ring[at].side.into!.ends, tol);
+    if (n < 4 || !(ends(i, k) || ends(k, i))) return false;
+    const on = ends(i, k) ? ring[k] : ring[i];
+    const before = cornerRate(ring[h].side, on.side, normal), after = cornerRate(on.side, ring[l].side, normal);
+    if (!before || !after) return false;
+    ring[h] = { ...ring[h], rate: before };
+    ring[k] = { ...ring[k], rate: after, side: on.side, hand: on.hand };
+    ring.splice(i, 1);
+    return true;
 }
 
 const cornerKey = (p: Vector3): string => p.toArray().join();
@@ -837,86 +911,6 @@ export const frustumFusedWhole = (mesh: HalfEdgeMesh, f: SlideFrustum): boolean 
 
 /** Whether a layer is more than edges going away one by one, which an extrude and its contracted edges build. */
 const outlineChanges = (l: Layer): boolean => !!(l.ridge || l.opened || l.parts);
-
-/**
- * The stack built from its outlines: each side of each layer a flat polygon,
- * taking every corner of the outlines either side of a level that lies on its
- * edge there, and the two caps. `null` where they close no solid.
- */
-function ridgedSolid(f: SlideFrustum, layers: readonly Layer[]): HalfEdgeMesh | null {
-    const points: Vector3[] = [];
-    const index = (p: Vector3): number => {
-        const k = points.findIndex((q) => q.distanceTo(p) <= f.tol);
-        return k >= 0 ? k : points.push(p) - 1;
-    };
-    // The plane each triangle was filled in: sides that lean on past one another by a twist's little stay apart.
-    const tris: number[] = [], within: number[] = [], planes: Plane[] = [];
-    const between = (a: number, b: number, level: readonly number[]): number[] => {
-        const ab = points[b].clone().sub(points[a]);
-        const along = (k: number) => points[k].clone().sub(points[a]).dot(ab) / ab.lengthSq();
-        return a === b ? [] : level.filter((k) => k !== a && k !== b && along(k) > 0 && along(k) < 1
-            && points[a].clone().addScaledVector(ab, along(k)).distanceTo(points[k]) <= f.tol).sort((x, y) => along(x) - along(y));
-    };
-    // `out`: the way the polygon faces. Each is fanned or clipped in its own plane.
-    const fill = (ring: readonly number[], out: Vector3): boolean => {
-        const loop = ring.filter((k, i) => k !== ring[(i - 1 + ring.length) % ring.length]);
-        if (loop.length < 3) return true;
-        let plane = planes.findIndex(({ n, d }) => n.dot(out) > 0 && loop.every((k) => Math.abs(n.dot(points[k]) - d) <= f.tol + f.slack));
-        if (plane < 0) plane = planes.push({ n: out, d: out.dot(points[loop[0]]) }) - 1;
-        const [u, w] = planeFrame(out);
-        const got = triangulateRings([loop], points, (i) => ({ x: points[i].dot(u), y: points[i].dot(w) }));
-        for (let i = 0; got && i < got.length; i += 3) {
-            const [a, b, c] = [got[i], got[i + 1], got[i + 2]];
-            const turn = points[b].clone().sub(points[a]).cross(points[c].clone().sub(points[a])).dot(out);
-            tris.push(a, ...(turn > 0 ? [b, c] : [c, b]));
-            within.push(plane);
-        }
-        return !!got;
-    };
-    const dir = Math.sign(f.reach);
-    if (!fill(layers[0].near.map(index), f.normal.clone().multiplyScalar(-dir))) return null;
-    // The sides of a stack and what closes it; `below`: the corners at its first level that are not its own.
-    const stack = (on: readonly Layer[], below: readonly Vector3[]): boolean => {
-        const last = on[on.length - 1], parts = last.parts ?? [];
-        const starts = parts.flatMap((part) => part[0]?.near ?? []);
-        // The corners at each level: layer `l` goes from levels[l] to levels[l + 1].
-        const levels = [[...below, ...on[0].near], ...on.map((l, k) => [...l.far, ...(on[k + 1]?.near ?? starts)])].map((ps) => [...new Set(ps.map(index))]);
-        for (const [l, layer] of on.entries()) {
-            const n = layer.near.length;
-            for (let i = 0; i < n; i++) {
-                const j = (i - 1 + n) % n;
-                const [a, b, c, d] = [layer.near[j], layer.near[i], layer.far[i], layer.far[j]].map(index);
-                // The outline turns left seen from in front, so a side faces right of its edge.
-                const edge = a !== b ? points[b].clone().sub(points[a]) : points[c].clone().sub(points[d]);
-                const up = points[c].clone().add(points[d]).sub(points[a]).sub(points[b]).multiplyScalar(dir);
-                if (!fill([a, ...between(a, b, levels[l]), b, c, ...between(c, d, levels[l + 1]), d], edge.cross(up).normalize())) return false;
-            }
-        }
-        if (parts.some((part) => part.length > 0)) return parts.every((part) => part.length === 0 || stack(part, [...last.far, ...starts]));
-        return fill(settledRing(last.far, f.tol).map(index), f.normal.clone().multiplyScalar(dir));
-    };
-    if (!stack(layers, [])) return null;
-    try {
-        const soup = { numProp: 3 as const, vertProperties: new Float64Array(points.flatMap((p) => p.toArray())), triVerts: new Uint32Array(tris) };
-        let mesh = meshGLToHalfEdge(soup, { mergeCoplanar: true });
-        // Joined, two sides a twist's little apart make one that is not flat: each plane's own triangles only, then.
-        const flat = (face: Face): boolean => (outlinePlane(mesh, face, f.tol)?.off ?? Infinity) <= f.tol + f.slack;
-        if (![...mesh.faces.values()].every(flat)) mesh = meshGLToHalfEdge(soup, { mergeCoplanar: true, mergeWithin: new Uint32Array(within) });
-        return validateMesh(mesh, '+1', { expectClosed: true }).length === 0 ? mesh : null;
-    } catch {
-        return null;
-    }
-}
-
-/** `ps` without the corners that lie on the one before or run out along a line and back. */
-function settledRing(ps: readonly Vector3[], tol: number): Vector3[] {
-    const ring = [...ps];
-    for (let i = 0; ring.length >= 3 && i < ring.length;) {
-        const at = ring.map((p) => ({ p })) as unknown as Corner[];
-        if (doublesBack(at, i, tol)) { ring.splice(i, 1); i = 0; } else i++;
-    }
-    return ring;
-}
 
 /** The stack from `cap` on: the first layer already standing (`built`), or extruded from `cap`. */
 function stackOn(mesh: HalfEdgeMesh, start: Face, f: SlideFrustum, layers: readonly Layer[], built: boolean): boolean {

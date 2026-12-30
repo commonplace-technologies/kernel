@@ -202,9 +202,19 @@ function slice(
     // With no chart node inside the stretch, it lies in one span: the one
     // its middle is in (an end on a node may read as either span beside it).
     let spanOfLast = spanOf(spans, 0.5 * (t0 + t1)).k;
+    // An end read off a caller's point can be a chart node itself, though
+    // its `t` was not: a nearest search on a curve that grazes an edge
+    // lands anywhere along the graze. That node is the end, and kept twice
+    // it would make a span the curve stands still on (fuzz hunt
+    // fb9ff3ce53, run 104: a cut ending on a box's edge tangent to a cone).
+    const isEnd = (n: readonly number[], end: readonly number[]) => n.every((x, i) => Math.abs(x - end[i]) <= NODE_MERGE);
     for (let j = 1; j < spans; j++) {
         const tj = j / spans;
         if (!(tj > t0 + NODE_MERGE / spans) || !(tj < t1 - NODE_MERGE / spans)) continue;
+        // Only the node next to an end: a curve through one point twice (a figure of eight's double point) has a node
+        // farther along that IS the other end, kept (`bopcommon_simple` ZE8).
+        const nextToFirst = !(tj - 1 / spans > t0 + NODE_MERGE / spans), nextToLast = !(tj + 1 / spans < t1 - NODE_MERGE / spans);
+        if ((nextToFirst && isEnd(curve.nodes[j], first.node)) || (nextToLast && isEnd(curve.nodes[j], last.node))) continue;
         hold.push(curve.hold[j - 1]);
         nodes.push([...curve.nodes[j]] as [number, number, number, number]);
         spanOfLast = j;

@@ -40,6 +40,7 @@
  *
  * @module
  */
+import { nearestEdgeBetween } from './NearestEdgeBetween';
 import { newHalfEdge } from './KernelJournal';
 import { Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
@@ -1836,10 +1837,7 @@ export function carryAttachedSheets(
             const a = h.twin.vertex.position, b = h.vertex.position;
             const scale = Math.max(1, a.length(), b.length(), a.distanceTo(b));
             const tol = TOLERANCES.booleanTessellationChord * scale;
-            const target = targets.find((t) => {
-                const p = t.twin!.vertex.position, q = t.vertex.position;
-                return (p.distanceTo(a) <= tol && q.distanceTo(b) <= tol) || (p.distanceTo(b) <= tol && q.distanceTo(a) <= tol);
-            });
+            const target = nearestEdgeBetween(targets, a, b, tol); // the nearest of two a hair apart (`NearestEdgeBetween.ts`)
             if (!target) { loose++; continue; }
             // The ends go exactly onto the result's (the Boolean welds its own vertices; the sheet's merge into them),
             // and back where they were when the join is refused: moved, they left the sheet's surface (fuzz hunt 2f572970a6).
@@ -2209,7 +2207,7 @@ export const RADIAL_EDGE_OPS = {
     otherUsesRunningAs, splitOtherUses, otherUsesThrough, mergeOneUse,
     radialCounts, radialCells, checkRadialCounts, partCountViolations, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
     closedWithAttachedSheets, closedShellFaces, closedShellsCopy, splitAttachedSheets, carryAttachedSheets,
-    joinOverlap, pairAs,
+    joinOverlap, pairAs, refanByFaces,
 };
 
 registerRadialEdgeOps(RADIAL_EDGE_OPS);

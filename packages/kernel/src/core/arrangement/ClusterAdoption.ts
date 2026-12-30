@@ -29,6 +29,7 @@ import { dartKey, reverseDartKey } from './DartCycle';
 import { curvedStructureOk, dartHalfEdge, faceContainsXY, planeTolerance, ptNear2, type Adoption } from './ArrangementSync';
 import { edgesForLocalScan, verticesNearDraw, verticesNearDrawRemembered } from './NearDraw';
 import { feetEndingOnEdges, type SplitPoints } from './FootOnEdge';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
 
 /**
  * Whether `curve` is an arc whose plane crosses `frame`'s (it then meets
@@ -220,6 +221,25 @@ export function adoptSketchPlane(
         // route's input. A ruled face (a hypar, two of its sides in the
         // plane) is curved, and may.
         const lineOf = new Map<string, [Vector3, Vector3]>();
+        // A flat face lying in the plane (not one whose corners only are in
+        // it, a sheet standing on a line of it).
+        const flatInPlane = (f: Face): boolean => {
+            const n = flatFaceNormal(mesh, f);
+            return !!n && n.cross(frame.normal).length() <= TOLERANCES.tangentParallelism && mesh.getFaceVertices(f, 'outer').every(inPlane);
+        };
+        // Does another face of the plane, with no face across it, stand on
+        // an edge of `f` that was not read, on another use of it?
+        const overlaysFaceOfPlane = (f: Face): boolean => [f.outerLoop!, ...f.innerLoops].some((start) => {
+            let h: HalfEdge | null = start;
+            let steps = 0;
+            do {
+                const g: HalfEdge = h;
+                if (!planeEdgeIds.has(g.id) && halfEdgesOfEdge(g).some((x) => x !== g && x !== g.twin && x.face !== null && x.face !== f
+                    && x.twin!.face === null && flatInPlane(x.face))) return true;
+                h = g.next;
+            } while (h && h !== start && ++steps < maxSteps);
+            return false;
+        });
         for (const id of foreignHalfIds) {
             const he = mesh.halfEdges.get(id)!;
             if (he.face!.surface.kind === 'ruled') continue;
@@ -231,7 +251,16 @@ export function adoptSketchPlane(
                 continue;
             }
             for (const x of [p, q]) {
-                if (x.clone().sub(line[0]).cross(line[1]).length() > planeTol) return null;
+                if (x.clone().sub(line[0]).cross(line[1]).length() <= planeTol) continue;
+                // (Nor a face of the plane itself that runs out of a local
+                // adoption's reach: the part read is no bend, its edges a
+                // constraint. Not on the ground: there it cost a face, in
+                // drawing 4740 of the random drawings. Nor where another
+                // face of the plane lies on it along an edge, alone on its
+                // use: held as a constraint, the two faces' corners had
+                // their rings written without one of them.)
+                if (near && frame !== SKETCH_FRAME && mesh.getFaceVertices(he.face!, 'outer').every(inPlane) && !overlaysFaceOfPlane(he.face!)) break;
+                return null;
             }
         }
     }

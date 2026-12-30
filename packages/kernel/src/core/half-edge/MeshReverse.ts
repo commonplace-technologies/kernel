@@ -187,8 +187,9 @@ export function reverseFreeSheet(mesh: HalfEdgeMesh, face: Face, acrossCorners =
  * `s` facing the other way, where it is carried by value: a rail pair's
  * side is read off which rail is first, a trimmed patch's off its flag.
  * Any other kind is returned as it is.
+ * @internal
  */
-function turnedOverByValue(s: Face['surface']): Face['surface'] {
+export function turnedOverByValue(s: Face['surface']): Face['surface'] {
     if (s.kind === 'trimmed-rail') return { ...s, rails: { railA: s.rails.railB, railB: s.rails.railA } };
     if (s.kind === 'trimmed-patch') return { ...s, reversed: !s.reversed };
     return s;

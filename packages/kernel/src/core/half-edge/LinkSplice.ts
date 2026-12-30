@@ -8,11 +8,11 @@ import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 
 /**
  * Point each of `halfEdges` at `face`, before its loop is threaded (when it
- * is, `assignLoopFace` walks it instead).
+ * is, `assignLoopFace` walks it instead); `null` lets them go.
  *
  * @internal
  */
-export function claimHalfEdges(halfEdges: readonly HalfEdge[], face: Face): void {
+export function claimHalfEdges(halfEdges: readonly HalfEdge[], face: Face | null): void {
     for (const h of halfEdges) h.face = face;
 }
 

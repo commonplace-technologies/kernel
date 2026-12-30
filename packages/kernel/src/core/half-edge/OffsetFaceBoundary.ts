@@ -14,7 +14,7 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { conicMiddle, tessellateHalfEdge } from './EdgeTessellation';
-import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
+import { FACE_PLANARITY_REL, planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { isUnitLengthNormal } from './FaceDetection';
 import { deviationOf } from './RenderDeviation';
@@ -137,7 +137,9 @@ export function planarCurvedBoundary(
     if (points.length < 3) return null;
     const normal = pointPolygonNormal(mesh, points);
     if (!usableNormal(normal)) return null;
-    const tol = planarityBand(scaleFor(points), getPlanarityRel());
+    // A face on a curved surface is flat only where it is so exactly (a pushed box's top): within the wide band
+    // the chamfer round a large hole reads flat too, and was cut as a flat face past its plate's thickness (ABC 00069769).
+    const tol = planarityBand(scaleFor(points), held || face.surface.kind === 'planar' ? getPlanarityRel() : FACE_PLANARITY_REL);
     const ref = points[0];
     const d = new Vector3();
     for (const p of points) {

@@ -35,7 +35,9 @@ import { Vector3 } from '../math/linear';
 import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
-import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { collectVertexRing } from '../half-edge/VertexRing';
+import { eraseEdges } from '../controller/EraseController';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { outsetFrameSide, outsetLeavesSurface } from '../half-edge/FrameOutset';
@@ -413,7 +415,7 @@ export interface FrameInsetStepResult {
  */
 export function frameInsetStep(
     mesh: HalfEdgeMesh,
-    input: { faceId: string | null; distance: number; startState: unknown },
+    input: { faceId: string | null; distance: number; startState: unknown; miters?: boolean },
     env: OffsetStepEnv,
 ): FrameInsetStepResult {
     const { distance, startState } = input;
@@ -483,6 +485,9 @@ export function frameInsetStep(
         refuse(env, 'unknown-face', sentences(say('unknown-face#inset-failed')), /* internal */ `(offsetFace returned null for distance ${distance})`);
         return { applied: false, committed: false };
     }
+    // Without miters: the edges from each corner to its inset one are
+    // erased, and the frame's sides become one ring round the inner face.
+    if (input.miters === false) eraseCornerEdges(mesh, verts, result.vertices);
     const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
     if (errors.length > 0) {
         restoreStart(mesh, startState);
@@ -511,4 +516,16 @@ function commitFrameInset(mesh: HalfEdgeMesh, startState: unknown, env: OffsetSt
     const committed = env.execute(new StateChangeCommand(mesh, startState, after, sentences(say('step.frame-inset'))));
     const face = faceId === undefined ? undefined : mesh.faces.get(faceId);
     return { applied: true, committed, ...(face ? { face } : {}) };
+}
+
+/** Erase each edge from a corner of `outline` to a corner of `inset` (a frame inset's miters). */
+function eraseCornerEdges(mesh: HalfEdgeMesh, outline: readonly Vertex[], inset: readonly Vertex[]): void {
+    const inner = new Set(inset);
+    const ids = new Set<string>();
+    for (const v of outline) {
+        for (const h of collectVertexRing(v, mesh.loopWalkBound(), 'eraseCornerEdges')) {
+            if (inner.has(h.vertex)) ids.add(h.id);
+        }
+    }
+    if (ids.size > 0) eraseEdges(mesh, ids);
 }

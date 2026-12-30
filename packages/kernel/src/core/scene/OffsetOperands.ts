@@ -117,7 +117,7 @@ export type OffsetResolution =
     | { kind: 'edge'; he: HalfEdge; consumed: string[] }
     | { kind: 'vertex'; vertex: Vertex; consumed: string[] }
     | { kind: 'face-set'; faces: Face[]; consumed: string[] }
-    | { kind: 'edge-chain'; vertices: Vertex[]; arcs: (ArcCurve | null)[]; normal: Vector3; consumed: string[] }
+    | { kind: 'edge-chain'; vertices: Vertex[]; edges: HalfEdge[]; arcs: (ArcCurve | null)[]; normal: Vector3; consumed: string[] }
     | { kind: 'group'; edges: HalfEdge[]; vertices: Vertex[]; consumed: string[] }
     | { kind: 'mixed'; keeps: 'faces' | 'edges'; offending: string[] }
     | { kind: 'none'; reason: OffsetDeclineReason };
@@ -197,7 +197,7 @@ export function resolveOffsetOperands(
     }
     if (faces.length === 0 && looseVertices.length === 0 && looseEdges.length >= 2) {
         const chain = openPlanarChain(mesh, looseEdges);
-        if (chain) return { kind: 'edge-chain', vertices: chain.vertices, arcs: chain.arcs, normal: chain.normal, consumed };
+        if (chain) return { kind: 'edge-chain', vertices: chain.vertices, edges: chain.edges, arcs: chain.arcs, normal: chain.normal, consumed };
     }
     if (faces.length === 0 && (looseEdges.length === 0 || looseVertices.length === 0)) {
         return { kind: 'group', edges: looseEdges, vertices: looseVertices, consumed };
@@ -219,7 +219,7 @@ export function resolveOffsetOperands(
 
 /**
  * `edges` as ONE open chain of straight edges and circular arcs lying in
- * one plane — its corners in order, each piece's arc (`null` for a line),
+ * one plane — its corners and its pieces in order, each piece's arc (`null` for a line),
  * and the plane's unit normal — or `null`. The plane is that of a flat
  * face every edge borders, else an arc's (2026-10-04: an arc offsets as a
  * polyline does, concentric), else the chain's own (a chain all in one
@@ -229,7 +229,7 @@ export function resolveOffsetOperands(
 export function openPlanarChain(
     mesh: HalfEdgeMesh,
     edges: readonly HalfEdge[],
-): { vertices: Vertex[]; arcs: (ArcCurve | null)[]; normal: Vector3 } | null {
+): { vertices: Vertex[]; edges: HalfEdge[]; arcs: (ArcCurve | null)[]; normal: Vector3 } | null {
     const at = new Map<Vertex, HalfEdge[]>();
     for (const he of edges) {
         if ((he.curve.type !== 'line' && he.curve.type !== 'arc') || !he.twin) return null;
@@ -275,7 +275,7 @@ export function openPlanarChain(
     });
     for (const face of hosts) {
         const n = planarStraightNormal(mesh, face) ?? null;
-        if (n) return { vertices, arcs, normal: n };
+        if (n) return { vertices, edges: [...used], arcs, normal: n };
     }
     // Otherwise an arc's plane, else the chain's own, when it has one.
     const origin = vertices[0].position;
@@ -292,7 +292,7 @@ export function openPlanarChain(
     }
     // Every arc lies in that plane (the planner checks it again, exactly).
     for (const a of arcs) if (a && 1 - Math.abs(a.normal.dot(normal)) > PARAM_RESOLUTION) return null;
-    return { vertices, arcs, normal };
+    return { vertices, edges: [...used], arcs, normal };
 }
 
 /**

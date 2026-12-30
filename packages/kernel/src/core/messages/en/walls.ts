@@ -85,6 +85,10 @@ export const WALLS_EN = {
     'past-center#further-than-curve': { message: 'That is farther than the curve of this wall allows.', detail: 'Try a smaller distance.' },
     'through-cut-unsupported#curved-wall-tools': { message: 'The curved-wall tools are still loading.', detail: 'Try again in a moment.' },
     'path-curve-kind#profile-swept-where': { message: 'A profile swept where it stands needs a path the exact sweep carries: lines and arcs, a sharp corner only between lines.' },
+    'path-curve-kind#profile-kept': {
+        message: 'This path cannot carry the profile where it is drawn.',
+        detail: 'Use lines and arcs that turn no tighter than the profile reaches, with sharp corners only between lines, or sweep it centered on the path.',
+    },
     'wraps-band#circle-too-large': { message: 'The circle is too large: it would overlap itself around the curved face.' },
     'not-developable#arc-fallback': { message: 'This wall cannot be unrolled, so the arc was drawn straight through it.', detail: 'Draw it with lines on the wall instead.' },
     'leaves-wall#arc-fallback': { message: 'This arc runs off the curved wall, or could not cut the wall where it reaches its edge; it was drawn straight through it.', detail: 'Keep it on the wall.' },

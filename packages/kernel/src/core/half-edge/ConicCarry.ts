@@ -96,19 +96,23 @@ export function conicImage(c: ArcCurve | EllipseCurve, matrix: Matrix4): ArcCurv
 export function leastTurn(from: Vector3, to: Vector3, about: Vector3): Quaternion {
     const a = from.clone().normalize();
     const b = to.clone().normalize();
-    // Opposite directions have no least turn. Turning about the conic's
-    // own normal keeps it in its plane.
-    if (1 + a.dot(b) < 4 * FLOAT64_EPSILON) return new Quaternion().setFromAxisAngle(about, Math.PI);
     // Nearly opposite: a half turn about the normal, then the small turn
     // left. `setFromUnitVectors` alone reads directions within 1e-8 of
     // opposite as opposite and turns half way about an axis of its own
     // choosing, out of the conic's plane and short of `to` by the angle
     // between them (a chord turned 1.6e-7 short of a half turn left the
     // re-fitted arc's end 1.6e-7 off its vertex, hunt bucket 34fae581e3).
+    // The small turn is taken whenever the half turn leaves one: `1 + a·b`
+    // is the square of the angle left over halved, so a test on it reads
+    // every direction within 4.2e-8 rad of opposite as opposite (a chord
+    // 3.5e-8 rad short of a half turn, the same bucket's third case).
     if (a.dot(b) < 0) {
         const half = new Quaternion().setFromAxisAngle(about, Math.PI);
         const turned = a.clone().applyQuaternion(half);
         if (turned.dot(b) >= 0) return new Quaternion().setFromUnitVectors(turned, b).multiply(half);
+        // Opposite directions have no least turn. Turning about the
+        // conic's own normal keeps it in its plane.
+        if (1 + a.dot(b) < 4 * FLOAT64_EPSILON) return half;
     }
     return new Quaternion().setFromUnitVectors(a, b);
 }

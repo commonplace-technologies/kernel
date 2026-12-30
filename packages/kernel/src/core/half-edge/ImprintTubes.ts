@@ -25,7 +25,7 @@ import { isEffectivelyPlanar } from './RuledSurface';
 import { gridSurfaceOfFace } from './TrimmedPatch';
 import { projectToGrid } from '../math/GridSurface';
 import { distanceToRailSurface } from './RailSurfaceDistance';
-import { APPROXIMATION_REL } from '../math/tolerances/basis';
+import { APPROXIMATION_REL, FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { edgeTube } from './TouchBand';
 import { hypot3 } from '../math/hypot';
 
@@ -453,7 +453,7 @@ export function dropPointPieces(
             for (const ic of list) {
                 if (ic.reseat) continue;
                 const chord = ic.start.distanceTo(ic.end);
-                if (ic.curve.type === 'line' && chord <= tol && linksChain(ic, list, tol)) { ic.link = true; continue; }
+                if (ic.curve.type === 'line' && chord <= tol && !roundsToPoint(ic) && linksChain(ic, list, tol)) { ic.link = true; continue; }
                 if (moved.has(ic) && chord <= tol) gone.add(ic);
                 else if (ic.curve.type === 'line' && chord <= 2 * tol && !linksCut(ic, list, face, meshes?.[side], tol)) gone.add(ic);
                 else if (ic.curve.type !== 'line' && chord <= tol && meshes && staysAtPoint(ic, meshes[side], tol)) gone.add(ic);
@@ -499,6 +499,19 @@ const POINT_PIECE_SAMPLES = 5;
  * shorter than the band; dropped as points, the slivers they cross stay
  * uncut and joined across the other solid's boundary.
  */
+/**
+ * Whether the ends of `ic` are one point to the last bits of their
+ * coordinates: a chord no longer than the rounding of a difference of
+ * them. Such a piece leads nowhere, so it links nothing (fuzz hunt
+ * fb9ff3ce53, a wedge's wall touching a flat face at a point: a line of
+ * 8.9e-16 between the ends of the cuts that meet there was made an edge
+ * between two vertices at one point).
+ */
+function roundsToPoint(ic: ImprintCurve): boolean {
+    const size = Math.max(...ic.start.toArray().map(Math.abs), ...ic.end.toArray().map(Math.abs));
+    return ic.start.distanceTo(ic.end) <= 2 * FLOAT64_EPSILON * size;
+}
+
 function linksChain(ic: ImprintCurve, list: readonly ImprintCurve[], tol: number): boolean {
     // Another straight piece ending at `p` whose other end is farther from `q` than its end at `p` is: it leads away.
     const away = (p: Vector3, q: Vector3): boolean => list.some((x) => x !== ic && x.curve.type === 'line' && [[x.start, x.end], [x.end, x.start]].some(([e, o]) =>

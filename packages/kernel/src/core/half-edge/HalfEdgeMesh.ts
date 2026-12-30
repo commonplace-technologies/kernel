@@ -371,8 +371,8 @@ export interface Face {
      * tetrahedron, or the base of a pyramid drawn sides first. It may also
      * be a face nobody wants: the eaves of a hip roof drawn before its
      * walls, or the equator of an octahedron drawn a half at a time. So it
-     * is provisional: a loop drawn later that needs its edges from the far
-     * side takes it out (`SheetReorientation.reorientSheetsToClose`).
+     * is provisional: it stays while faces are drawn on its edges, and goes
+     * when they close a solid round it (`EnclosedFace.removeEnclosedFaces`).
      */
     lid?: true;
     /**
@@ -871,11 +871,8 @@ export class HalfEdgeMesh implements IGeometryKernel {
             console.warn(`setFaceColor: face ${faceId} not found`);
             return;
         }
-        if (color === null) {
-            delete face.color;
-        } else {
-            face.color = color;
-        }
+        // `delete` would leave it: the journal keeps it behind an accessor.
+        face.color = color ?? undefined;
     }
 
     /** The axis-aligned box of all vertices in the mesh, or null if it has none. */

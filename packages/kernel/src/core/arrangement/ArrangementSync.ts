@@ -77,7 +77,7 @@ export interface Adoption {
      * The draw's last try (plan 080 A1, was a module global): a new cell a
      * face of the plane could not have is left void by
      * {@link planEntangledSyncOn}. `besideLids`: beside a provisional lid
-     * too, once taking the lid out has not taken the draw.
+     * too, once turning a sheet over has not taken the draw.
      */
     voidForeignCells?: boolean | 'besideLids';
     /** Which unmapped mesh vertex a new arrangement vertex may take (default any; the imprint: faceless only, plan 080 P5). */

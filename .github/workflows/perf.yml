@@ -28,7 +28,16 @@
 # A second nightly job times reading, importing, cutting and pushing the
 # NIST parts and the OpenCASCADE-written STEP files
 # (scripts/quality/measure.mjs) on main and on main 24 hours earlier, two
-# rounds each, taken in turn, and adds its table to the same issue.
+# rounds each, taken in turn, and adds its table to the same issue. An
+# operation whose results changed (a refused push that now builds) is
+# listed as changed, not compared for speed (scripts/perf/compare-measures.mjs).
+#
+# On a pull request that changes the code of push, the Booleans, import or
+# the validator (the paths in the `parts` job), a short set of those parts
+# (scripts/perf/pr-cases.txt) is timed against the pull request's base,
+# two rounds each, taken in turn, so a slowdown on imported parts shows
+# before it merges and not the next morning. Report only, like the others:
+# a flag is a warning on the run and a row in its summary.
 #
 # Runners: GitHub-hosted, as every job of this repository.
 name: Edit speed
@@ -37,7 +46,11 @@ on:
   pull_request:
     paths:
       - 'packages/kernel/src/**'
+      - 'packages/kernel-step/src/**'
+      - 'packages/kernel-stl/src/**'
       - 'scripts/perf/**'
+      - 'scripts/quality/measure.mjs'
+      - 'scripts/corpus/worker.ts'
       - '.github/workflows/perf.yml'
   schedule:
     # Daily at 10:00 UTC, before the fuzz soak at 12:00.
@@ -69,6 +82,83 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Locality and work counters (report only)
         run: npm run bench:edits -- --small --reps 5 --locality
+
+  parts:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Does the change touch push, the Booleans, import or the validator?
+        id: touched
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" HEAD)
+          code=$(printf '%s\n' "$changed" \
+            | grep -E '^packages/kernel/src/core/(half-edge|verbs|bsp|math|io)/|^packages/kernel-(step|stl)/src/|^scripts/(quality/measure\.mjs|corpus/worker\.ts|perf/(pr-cases\.txt|compare-measures\.mjs))$|^\.github/workflows/perf\.yml$' \
+            | grep -vE '\.test\.ts$|testutil' || true)
+          if [ -n "$code" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "No push, Boolean, import or validator code changed: the parts are not timed." >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/setup-node@v4
+        if: steps.touched.outputs.run == 'true'
+        with:
+          node-version: 20
+          cache: npm
+      - if: steps.touched.outputs.run == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Check out the base
+        if: steps.touched.outputs.run == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "$BASE"
+          # One measure script for both: the base's may not take --cases yet.
+          cp scripts/quality/measure.mjs "$RUNNER_TEMP/base/scripts/quality/"
+          (cd "$RUNNER_TEMP/base" && npm ci --no-audit --no-fund)
+      - name: Fetch NIST's test parts
+        if: steps.touched.outputs.run == 'true'
+        run: node scripts/corpus/fetch.mjs nist
+      - name: Time the parts on both, in turn
+        if: steps.touched.outputs.run == 'true'
+        env:
+          BASE_DIR: ${{ runner.temp }}/base
+          OUT_DIR: ${{ runner.temp }}/parts
+          NODE_OPTIONS: --max-old-space-size=6144
+          CORPUS_CASE_SECONDS: '600'
+        run: |
+          mkdir -p "$OUT_DIR"
+          cases=$(grep -vE '^(#|$)' scripts/perf/pr-cases.txt | paste -sd, -)
+          measure() { (cd "$1" && node scripts/quality/measure.mjs --cases "$cases" --out "$OUT_DIR/$2.json" > "$OUT_DIR/$2.log" 2>&1) || echo "::warning::quality measure failed on $2 (see its log in the artifact)"; }
+          measure "$BASE_DIR" before-1; measure . after-1
+          measure . after-2; measure "$BASE_DIR" before-2
+      - name: Compare
+        if: steps.touched.outputs.run == 'true'
+        env:
+          OUT_DIR: ${{ runner.temp }}/parts
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          list() { ls "$OUT_DIR"/$1-*.json 2>/dev/null | paste -sd, -; }
+          {
+            echo "## Imported parts: this pull request against ${BASE:0:7}"
+            echo
+            if [ -n "$(list before)" ] && [ -n "$(list after)" ]; then
+              node scripts/perf/compare-measures.mjs --before "$(list before)" --after "$(list after)"
+            else
+              echo "No complete runs to compare: see the logs in the run's artifact."
+            fi
+          } > "$OUT_DIR/report.md"
+          cat "$OUT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          grep '⚠' "$OUT_DIR/report.md" | while IFS= read -r row; do echo "::warning title=Imported part slower::$row"; done || true
+      - name: Upload the runs
+        if: always() && steps.touched.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: parts-speed
+          path: ${{ runner.temp }}/parts
+          retention-days: 14
+          if-no-files-found: ignore
 
   nightly:
     if: github.event_name != 'pull_request'

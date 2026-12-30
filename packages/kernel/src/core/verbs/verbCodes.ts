@@ -178,6 +178,12 @@ export const COMBINE_CODES = refusalsCovering<BooleanRefusal>()([
 export const ERASE_CODES = ['unknown-entity'] as const;
 
 /**
+ * `annotate`.
+ * @internal
+ */
+export const ANNOTATE_CODES = ['unknown-face'] as const;
+
+/**
  * `move`.
  * @internal
  */

@@ -1,0 +1,12 @@
+# The imported parts a pull request's speed check times against its base
+# (perf.yml, job `parts`), as `suite:id@operations` for
+# scripts/quality/measure.mjs --cases. Each caught a slowdown that only
+# the nightly run found:
+# - NIST CTC 04's import: 6.5 s to 277 s, the validator's face-side check (#1340, fixed by #1386).
+# - hemisphere's push: 3.3 s to 7.7 s with the same results (#1413).
+# - revolve-spline's push: four refusals 230 ms to 345 ms (#1340).
+# - cone-point-nurbs's push: 1.4 s to 2.2 s on one push (#1277).
+nist:nist_ctc_04_asme1_rd@import
+occt-import:hemisphere@push-faces
+occt-import:revolve-spline@push-faces
+occt-import:cone-point-nurbs@push-faces

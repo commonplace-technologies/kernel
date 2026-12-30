@@ -764,6 +764,15 @@ function arcBesideJoiningEdge(
             const off = (p: Vector3): boolean => Math.abs(normal.dot(p.clone().sub(origin))) > band;
             return !ring.some(off) && !pts.some(off);
         };
+        /** Whether the loop `ring` lies in one plane, read at its own size. */
+        const flatDigon = (ring: Vector3[]): boolean => {
+            const normal = newellNormal(ring);
+            if (!(normal.lengthSq() > 0)) return false;
+            normal.normalize();
+            const c = ring.reduce((m, p) => m.add(p), new Vector3()).divideScalar(ring.length);
+            const band = planarityBand(scaleFor(ring), getPlanarityRel());
+            return ring.every((p) => Math.abs(normal.dot(p.clone().sub(c))) <= band);
+        };
         for (const face of mesh.facesContainingBoth(v1, v2)) {
             if (!holdsPlane(face)) continue;
             if (pts.every((p) => mesh.pointInFaceTrimmedTriState(p, face) === 'inside')) {
@@ -786,6 +795,11 @@ function arcBesideJoiningEdge(
                 const along = sampleHalfEdgeAtParameters(h, ts);
                 if (along.length !== pts.length
                     || !pts.every((p, i) => [0.1, 0.5, 0.9].every((t) => mesh.pointInFaceTrimmedTriState(p.clone().lerp(along[i], t), across) === 'outside'))) continue;
+                // The two-edge face is flat by its own measure: an arc near
+                // the face's plane, read at the face's size, can still be
+                // off a plane with the edge it runs beside (two arcs of
+                // circles in two planes).
+                if (!flatDigon([v1.position, ...pts, v2.position, ...along.slice().reverse()])) continue;
                 // The two-edge face goes on the open half's side: the
                 // digon builder folds the twin of the edge it is given.
                 const faced = open.twin!;
@@ -805,8 +819,11 @@ function arcBesideJoiningEdge(
     return arcBesideWire(mesh, v1, v2, curve);
 }
 
-/** A detached wire along `curve`, beside the edge already joining `v1` and `v2`. */
-function arcBesideWire(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, curve: EdgeCurve): HalfEdge {
+/**
+ * A detached wire along `curve`, beside the edge already joining `v1` and `v2`.
+ * @internal
+ */
+export function arcBesideWire(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, curve: EdgeCurve): HalfEdge {
     const { h1, h2 } = mesh.createHalfEdgePair(v1, v2, curve);
     linkEdgePairAtVertex(mesh, v1, h1, h2, true);
     linkEdgePairAtVertex(mesh, v2, h2, h1, true);

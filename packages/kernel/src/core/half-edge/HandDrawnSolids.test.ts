@@ -36,16 +36,17 @@ import {
     drawSolid, edgesOf, faceLoopOrder, fullCensus, growsByEdges, permutations, randomEdgeOrder, seeded,
 } from './HandDrawnSolids.testutil';
 import { kernelLine } from './KernelLine.testutil';
+import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { reverseFreeSheet } from './MeshReverse';
 
 /** Every order failing to close right side out, as `[order, census, errors]`, for a readable failure. */
 function misses(
-    solid: typeof TET, orders: readonly (readonly Edge[])[], frame: Frame,
+    solid: typeof TET, orders: readonly (readonly Edge[])[], frame: Frame, line: typeof kernelLine = kernelLine,
 ): [string, string[], string[]][] {
     const want = fullCensus(solid);
     const out: [string, string[], string[]][] = [];
     for (const order of orders) {
-        const { mesh, census } = drawSolid(solid, order, frame);
+        const { mesh, census } = drawSolid(solid, order, frame, line);
         const errors = validateMesh(mesh, '+1', CLOSED_STRICT);
         if (errors.length > 0 || JSON.stringify(census) !== JSON.stringify(want)) {
             out.push([JSON.stringify(order), census, errors.slice(0, 2)]);
@@ -172,7 +173,7 @@ describe.each(FRAMES)('more solids, drawn a face at a time — $name', (frame) =
     it('an octahedron (four faces at a corner): face orders that grow it edge to edge', () => {
         // 200 of the 8640 orders in which every face shares an edge with one
         // drawn before it. The upper half drawn first closes its equator as
-        // a provisional lid, which the lower half takes out again.
+        // a provisional lid, which goes when the lower half closes round it.
         const grows = permutations([0, 1, 2, 3, 4, 5, 6, 7]).filter((p) => growsByEdges(OCTAHEDRON, p));
         const next = seeded(8);
         const orders = Array.from({ length: 200 }, () => {
@@ -180,14 +181,14 @@ describe.each(FRAMES)('more solids, drawn a face at a time — $name', (frame) =
             return faceLoopOrder(OCTAHEDRON.faces, perm, perm.map(() => next() < 0.5));
         });
         orders.push(faceLoopOrder(OCTAHEDRON.faces, [0, 1, 2, 3, 4, 5, 6, 7], [true, true, true, true, true, true, true, true]));
-        expect(misses(OCTAHEDRON, orders, frame)).toEqual([]);
+        expect(misses(OCTAHEDRON, orders, frame, sketchDrawSegment)).toEqual([]);
     }, 300_000);
 
-    it('a hip roof drawn before its walls: the eaves lid is taken out by the first wall', () => {
+    it('a hip roof drawn before its walls: the eaves lid goes when the house closes', () => {
         const roofs = permutations([0, 1, 2, 3]).filter((p) => growsByEdges(HIP_HOUSE, p));
         const orders = roofs.flatMap((roof) => [[4, 5, 6, 7, 8], [6, 4, 7, 5, 8]].flatMap((rest) => [true, false].map((fw) =>
             faceLoopOrder(HIP_HOUSE.faces, [...roof, ...rest], [...roof, ...rest].map(() => fw)))));
-        expect(misses(HIP_HOUSE, orders, frame)).toEqual([]);
+        expect(misses(HIP_HOUSE, orders, frame, sketchDrawSegment)).toEqual([]);
     }, 300_000);
 
     it('an L-shaped prism: two edge orders whose second side meets a sheet the first side just closed', () => {
@@ -215,7 +216,7 @@ describe.each(FRAMES)('provisional lids — $name', (frame) => {
         expect([...box.faces.values()].filter((f) => f.lid)).toHaveLength(0);
     });
 
-    it('a lid survives a save and load, and the first wall drawn under it still takes it out', () => {
+    it('a lid survives a save and load, stays while the walls are drawn under it, and goes with the floor', () => {
         const roof = faceLoopOrder(HIP_HOUSE.faces, [0, 1, 2, 3], [true, true, true, true]);
         const drawn = drawSolid(HIP_HOUSE, roof, frame).mesh;
         expect(drawn.faces.size).toBe(5);
@@ -224,8 +225,12 @@ describe.each(FRAMES)('provisional lids — $name', (frame) => {
         const m = new HalfEdgeMesh();
         m.fromJSON(JSON.parse(JSON.stringify(drawn.toJSON())));
         expect([...m.faces.values()].filter((f) => f.lid)).toHaveLength(1);
+        const id = [...m.faces.values()].find((f) => f.lid)!.id;
         for (const [a, b] of faceLoopOrder(HIP_HOUSE.faces, [4, 5, 6, 7, 8], [true, true, true, true, true])) {
-            kernelLine(m, at(m, HIP_HOUSE.points[a]), at(m, HIP_HOUSE.points[b]));
+            expect(m.faces.has(id)).toBe(true);
+            const from = at(m, HIP_HOUSE.points[a]), to = at(m, HIP_HOUSE.points[b]);
+            if (!m.findHalfEdge(from, to)) sketchDrawSegment(m, from, to);
+            if (m.faces.size === 9) break;
         }
         expect(m.faces.size).toBe(9);
         expect([...m.faces.values()].filter((f) => f.lid)).toHaveLength(0);

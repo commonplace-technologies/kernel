@@ -2,7 +2,7 @@
 // Operation times and peak memory on fixed external models, for the
 // release quality report (scripts/quality/README.md).
 //
-//   node scripts/quality/measure.mjs [--out <file.json>] [--repeat <n>]
+//   node scripts/quality/measure.mjs [--out <file.json>] [--repeat <n>] [--cases <list>]
 //
 // The models: NIST's eleven MBE PMI test parts (the corpus suite `nist`,
 // fetched first with `node scripts/corpus/fetch.mjs nist`) and the
@@ -12,6 +12,11 @@
 // one case's. --repeat runs each case that many times (default 1); every
 // run's times count. Prints a summary and writes the whole measurement as
 // JSON to --out (default quality-measures.json).
+//
+// --cases measures only the cases listed, comma-separated, each as
+// `suite:id`, or `suite:id@op+op` to run only those operations
+// (`import`, `subtract-box`, `push-faces`) after the read: the pull
+// request check's short set (scripts/perf/pr-cases.txt).
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -29,6 +34,23 @@ const caseMs = 1000 * (Number(process.env.CORPUS_CASE_SECONDS) || 1800);
 const heapMb = Number(process.env.QUALITY_HEAP_MB) || 8192;
 const cacheRoot = resolve(process.env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-corpus'));
 const STEPS = [{ op: 'import' }, { op: 'subtract-box' }, { op: 'push-faces' }];
+/** `suite id` → the operations to run (null: all), when --cases names the cases. */
+const only = (() => {
+    const list = opt('--cases', '');
+    if (!list) return null;
+    const m = new Map();
+    for (const item of list.split(',').map((x) => x.trim()).filter(Boolean)) {
+        const [where, ops] = item.split('@');
+        const [suite, id] = where.split(':');
+        m.set(`${suite} ${id}`, ops ? ops.split('+') : null);
+    }
+    return m;
+})();
+const wanted = (suite) => (e) => !only || only.has(`${suite} ${e.id}`);
+const stepsOf = (suite, id) => {
+    const ops = only?.get(`${suite} ${id}`);
+    return ops ? STEPS.filter((s) => ops.includes(s.op)) : STEPS;
+};
 
 /** The suites measured: each a manifest path, the folder its files are in, and its cases. */
 function suites() {
@@ -37,19 +59,21 @@ function suites() {
     const nist = JSON.parse(readFileSync(nistManifest, 'utf8'));
     const nistDir = join(cacheRoot, 'nist');
     const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
-    const present = nist.entries.filter((e) => existsSync(join(nistDir, e.file)) && sha(join(nistDir, e.file)) === e.sha256);
-    if (present.length < nist.entries.length) {
-        throw new Error(`measure: ${nist.entries.length - present.length} NIST models are not in ${nistDir} as pinned; run node scripts/corpus/fetch.mjs nist first`);
+    const nistEntries = nist.entries.filter(wanted('nist'));
+    const present = nistEntries.filter((e) => existsSync(join(nistDir, e.file)) && sha(join(nistDir, e.file)) === e.sha256);
+    if (present.length < nistEntries.length) {
+        throw new Error(`measure: ${nistEntries.length - present.length} NIST models are not in ${nistDir} as pinned; run node scripts/corpus/fetch.mjs nist first`);
     }
     // The NIST manifest's own steps, without the STL round trip (an export, not an edit).
     const nistTmp = join(mkdtempSync(join(tmpdir(), 'quality-')), 'manifest.json');
-    writeFileSync(nistTmp, JSON.stringify({ ...nist, steps: STEPS, entries: nist.entries.map((e) => ({ ...e, steps: STEPS })) }));
-    list.push({ suite: 'nist', manifest: nistTmp, dir: nistDir, ids: nist.entries.map((e) => e.id) });
+    writeFileSync(nistTmp, JSON.stringify({ ...nist, steps: STEPS, entries: nistEntries.map((e) => ({ ...e, steps: stepsOf('nist', e.id) })) }));
+    list.push({ suite: 'nist', manifest: nistTmp, dir: nistDir, ids: nistEntries.map((e) => e.id) });
 
     const occtDir = join(ROOT, 'test-models/import/step/occt');
-    const entries = readdirSync(occtDir).filter((f) => f.endsWith('.step')).sort().map((file) => ({
-        id: file.replace(/\.step$/, ''), file, sha256: sha(join(occtDir, file)), steps: STEPS,
-    }));
+    const entries = readdirSync(occtDir).filter((f) => f.endsWith('.step')).sort()
+        .map((file) => ({ id: file.replace(/\.step$/, ''), file }))
+        .filter(wanted('occt-import'))
+        .map((e) => ({ ...e, sha256: sha(join(occtDir, e.file)), steps: stepsOf('occt-import', e.id) }));
     const occtTmp = join(mkdtempSync(join(tmpdir(), 'quality-')), 'manifest.json');
     writeFileSync(occtTmp, JSON.stringify({ suite: 'occt-import', title: 'OpenCASCADE-written STEP files', steps: STEPS, entries }));
     list.push({ suite: 'occt-import', manifest: occtTmp, dir: occtDir, ids: entries.map((e) => e.id) });

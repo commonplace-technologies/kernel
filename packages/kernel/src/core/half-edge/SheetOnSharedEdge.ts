@@ -73,7 +73,7 @@
  * ({@link resolveCoincidentEdgeEndpoints}).
  * @internal
  */
-import { makeArcEdge } from './MeshCurvedEdges';
+import { arcBesideWire, makeArcEdge } from './MeshCurvedEdges';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire, removeFromRing, spliceRings } from './VertexRing';
@@ -97,6 +97,8 @@ import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, radialEdgeOps
 import { calculateNewellVector } from './MeshNormals';
 import { fuseOntoFreeSide, weldOpenCorners } from './FaceWeld';
 import { newellVector as newellOf } from '../math/PlanarPolygon';
+import { tryOnMesh } from './LiveSpeculation';
+import { straightRunOfOutline } from './OutlineRun';
 
 /**
  * What {@link closeSheetOnSharedEdges} made.
@@ -362,10 +364,11 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
         if (!isShared(h) && !(oneFaced && isOneFaced(h))) continue;
         for (const f of [h.face, h.twin!.face]) {
             if (!f || !coplanar(f)) continue;
-            // (Not a digon of an arc and an edge of the face's outline: the
-            // region between them lies beside the face, no opening of it.)
-            if (loop.length === 2 && loop.some((e) => isWire(e) && e.curve.type === 'arc')
-                && mesh.getFaceHalfEdges(f, 'outer').some((e) => e === h || e === h.twin)) continue;
+            // (Not an arc closing on one edge, or a straight run of edges,
+            // of the face's outline: the region lies beside the face, no
+            // opening of it.)
+            const run = loop.filter((e) => !isWire(e));
+            if (loop.length === run.length + 1 && loop.some((e) => isWire(e) && e.curve.type === 'arc') && straightRunOfOutline(mesh, f, run, pl.n, band)) continue;
             const on = new Set<Vertex>(mesh.getFaceVertices(f, 'all'));
             if (loop.every((e) => on.has(origin(e)))) return false;
         }
@@ -492,8 +495,9 @@ function findLoop(mesh: HalfEdgeMesh, seed: HalfEdge, opts: SheetOptions): HalfE
 
 /**
  * Move the origin of the detached wire `h` from its vertex to `to`.
+ * @internal
  */
-function moveWireOrigin(mesh: HalfEdgeMesh, h: HalfEdge, to: Vertex): void {
+export function moveWireOrigin(mesh: HalfEdgeMesh, h: HalfEdge, to: Vertex): void {
     const from = origin(h);
     if (from.halfEdge === h) {
         // (Alone in its ring, it may stand beside other fans of the corner.)
@@ -551,7 +555,7 @@ function orientSheet(mesh: HalfEdgeMesh, face: Face, shared: readonly HalfEdge[]
  * else: exactly two edges, straight, running on in a line, with the same
  * face on each side of both (the two halves of what was one edge). The
  * edge is made whole again (`killVertex` keeps the original two
- * half-edges) and the faces beside it get back the descriptor the split
+ * half-edges) and all faces on it get back the descriptor the split
  * took (`SplitDescriptorMemo`). Returns whether it did.
  * @internal
  */
@@ -565,7 +569,7 @@ export function healPassThrough(mesh: HalfEdgeMesh, v: Vertex): boolean {
     const da = a.vertex.position.clone().sub(v.position).normalize();
     const db = b.vertex.position.clone().sub(v.position).normalize();
     if (da.dot(db) > -1 + PAR) return false;
-    const faces = [a.face, a.twin.face].filter((f): f is Face => !!f);
+    const faces = facesAroundEdge(a);
     if (!mesh.killVertex(v)) return false;
     for (const f of faces) {
         if (!mesh.faces.has(f.id)) continue;
@@ -657,8 +661,8 @@ export function closeSheetOnSharedEdges(
 /** Whether `loop` leaves one point twice (from two corners there). */
 function revisitsPoint(loop: readonly HalfEdge[]): boolean {
     const tol = activeWeldTolerance();
-    const at = loop.map((h) => origin(h).position);
-    return at.some((p, i) => at.some((q, j) => j > i && p.distanceTo(q) <= tol));
+    const at = loop.map(origin);
+    return at.some((p, i) => at.some((q, j) => j > i && p !== q && p.position.distanceTo(q.position) <= tol));
 }
 
 /**
@@ -683,13 +687,24 @@ function edgeMeetsCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean
  * @internal
  */
 export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
+    // (A loop that comes back to a corner, round an island meeting its
+    // outline there, is tried: its sides along the island are fixed, so a
+    // sheet that would have to turn over to face the right way is not one.)
+    if (new Set(loop.map(origin)).size < loop.length) {
+        return tryOnMesh(mesh, [], (m) => sheetOnLoopOnce(m, loop.map((h) => m.halfEdges.get(h.id)!), opts));
+    }
+    return sheetOnLoopOnce(mesh, loop, opts);
+}
+
+function sheetOnLoopOnce(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions): SheetOnSharedEdge | null {
     // (An arc of the loop can swing across one of its straight sides: that bounds no face.)
     if (loopSelfCrossing(mesh, loop) || loop.some((h) => isWire(h) && !isDetachedWire(h))) return null;
     // (Nor one that comes back to a point it passed, at a corner or along a side: two loops that touch there.)
     if (revisitsPoint(loop) || edgeMeetsCorner(mesh, loop)) return null;
     // (Nor an arc with a face across beside another edge of the loop between
-    // its two corners: a digon, which no copy of the arc drawn again bounds.)
-    if (loop.some((h) => h.curve.type === 'arc' && isOneFaced(h) && loop.some((o) => o !== h && origin(o) === h.vertex && o.vertex === origin(h)))) return null;
+    // its two corners: a digon, which no copy of the arc drawn again bounds.
+    // A loop that comes back round such a digon island is not one.)
+    if (new Set(loop.map(origin)).size === loop.length && loop.some((h) => h.curve.type === 'arc' && isOneFaced(h) && loop.some((o) => o !== h && origin(o) === h.vertex && o.vertex === origin(h)))) return null;
     const verts = loop.map(origin);
     const normal = newellOf(loopPolygon(loop)).normalize();
     const band = planeBand(verts.map((v) => v.position));
@@ -698,6 +713,8 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
         // (Two vertices at one point, the loop running in to one and out of the other: one copy.)
         const v = origin(h), into = loop[(i + loop.length - 1) % loop.length].vertex;
         if (v === into && !onAFace(mesh, v)) return;
+        // (A corner the loop comes back to, round an island that meets its outline there: one copy.)
+        if (copies.has(v)) return;
         const c = mesh.addVertex(v.position.clone());
         if (v.tol !== undefined) c.tol = v.tol; // (A curve of the loop can end within it.)
         copies.set(into, c).set(v, c);
@@ -714,9 +731,14 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     const freeSides = readOneFaced ? [] : loop.filter(isFreeSide);
     // (Drawn before the loose lines come: an arc of the loop may join the same two corners.)
     const again = new Map<HalfEdge, HalfEdge>();
-    for (const e of [...shared, ...freeSides, ...oneFaced]) {
+    // (Round a digon island the loop comes back round, its straight side
+    // first, then its arc beside it as a wire, not a digon face of its own.)
+    const pinched = new Set(verts).size < loop.length, all = [...shared, ...freeSides, ...oneFaced];
+    for (const e of pinched ? [...all.filter((h) => h.curve.type === 'line'), ...all.filter((h) => h.curve.type !== 'line')] : all) {
         const from = copies.get(origin(e))!, to = copies.get(e.vertex)!;
-        again.set(e, e.curve.type === 'arc' ? makeArcEdge(mesh, from, to, e.curve, true, true) : mesh.makeFaceEdge(from, to, true));
+        const beside = pinched && e.curve.type === 'arc' && mesh.findHalfEdge(from, to);
+        again.set(e, e.curve.type !== 'arc' ? mesh.makeFaceEdge(from, to, true)
+            : beside ? arcBesideWire(mesh, from, to, e.curve) : makeArcEdge(mesh, from, to, e.curve, true, true));
     }
     const stranded = new Set<Vertex>();
     for (const h of loop) {

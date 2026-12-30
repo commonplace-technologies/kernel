@@ -122,7 +122,7 @@ import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from '.
 import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, offFaceOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
 import { failsOnlyOverCap } from './ImprintOverCap'; import { dropStaleTrims } from './ParametricTrimEval';
 import { adoptCoincidentOn } from './ImprintOnPairs';
-import { contractCrossedSeams, contractSeamStubs, snapTolerantCorners, dropPairedCopies, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
+import { contractCrossedSeams, contractSeamStubs, contractTangentCorners, snapTolerantCorners, dropPairedCopies, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { snapCornersBothWays } from './CornerOnFace';
@@ -225,6 +225,7 @@ export interface SolidImprintOptions {
     inPlace?: boolean;
     /** The weld band, world units. Defaults to the imprint's own (scale-relative). */
     tol?: number;
+    /** A is an open sheet, not a closed solid. */ openA?: boolean;
 }
 
 const refuse = (reason: SolidImprintRefusal, message: string): SolidImprintResult => ({ kind: 'refused', reason, message });
@@ -680,11 +681,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     };
     const reseam = () => { [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; return pair(); };
     let { partners, lonelyA, lonelyB } = pair();
-    // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is contracted, and the
-    // seams paired again; then partnered seams whose ends are one corner solved twice (the partners map one vertex onto two), on both operands.
+    // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is contracted, and the seams paired again; then partnered seams whose ends are one corner solved twice (the partners map one vertex onto two), on both operands.
     const stubs = () => contractSeamStubs(a, lonelyA, seamA, seamB, tol, partners) + contractSeamStubs(b, lonelyB, seamB, seamA, tol, partners.map((p) => ({ a: p.b, b: p.a })));
     if ((lonelyA.length > 0 || lonelyB.length > 0) && stubs() > 0) ({ partners, lonelyA, lonelyB } = pair());
     if (contractCrossedSeams(a, b, partners, { a: lonelyA, b: lonelyB }, tol) > 0) ({ partners, lonelyA, lonelyB } = pair());
+    if (contractTangentCorners(a, b, partners, { a: lonelyA, b: lonelyB }, tol, { a: testA.on, b: testB.on }) > 0) { memoA.clear(); memoB.clear(); ({ partners, lonelyA, lonelyB } = reseam()); } // one touch solved as several corners
     const dropCopies = () => dropPairedCopies(a, lonelyA, b, partners.map((p) => p.b), tol) + dropPairedCopies(b, lonelyB, a, partners.map((p) => p.a), tol);
     if (dropCopies() > 0) ({ partners, lonelyA, lonelyB } = pair()); // before a copy is laid on the other solid
     // A tolerant seam over walls narrower than it is long, laid across each (`SeamOverWalls.ts`); then a tongue or strip one operand has two sides of and the other one edge (`TongueTips.ts`).
@@ -730,7 +731,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     if (seatBezierEnds(a, tol) + seatBezierEnds(b, tol) > 0) for (const p of partners) p.curve = p.a.curve;
     for (const [name, mesh, lentVertexTubes] of [['A', a, lent.a], ['B', b, lent.b]] as const) {
         dropStaleTrims(mesh); // the operands came in with none: a corner above was moved off one
-        const errs = validateMesh(mesh, undefined, { expectClosed: true, lentVertexTubes });
+        const errs = validateMesh(mesh, undefined, { expectClosed: !(opts.openA && name === 'A'), lentVertexTubes });
         if (errs.length > 0) {
             const why = `Operand ${name} after the imprint: ${errs.slice(0, 3).map(String).join('; ')}`;
             return refuse(failsOnlyOverCap(mesh, errs) ? 'tolerance-over-cap' : 'invalid', why);
@@ -972,10 +973,10 @@ function splitRegionPiece(
  * Classify every piece of both cut operands against the other (ADR-118
  * D2 step 2; see the module doc). Refuses, naming the piece, when a piece
  * has no interior point, a point cannot be classified, or an `on`
- * piece's sense cannot be read.
+ * piece's sense cannot be read. `readA` reads points against A (`sheetClassifier`).
  * @internal
  */
-export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: 'imprinted' }>): PieceClassifyResult {
+export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: 'imprinted' }>, readA = shellClassifier): PieceClassifyResult {
     const lineEdges = new Set(r.lineContacts.flatMap((c) => [c.a, c.b]).flatMap((s) => ('edge' in s ? [s.edge, s.edge.twin] : [])));
     const isSeam = (h: HalfEdge) => r.partnerOf(h) !== null || (h.twin !== null && r.partnerOf(h.twin) !== null) || lineEdges.has(h);
     // Each operand stands still while the pieces are classified: its faces are read once, for every point asked of it.
@@ -986,7 +987,7 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
     const scaleCap = Math.min(shapeSpan([r.a]) || Infinity, shapeSpan([r.b]) || Infinity);
     const classify: Classify = (mesh, p) => {
         let c = held.get(mesh);
-        if (!c) { c = shellClassifier(mesh, { scaleCap }, true); held.set(mesh, c); }
+        if (!c) { c = (mesh === r.a ? readA : shellClassifier)(mesh, { scaleCap }, true); held.set(mesh, c); }
         return c(p);
     };
     classify.weld = weldOnTest(r.tol, r.record);

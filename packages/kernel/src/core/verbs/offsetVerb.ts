@@ -131,7 +131,14 @@ export const offsetCheckParams = z
             .describe(
                 '`push` only, and not with `shear`: what becomes of the sides of the push beside a face that leans off the pushed one. '
                 + '`follow`: that face holds its plane, and the pushed face widens or narrows along it. `straight`: the sides go straight along the '
-                + 'push. Left out, the sides of a whole face follow and those of a part of a face go straight.',
+                + 'push. Left out, the sides of a whole face follow, those of a part of a face go straight, and so do those of a face beside one that slopes from it by a degree or less.',
+            ),
+        miters: z
+            .boolean()
+            .optional()
+            .describe(
+                '`inset` only: `false` leaves out the edges from each corner of the outline to its inset corner, so the frame '
+                + 'is one ring around the inner face. Left out, or `true`, each side of the frame is a face of its own, mitered at the corners.',
             ),
         toward: vec3
             .optional()
@@ -148,14 +155,21 @@ export const offsetCheckParams = z
     .superRefine((p, issue) => {
         const needs = NEEDS[p.mode];
         const say = (message: string, path: string) => issue.addIssue({ code: 'custom', message, path: [path] });
-        if (needs.faces === 'one' && p.faceIds.length !== 1) say(/* internal */ `\`${p.mode}\` takes exactly one face in \`faceIds\`.`, 'faceIds');
-        if (needs.faces === 'some' && p.faceIds.length === 0) say(/* internal */ `\`${p.mode}\` takes one or more faces in \`faceIds\`.`, 'faceIds');
-        if (needs.edges === 'some' && p.edgeIds.length === 0) say(/* internal */ '`chain` takes its edges in `edgeIds`.', 'edgeIds');
+        // A count of ids its mode does not take is said as the count it
+        // needs ("needs at least 1 item"), not as a value it does not take (#1554).
+        const count = (path: 'faceIds' | 'edgeIds', got: number, least: number, most?: number) => {
+            if (got < least) issue.addIssue({ code: 'too_small', origin: 'array', minimum: least, inclusive: true, input: p[path], path: [path] });
+            else if (most !== undefined && got > most) issue.addIssue({ code: 'too_big', origin: 'array', maximum: most, inclusive: true, input: p[path], path: [path] });
+        };
+        if (needs.faces === 'one') count('faceIds', p.faceIds.length, 1, 1);
+        if (needs.faces === 'some') count('faceIds', p.faceIds.length, 1);
+        if (needs.edges === 'some') count('edgeIds', p.edgeIds.length, 1);
         if (p.sides && (p.mode !== 'push' || p.shear)) say(/* internal */ '`sides` is for a `push` without `shear`.', 'sides');
         if (p.mode === 'group' && p.edgeIds.length + p.vertexIds.length === 0) say(/* internal */ '`group` takes loose edges or loose vertices.', 'edgeIds');
         if (p.mode === 'ladder' && p.edgeIds.length + p.vertexIds.length !== 1) {
             say(/* internal */ '`ladder` takes exactly one vertex (`vertexIds`) or one edge (`edgeIds`).', 'edgeIds');
         }
+        if (p.miters !== undefined && p.mode !== 'inset') say(/* internal */ '`miters` is for an `inset`.', 'miters');
     });
 
 /**

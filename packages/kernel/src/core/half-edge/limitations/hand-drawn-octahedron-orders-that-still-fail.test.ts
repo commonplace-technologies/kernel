@@ -1,4 +1,5 @@
 // Regression for docs/limitations/retired/hand-drawn-octahedron-orders-that-still-fail.md
+import { sketchDrawSegment } from '../../arrangement/ArrangementFaceSync';
 import { describe, it, expect } from 'vitest';
 import { validateMesh } from '../MeshValidator';
 import { drawSolid, faceLoopOrder, fullCensus, OCTAHEDRON, FRAMES as HAND_FRAMES } from '../HandDrawnSolids.testutil';
@@ -15,6 +16,8 @@ import { drawSolid, faceLoopOrder, fullCensus, OCTAHEDRON, FRAMES as HAND_FRAMES
 // triangles meeting only at an apex first, since 2026-11-28: the second
 // is turned over against the first across the apex they share
 // (`reverseFreeSheet`, reversing its run of that corner's ring in place).
+// Drawn as the line tool draws: the equator closes as a provisional lid on
+// the way, and goes when the lower half closes round it.
 describe('regression: three draw orders of an octahedron failed (found 2026-10-15)', () => {
     const spokesFirst: [number, number][] = [
         [4, 0], [4, 1], [4, 2], [4, 3], [5, 0], [5, 1], [5, 2], [5, 3], [0, 1], [1, 2], [2, 3], [3, 0],
@@ -34,7 +37,7 @@ describe('regression: three draw orders of an octahedron failed (found 2026-10-1
 
     it('closes all eight faces, two triangles meeting at an apex first, in every frame (fixed 2026-11-28)', () => {
         for (const frame of HAND_FRAMES) {
-            const { mesh, census } = drawSolid(OCTAHEDRON, bowtieFirst, frame);
+            const { mesh, census } = drawSolid(OCTAHEDRON, bowtieFirst, frame, sketchDrawSegment);
             expect(census, frame.name).toEqual(fullCensus(OCTAHEDRON));
             expect(validateMesh(mesh), frame.name).toEqual([]);
         }

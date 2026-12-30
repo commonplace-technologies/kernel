@@ -86,6 +86,7 @@ import { drawWithLiftedFeet } from './LiftedFeet';
 import { say, sentences } from '../messages/say';
 import { tallyEngine } from './EngineTally';
 import { removeEnclosedFaces } from '../half-edge/EnclosedFace';
+import { pairClosedShell } from '../half-edge/ClosedShellPairs';
 import { newDrawSession, type DrawSession } from './DrawSession';
 import { coincidesWithEnd, crossingsOnSharedFace, endTouchingFace, resolveCoincidentEndpoints } from '../half-edge/CoincidentVertices';
 import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
@@ -97,7 +98,7 @@ import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { withShellClosure } from '../half-edge/ShellClosure';
 import { windFreeFacesAway } from '../half-edge/FreeFaceWinding';
-import { closeBesideCornerLids, planReorientation, reorientSheetsToClose, reorientingMayApply } from '../half-edge/SheetReorientation';
+import { planReorientation, reorientSheetsToClose, reorientingMayApply } from '../half-edge/SheetReorientation';
 import { tryHostArrangementDraw } from './HostArrangementDraw';
 import { CHECK_LOCAL_READS, boxAround, halfEdgesNearBox } from '../half-edge/LocalReach';
 import { Vector3 } from '../math/linear';
@@ -176,6 +177,7 @@ export function sketchDrawSegmentReport(
     }
     if (removed > 0) out.drawn = out.drawn.filter((h) => mesh.halfEdges.get(h.id) === h);
     fillLoopsAtFreedCorners(mesh, corners);
+    if (opts.join !== false) pairClosedShell(mesh, out.sheet ? [out.sheet.face, ...faces] : faces);
     return out;
 }
 
@@ -198,8 +200,6 @@ function drawSegmentRouted(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge
     const session = newDrawSession();
     const drawn = withShellClosure(mesh, () => {
         const out = drawSegmentOnRoute(mesh, v1, v2, session);
-        // A loop the draw closed that met a solid only at a corner of its provisional lid.
-        closeBesideCornerLids(mesh, out, () => fillDrawnLoops(mesh, out));
         windFreeFacesAway(mesh, out);
         return out;
     });
@@ -271,8 +271,8 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     if (onWall) return onWall;
     const reoriented = routeAfterReorienting(mesh, v1, v2, session);
     if (reoriented) return reoriented;
-    // Last, the loops beside a lid no face replaces (the last edge of an
-    // octahedron drawn middle square first): wires, made sheets by
+    // Last, the loops beside a lid (the last edge of an octahedron drawn
+    // middle square first): wires, made sheets by
     // `closingSheet`, the lid kept.
     const besideLids = tryArrangementDraw(mesh, v1, v2, SKETCH_FRAME, false, 'besideLids') ?? tryWirePlaneDraw(mesh, v1, v2, 'besideLids');
     if (besideLids !== null) return besideLids;
@@ -427,62 +427,35 @@ function foreignLoopFaces(mesh: HalfEdgeMesh): Set<string> {
 
 /**
  * The draw routed after the free sheets that block the shortest flat loop
- * through it are turned over and the provisional lids it runs through are
- * taken out (`planReorientation`, the kernel's own plan: a box's top drawn
- * the same way round as its floor, the base of a pyramid the faces below it
- * replace). The plan is read off the mesh holding the segment as a bare
- * edge, then rolled back; it is applied and the segment routed, and kept
- * only when that routes with no plain line and puts a face beside the
- * segment (`tryOnMesh`). `null`, the mesh as it was, otherwise.
+ * through it are turned over (`planReorientation`, the kernel's own plan: a
+ * box's top drawn the same way round as its floor). The plan is read off
+ * the mesh holding the segment as a bare edge, then rolled back; it is
+ * applied and the segment routed, and kept only when that routes with no
+ * plain line and puts a face beside the segment (`tryOnMesh`). `null`, the
+ * mesh as it was, otherwise.
  */
 function routeAfterReorienting(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSession): HalfEdge[] | null {
-    if (session.reorienting) return null;
-    const tryPlan = (lidIds: readonly string[], sheetIds: readonly string[]): HalfEdge[] | null => {
-        // Each lid taken out must be replaced: a face drawn now takes one
-        // of its half-edges.
-        const lidHalves = lidIds.map((id) => {
-            const f = mesh.faces.get(id);
-            return f ? mesh.getFaceHalfEdges(f).map((h) => h.id) : [];
-        });
-        const apply = (m: HalfEdgeMesh, w1: Vertex, w2: Vertex): HalfEdge[] | null => {
-            const before = new Set(m.faces.keys());
-            m.deleteEntities(new Set(lidIds.filter((id) => m.faces.has(id))));
-            for (const id of sheetIds) {
-                const f = m.faces.get(id);
-                if (!f || !reverseFreeSheet(m, f)) return null;
-            }
-            const drawnBefore = session.plainDraws;
-            session.reorienting = true;
-            try {
-                const drawn = drawSegmentOnRoute(m, w1, w2, session);
-                const he = m.findHalfEdge(w1, w2);
-                if (session.plainDraws !== drawnBefore || !he || (!he.face && !he.twin!.face)) return null;
-                const replaced = lidHalves.every((ids) => ids.some((id) => {
-                    const f = m.halfEdges.get(id)?.face;
-                    return f !== null && f !== undefined && !before.has(f.id);
-                }));
-                return replaced ? drawn : null;
-            } finally {
-                session.reorienting = false;
-                session.plainDraws = drawnBefore;
-            }
-        };
-        return tryOnMesh(mesh, [v1, v2], (m, [w1, w2]) => apply(m, w1, w2));
-    };
+    if (session.reorienting || !reorientingMayApply(mesh, v1, v2)) return null;
     // A plan that changes nothing needs no edit to read it off.
-    const plan = reorientingMayApply(mesh, v1, v2)
-        ? probeOnMesh(mesh, [v1, v2], (m, [w1, w2]) => planReorientation(m, m.makeFaceEdge(w1, w2, true)))
-        : null;
-    if (plan && (plan.sheets.length > 0 || plan.lids.length > 0)) {
-        const drawn = tryPlan(plan.lids.map((f) => f.id), plan.sheets.map((f) => f.id));
-        if (drawn) return drawn;
-    }
-    // The kernel's plan reads the shortest loop only; a lid at either end
-    // that a face of the segment's plane would replace is taken out too.
-    const lids = [...mesh.faces.values()]
-        .filter((f) => f.lid && f.innerLoops.length === 0 && mesh.getFaceVertices(f).some((v) => v === v1 || v === v2))
-        .map((f) => f.id);
-    return lids.length > 0 ? tryPlan(lids, []) : null;
+    const plan = probeOnMesh(mesh, [v1, v2], (m, [w1, w2]) => planReorientation(m, m.makeFaceEdge(w1, w2, true)));
+    if (!plan || plan.sheets.length === 0) return null;
+    const sheetIds = plan.sheets.map((f) => f.id);
+    return tryOnMesh(mesh, [v1, v2], (m, [w1, w2]) => {
+        for (const id of sheetIds) {
+            const f = m.faces.get(id);
+            if (!f || !reverseFreeSheet(m, f)) return null;
+        }
+        const drawnBefore = session.plainDraws;
+        session.reorienting = true;
+        try {
+            const drawn = drawSegmentOnRoute(m, w1, w2, session);
+            const he = m.findHalfEdge(w1, w2);
+            return session.plainDraws === drawnBefore && he && (he.face || he.twin!.face) ? drawn : null;
+        } finally {
+            session.reorienting = false;
+            session.plainDraws = drawnBefore;
+        }
+    });
 }
 
 /**

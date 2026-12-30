@@ -23,15 +23,17 @@ function properCross(a: UvPoint, b: UvPoint, c: UvPoint, d: UvPoint): boolean {
 }
 
 /**
- * Whether the closed ring `ring` is simple (see the module comment).
+ * Whether the closed ring `ring` is simple (see the module comment). A
+ * crossing of sides `i` and `j` (`i < j`) that `allowed` answers for does
+ * not count (a tangent cusp's chords: `TrimmedRailCusp`).
  * @internal
  */
-export function ringIsSimple(ring: readonly UvPoint[]): boolean {
+export function ringIsSimple(ring: readonly UvPoint[], allowed?: (i: number, j: number) => boolean): boolean {
     const n = ring.length;
     for (let i = 0; i < n; i++) {
         for (let j = i + 2; j < n; j++) {
             if (i === 0 && j === n - 1) continue;
-            if (properCross(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])) return false;
+            if (properCross(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n]) && !allowed?.(i, j)) return false;
         }
     }
     return true;

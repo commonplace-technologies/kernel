@@ -16,6 +16,38 @@ import { collectVertexRing } from './VertexRing';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { looseVertexOnStraightSide } from './FlatFaceChord';
+import { pointInFaceTrimmedTriState } from './PointLocation';
+
+/** Does the line from `v` (on a side of `face`) to `next` have its middle outside `face`? */
+function leavesFaceFrom(mesh: HalfEdgeMesh, face: Face, v: Vertex, next: Vertex): boolean {
+    const mid = v.position.clone().add(next.position).multiplyScalar(0.5);
+    return pointInFaceTrimmedTriState(mesh, mid, face) === 'outside';
+}
+
+/**
+ * Do the straight lines `p` and `q` cross each other, each strictly
+ * between its ends by more than `band`, read in the plane of `normal`?
+ * Lines that share a vertex do not.
+ */
+function linesCross(p: readonly [Vertex, Vertex], q: readonly [Vertex, Vertex], normal: Vector3, band: number): boolean {
+    if (p[0] === q[0] || p[0] === q[1] || p[1] === q[0] || p[1] === q[1]) return false;
+    // Signed distance of `x` from the line `a b`, in the plane.
+    const side = (a: Vector3, b: Vector3, x: Vector3): number => {
+        const d = b.clone().sub(a);
+        const len = d.length();
+        return len > 0 ? d.cross(x.clone().sub(a)).dot(normal) / len : 0;
+    };
+    const [a, b] = [p[0].position, p[1].position];
+    const [c, d] = [q[0].position, q[1].position];
+    const sc = side(a, b, c), sd = side(a, b, d), sa = side(c, d, a), sb = side(c, d, b);
+    return Math.min(Math.abs(sc), Math.abs(sd), Math.abs(sa), Math.abs(sb)) > band
+        && Math.sign(sc) !== Math.sign(sd) && Math.sign(sa) !== Math.sign(sb);
+}
+
+/** A straight line (a curved one is not read for crossings here). */
+function isStraight(h: HalfEdge): boolean {
+    return !h.curve || h.curve.type === 'line';
+}
 
 /** The loose lines (no face on either side) out of `v`. */
 function looseLinesFrom(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
@@ -50,20 +82,28 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
     // The run of loose lines from each end through vertices with exactly
     // two (fuzz hunt bucket 2f372b6604), to a vertex of the loops, a tip
     // or a fork.
+    // The runs' lines, both ends', read below for crossing each other.
+    const runs: [Vertex, Vertex][] = [];
     for (const end of [v1, v2]) {
         let prev: Vertex | null = null;
         let v = end;
         const walked = new Set<Vertex>();
         while (!onLoops.has(v) && !walked.has(v)) {
             walked.add(v);
-            // A corner of the run lying on a side of the face, where the
-            // face has no corner (fuzz hunt bucket 8abc9a9576: a line from
-            // a box side's corner to a point on its bottom edge and back
-            // into the side): the split's loops would touch there.
-            if (v !== end && looseVertexOnStraightSide(mesh, face, v)) return true;
             const next = looseLinesFrom(mesh, v).map((h) => h.vertex).filter((w) => w !== prev && w !== other(v));
+            // A corner of the run lying on a side of the face, where the
+            // face has no corner, the run going on from it along one line
+            // back into the face (fuzz hunt bucket 8abc9a9576: a line from
+            // a box side's corner to a point on its bottom edge and back
+            // into the side): the split's loops would touch there. A run
+            // that goes on out of the face, or forks there, is not refused
+            // here (a rectangle drawn across a triangle's side, where lines
+            // of sheets stacked in the plane run along that side: release
+            // trial drawing 14978).
+            if (v !== end && next.length === 1 && looseVertexOnStraightSide(mesh, face, v) && !leavesFaceFrom(mesh, face, v, next[0])) return true;
             if (next.length !== 1) break;
             if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;
+            if (looseLinesFrom(mesh, v).some((h) => h.vertex === next[0] && isStraight(h))) runs.push([v, next[0]]);
             prev = v;
             v = next[0];
         }
@@ -93,6 +133,16 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
         }
     }
     const kept = chordBlock(lines, v1, v2, onLoops);
+    // Two of the lines the split takes crossing each other, with no vertex
+    // there: the new loop crosses itself (fuzz hunt bucket 2f372b6604,
+    // fifth cause: lines from two corners of a triangle crossing inside
+    // it, the chord joining their tips).
+    const straight = [...runs, ...kept.filter(isStraight).map((h): [Vertex, Vertex] => [h.twin!.vertex, h.vertex])];
+    for (let i = 0; i < straight.length; i++) {
+        for (let j = i + 1; j < straight.length; j++) {
+            if (linesCross(straight[i], straight[j], plane.normal, LOOP_BOX_PAD_REL * plane.extent)) return true;
+        }
+    }
     // A chord that itself leaves the plane splits nothing there (it is
     // drawn as a line: filled-area drawing 1129): only a chord in
     // the plane is refused for a line that leaves it.
