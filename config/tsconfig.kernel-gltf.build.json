@@ -1,0 +1,17 @@
+// Declarations for the glTF package's library build
+// (scripts/build-kernel-package.mjs). The members are packages/kernel-gltf/tsconfig.json's.
+// The build keeps the glTF members' declarations and points their imports
+// of kernel files at the kernel package.
+{
+  "extends": "../packages/kernel-gltf/tsconfig.json",
+  "compilerOptions": {
+    // One program: the kernel files the members import come in by their paths, as the build expects.
+    "composite": false,
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-gltf.build.tsbuildinfo",
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "../",
+    "outDir": "../dist-kernel-gltf/types"
+  }
+}

@@ -13,6 +13,7 @@
     { "path": "../packages/kernel-stl" },
     { "path": "../packages/kernel-dxf" },
     { "path": "../packages/kernel-3mf" },
+    { "path": "../packages/kernel-gltf" },
     { "path": "../packages/kernel-civil" },
     { "path": "../packages/kernel-mcp" }
   ]
