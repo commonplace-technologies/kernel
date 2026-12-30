@@ -1,6 +1,6 @@
 # Releasing
 
-All twelve packages share one version and are released together, once a
+All thirteen packages share one version and are released together, once a
 week, on Friday, with everything merged on `main` that week:
 
 - `@commonplace-technologies/kernel`
@@ -14,6 +14,7 @@ week, on Friday, with everything merged on `main` that week:
 - `@commonplace-technologies/kernel-gltf`
 - `@commonplace-technologies/kernel-obj`
 - `@commonplace-technologies/kernel-civil`
+- `@commonplace-technologies/kernel-cityjson`
 - `@commonplace-technologies/kernel-mcp`
 
 The workflow [`.github/workflows/publish.yml`](../.github/workflows/publish.yml)
