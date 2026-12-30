@@ -21,7 +21,7 @@ come from are in [REFERENCES.md](REFERENCES.md).
   unchanged, so the kernel needs no `three` at run time (ADR-132 §4).
   `packages/kernel/src/core/math/PinnedThreeMath.ts` keeps r181's answers for routines
   whose results changed in later releases, and
-  `packages/kernel-step/src/cssColor.ts` reads CSS colors as r181's
+  `packages/kernel/src/core/io/cssColor.ts` reads CSS colors as r181's
   `Color.setStyle` does. Its license:
 
   > The MIT License
