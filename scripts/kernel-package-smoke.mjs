@@ -53,6 +53,9 @@ const dxfManifest = JSON.parse(readFileSync(join(DXF_DIST, 'package.json'), 'utf
 // The 3DM package, built the same way.
 const THREE_DM_DIST = join(ROOT, 'dist-kernel-3dm');
 const threeDmManifest = JSON.parse(readFileSync(join(THREE_DM_DIST, 'package.json'), 'utf8'));
+// The OBJ package, built the same way.
+const OBJ_DIST = join(ROOT, 'dist-kernel-obj');
+const objManifest = JSON.parse(readFileSync(join(OBJ_DIST, 'package.json'), 'utf8'));
 // The 3MF package, built the same way.
 const THREE_MF_DIST = join(ROOT, 'dist-kernel-3mf');
 const threeMfManifest = JSON.parse(readFileSync(join(THREE_MF_DIST, 'package.json'), 'utf8'));
@@ -95,9 +98,10 @@ try {
     cpSync(THREE_DM_DIST, join(modules, threeDmManifest.name), { recursive: true });
     cpSync(THREE_MF_DIST, join(modules, threeMfManifest.name), { recursive: true });
     cpSync(GLTF_DIST, join(modules, gltfManifest.name), { recursive: true });
+    cpSync(OBJ_DIST, join(modules, objManifest.name), { recursive: true });
     cpSync(CIVIL_DIST, join(modules, civilManifest.name), { recursive: true });
     cpSync(CITYJSON_DIST, join(modules, cityJsonManifest.name), { recursive: true });
-    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(threeDmManifest.dependencies), ...Object.keys(threeMfManifest.dependencies), ...Object.keys(gltfManifest.dependencies)]) {
+    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(threeDmManifest.dependencies), ...Object.keys(threeMfManifest.dependencies), ...Object.keys(gltfManifest.dependencies), ...Object.keys(objManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
     // The entry, its lane-free twin, the math classes and the STEP package's, and no declaration
@@ -129,6 +133,7 @@ import { drawDxf, readDxf, writeDxf } from '${dxfManifest.name}';
 import { read3dm, write3dm } from '${threeDmManifest.name}';
 import { write3mf } from '${threeMfManifest.name}';
 import { writeGltf } from '${gltfManifest.name}';
+import { writeObj } from '${objManifest.name}';
 import { alignmentFromDesign } from '${civilManifest.name}';
 import { readCityJson } from '${cityJsonManifest.name}';
 
@@ -330,6 +335,15 @@ check(glbView.getUint32(0, true) === 0x46546c67 && glbView.getUint32(8, true) ==
     && glbJson.accessors[glbJson.meshes[0].primitives[0].attributes.POSITION].count === 24, 'writeGltf did not write the cube');
 console.log('kernel-package-smoke: a cube written as glTF through', '${gltfManifest.name}');
 
+// OBJ: a 1 m cube written in millimeters, its eight corners shared by six groups of two triangles.
+const objCube = new Model();
+check((await draw.cuboid(objCube, box(0, 1))).ok, 'draw.cuboid was refused for the OBJ cube');
+const obj = writeObj([{ model: objCube }], { units: 'mm' });
+const objLines = obj.text.split(String.fromCharCode(10));
+check(obj.ok && objLines.filter((l) => l.startsWith('v ')).length === 8 && objLines.filter((l) => l.startsWith('g ')).length === 6
+    && objLines.filter((l) => l.startsWith('f ')).length === 12 && objLines.includes('v 1000 1000 1000'), 'writeObj did not write the cube');
+console.log('kernel-package-smoke: a cube written as OBJ through', '${objManifest.name}');
+
 // Civil: a straight and a quarter circle of radius 100, its end, a station and a point's offset.
 const road = alignmentFromDesign({ startStation: 1000, horizontal: [
     { kind: 'LINE', start: [0, 0], startDirection: 0, length: 50 },
@@ -352,6 +366,7 @@ console.log('kernel-package-smoke: a city model read through', '${cityJsonManife
     // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
     // the files the build kept for what they register (plan 132 W5), the
     // STEP package's is `false`.
+    if (objManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${objManifest.name} declares sideEffects ${JSON.stringify(objManifest.sideEffects)}, not false`);
     if (cityJsonManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${cityJsonManifest.name} declares sideEffects ${JSON.stringify(cityJsonManifest.sideEffects)}, not false`);
     if (threeMfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${threeMfManifest.name} declares sideEffects ${JSON.stringify(threeMfManifest.sideEffects)}, not false`);
     if (gltfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${gltfManifest.name} declares sideEffects ${JSON.stringify(gltfManifest.sideEffects)}, not false`);
@@ -365,7 +380,7 @@ console.log('kernel-package-smoke: a city model read through', '${cityJsonManife
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeDmManifest, threeMfManifest, gltfManifest, civilManifest, cityJsonManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeDmManifest, threeMfManifest, gltfManifest, objManifest, civilManifest, cityJsonManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part

@@ -13,6 +13,7 @@ import type { Session } from './tools';
 import { z } from 'zod';
 import { VERB_OPERANDS } from '../../kernel/src/core/kernelOperands';
 import { Scene } from './scene';
+import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { bezierThrough } from './geometry';
 
 let dir: string;
@@ -252,6 +253,7 @@ describe('kernel MCP server', () => {
         const obj = await ok('export_scene', { format: 'obj', path: 'out/model.obj' });
         expect(obj.file).toBe(join(dir, 'out/model.obj'));
         expect(readFileSync(obj.file, 'utf-8')).toMatch(/^o main$/m);
+        expect(readFileSync(obj.file, 'utf-8')).toMatch(/^g .+\n(?:usemtl .+\n)?f \d+\/\/\d+ /m);
         const outside = await call('export_scene', { format: 'obj', path: '../escape.obj' });
         expect(outside.isError).toBe(true);
 
@@ -401,6 +403,29 @@ describe('kernel MCP server, ids listed as enums (opt-in)', () => {
         expect(offsetTool.inputSchema.properties.faceIds.items.enum).toEqual(expect.arrayContaining(faces));
         expect(erase.inputSchema.properties.entityIds.items.enum.length).toBe(6 + 12 + 8);
         expect(server.takeNotifications()).toEqual([]);
+    });
+
+    it('writes face colors as materials beside an OBJ, named after it', async () => {
+        await loadKernel();
+        const scene = new Scene();
+        const written = new Map<string, string>();
+        const writeExport = async (asked: string | undefined, suffix: string, data: string | Uint8Array) => {
+            const file = asked ?? `scene.${suffix}`;
+            written.set(file, String(data));
+            return file;
+        };
+        const server = createServer({ scene, path: join(tmpdir(), 'scene.json'), editable: true, save: async () => {}, writeExport, encodePng: async () => new Uint8Array() } as Session);
+        const call = async (name: string, args: unknown) => ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })) as any).result;
+        expect((await call('make_box', { corner: [0, 0, 0], size: [1, 1, 1] })).isError).toBeUndefined();
+        const plain = await call('export_scene', { format: 'obj', path: 'parts/plain.obj' });
+        expect(plain.structuredContent.materials).toBeUndefined();
+        expect(written.get('parts/plain.obj')).not.toMatch(/^mtllib/m);
+        const box = scene.list()[0];
+        meshOf(box.model).setFaceColor(query(box.model).faceIds()[0], 'tan');
+        const colored = await call('export_scene', { format: 'obj', path: 'parts/box.obj' });
+        expect(colored.structuredContent.materials).toBe('parts/box.mtl');
+        expect(written.get('parts/box.obj')).toMatch(/^mtllib box\.mtl$/m);
+        expect(written.get('parts/box.mtl')).toContain('newmtl d2b48c');
     });
 
     it('lists no enums by default', async () => {

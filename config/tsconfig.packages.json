@@ -15,6 +15,7 @@
     { "path": "../packages/kernel-3dm" },
     { "path": "../packages/kernel-3mf" },
     { "path": "../packages/kernel-gltf" },
+    { "path": "../packages/kernel-obj" },
     { "path": "../packages/kernel-civil" },
     { "path": "../packages/kernel-cityjson" },
     { "path": "../packages/kernel-mcp" }

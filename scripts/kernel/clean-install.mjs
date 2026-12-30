@@ -45,7 +45,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SCOPE = '@commonplace-technologies';
 // In the order a user would add them: the kernel, the readers and writers
 // that run on it, then the MCP server, which depends on the STEP and STL packages.
-const PACKAGES = ['kernel', 'kernel-step', 'kernel-ifc', 'kernel-fold', 'kernel-stl', 'kernel-dxf', 'kernel-3dm', 'kernel-3mf', 'kernel-gltf', 'kernel-civil', 'kernel-cityjson', 'kernel-mcp'];
+const PACKAGES = ['kernel', 'kernel-step', 'kernel-ifc', 'kernel-fold', 'kernel-stl', 'kernel-dxf', 'kernel-3dm', 'kernel-3mf', 'kernel-gltf', 'kernel-obj', 'kernel-civil', 'kernel-cityjson', 'kernel-mcp'];
 const fail = (message) => { throw new Error(`clean-install: ${message}`); };
 const log = (message) => console.log(`clean-install: ${message}`);
 

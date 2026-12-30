@@ -78,6 +78,12 @@ export const WRITERS_EN = {
     'ledger.write.3mf-colors': {
         message: 'Written as the file\'s base materials, one for each color.',
     },
+    'ledger.write.obj-holds-triangles': {
+        message: 'OBJ holds triangles, so the exact surfaces and edges are not in the file; each face is a group named by its id.',
+    },
+    'ledger.write.obj-materials': {
+        message: 'Written as materials in the companion MTL file, one for each color.',
+    },
     'ledger.write.faces-no-triangles': {
         message: 'Gave no triangles, so they are not in the file.',
     },
