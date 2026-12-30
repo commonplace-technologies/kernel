@@ -13,8 +13,10 @@
  * known at both ends, when it misses the trapezoid of the two areas. A
  * suspect step is halved PD_HALVINGS times toward the half that moves more:
  * a bend shrinks with the step, a jump keeps its size. A step whose change
- * keeps more than 0.3 of its size is a `jump`: one of the two volumes is
- * wrong. The other flags (`rate`, `wrong-way` that shrinks) are leads only:
+ * keeps more than 0.3 of its size, and more than twice the fastest rate
+ * beside it could move over the last halving's width (a bend that sits
+ * almost on a sampled depth keeps its change), is a `jump`: one of the two
+ * volumes is wrong. The other flags (`rate`, `wrong-way` that shrinks) are leads only:
  * the moved face's area is often unknown, and a freeform face moves by a
  * rigid shift, whose rate is not its area.
  *
@@ -165,7 +167,10 @@ async function check(mesh: HalfEdgeMesh, faceId: string, sign: number, pts: Poin
             trail.push(`${(sign * (hi.v - lo.v)).toPrecision(3)}@${Math.abs(hi.t - lo.t).toPrecision(3)}`);
         }
         const kept = Math.abs(hi.v - lo.v) / Math.max(Math.abs(dv), tol);
-        const jump = !refused && kept > 0.3 && Math.abs(hi.v - lo.v) > Math.max(tol, 1e-4 * Math.abs(v0));
+        // A kink that sits closer to one end than the last halving's width keeps its change: twice the
+        // fastest rate beside the step, over that width, is the most a continuous volume can move there.
+        const rate = Math.max(p.a, q.a, ...near.map(Math.abs));
+        const jump = !refused && kept > 0.3 && Math.abs(hi.v - lo.v) > Math.max(tol, 1e-4 * Math.abs(v0), 2 * rate * Math.abs(hi.t - lo.t));
         flags.push({
             kind: jump ? 'jump' : why[0] === 'wrong way' ? 'wrong-way' : 'rate',
             from: lo.t, to: hi.t,
