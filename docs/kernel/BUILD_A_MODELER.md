@@ -218,6 +218,23 @@ Steps are applied to the model in place: hold on to the `Model`, not to
 snapshots of it. A `query` or `tessellate` made before an undo reads the
 model as it is after it.
 
+A modeler with several models (groups, components, layers) can give them
+one undo list. Make the history once and pass it to each model; a
+model cloned or loaded joins it the same way:
+
+```ts
+import { MeshHistory } from '@commonplace-technologies/kernel';
+
+const history = new MeshHistory();
+const walls = new Model({ history });
+const roof = walls.clone({ history }); // a copy that shares the undo list
+const site = loadModel(saveModel(walls), { history }); // so does a loaded model
+undo(walls); // takes back the last step on any of the three
+```
+
+Each model keeps its own record of what changed since it was loaded or
+copied, so `saveModel` on one records that model's changes only.
+
 ## 7. Save and load
 
 ```ts
