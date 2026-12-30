@@ -55,10 +55,21 @@ export function joinCircleArcs(mesh: HalfEdgeMesh, face: Face): number {
     const faces = new Set([face]);
     for (const h of mesh.getFaceHalfEdges(face, 'all')) if (h.twin?.face) faces.add(h.twin.face);
     const corners = new Set([...faces].flatMap((f) => mesh.getFaceHalfEdges(f, 'all').map((h) => h.vertex)));
+    // A vertex where two solids touch holds a fan for each, and its ring reads only one: the edges ending there are counted
+    // (a second solid's corner between two arcs was deleted under it: fuzz hunt bucket a9311b0f60, run 110). A join leaves
+    // every other vertex's count as it was.
+    let ends: Map<Vertex, number> | null = null;
+    const alone = (v: Vertex): boolean => {
+        if (!ends) {
+            ends = new Map();
+            for (const h of mesh.halfEdges.values()) ends.set(h.vertex, (ends.get(h.vertex) ?? 0) + 1);
+        }
+        return ends.get(v) === 2;
+    };
     let joined = 0;
     for (const v of corners) {
         const as = joinedAt(v);
-        if (!as) continue;
+        if (!as || !alone(v)) continue;
         const { into, arc, walked } = as, out = into.next!;
         const tol = Math.max(into.tol ?? 0, out.tol ?? 0);
         if (!mesh.killVertex(v)) continue;
