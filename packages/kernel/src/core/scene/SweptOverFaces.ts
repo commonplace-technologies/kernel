@@ -51,9 +51,15 @@ export function movedAsOne(mesh: HalfEdgeMesh, topId: string, distance: number, 
  */
 export function sweptOverFace(mesh: HalfEdgeMesh, meet: FacesMeetImpl, topId: string, distance: number, startBox: Box3, among: ReadonlySet<string>, beside: readonly string[]): string | null {
     const top = mesh.faces.get(topId), fill = top && faceFillTriangles(mesh, top);
-    const walls = new Set(beside), others = [...among].filter((id) => id !== topId && !walls.has(id));
-    if (!top || !fill || others.length === 0) return null;
-    const near = SWEPT_OVER_END_REL * Math.abs(distance);
+    const walls = new Set(beside), near = SWEPT_OVER_END_REL * Math.abs(distance);
+    // A sheet given thickness keeps a face where it was, on which the push began: a steep one's chords can stand well short
+    // of the pushed one's. Pushed in, it is `topId` that stays, and there is nothing to read back from it.
+    const asAtStart = (id: string): boolean => {
+        const box = shellBox(mesh, new Set([id]));
+        return box.min.distanceTo(startBox.min) <= near && box.max.distanceTo(startBox.max) <= near;
+    };
+    const others = [...among].filter((id) => id !== topId && !walls.has(id) && !asAtStart(id));
+    if (!top || !fill || others.length === 0 || asAtStart(topId)) return null;
     // One shift for all of it, or each point along its own normal.
     const shift = movedAsOne(mesh, topId, distance, startBox);
     const targets = [...others, ...walls].flatMap((id) => {
