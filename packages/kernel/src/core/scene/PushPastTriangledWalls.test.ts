@@ -102,3 +102,26 @@ describe('a face pushed past walls in triangles', () => {
         });
     }
 });
+
+describe('a rounded end of flat strips from a file, the strips either side of the pushed one ending a hair apart in height', () => {
+    // The end of Thingi10K 99908 as the file has it: at 0.434669 and 0.434745 in, then 1.284935 and 1.285027.
+    const END: ReadonlyArray<readonly [number, number]> = [[-50, -63.6073], [-66.3555, -63.6073], [-67.0274, -64.4081], [-68.0088, -66.2539], [-68.5851, -68.2635],
+        [-68.7309, -70.349], [-68.4399, -72.4192], [-67.7249, -74.3837], [-66.6171, -76.1566], [-65.1649, -77.6604], [-50, -77.6604]];
+    it.each([0.3, 0.43472, 0.6, 1.28498, 1.5, 2.2, 3, 8])('pushed in by %s', async (depth) => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, END.map(([x, y]) => new Vector3(x, y, 0)), 5);
+        const [a, b] = [END[4], END[5]].map(([x, y]) => new Vector3(x, y, 0));
+        const n = a.clone().sub(b).cross(new Vector3(0, 0, 1)).normalize().multiplyScalar(-1);
+        const face = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.clone().sub(a).dot(n)) < 1e-6))!;
+        // What lies above the level, seen along z.
+        const over = END.flatMap((p, i) => {
+            const q = END[(i + 1) % END.length], [u, v] = [p, q].map(([x, y]) => new Vector3(x, y, 0)), [h, k] = [u, v].map((c) => c.clone().sub(a).dot(n) + depth);
+            return [...(h >= 0 ? [u] : []), ...(h * k < 0 ? [u.clone().lerp(v, h / (h - k))] : [])];
+        });
+        const area = Math.abs(over.reduce((s, p, i) => s + p.clone().cross(over[(i + 1) % over.length]).z, 0)) / 2, before = computeSignedVolume(mesh);
+        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: face.id, distance: -depth });
+        expect(r.ok ? 'built' : r.error.message).toBe('built');
+        expect(validateMesh(mesh, '+1', { expectClosed: true, checkFacesMeet: true })).toEqual([]);
+        expect(Math.abs(before - computeSignedVolume(mesh) - 5 * area)).toBeLessThan(1e-3);
+    });
+});

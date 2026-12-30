@@ -89,6 +89,8 @@ function triangleSag(mesh: HalfEdgeMesh, face: Face, tris: Float64Array, i: numb
     return sag;
 }
 
+const strayAt = (mesh: HalfEdgeMesh, face: Face, point: Vector3): number | null => (face.surface.kind === 'planar' ? 0 : distanceToRailSurface(mesh, face, point));
+
 function readFace(mesh: HalfEdgeMesh, face: Face): FaceRead | null {
     const fill = faceFillTriangles(mesh, face);
     if (!fill || fill.length < 9) return null;
@@ -318,6 +320,6 @@ function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: Readon
  * Rule 45's reading, for `FacesMeetCore`.
  * @internal
  */
-export const FACES_MEET_IMPL: FacesMeetImpl = { checkFacesMeet, crossesAnew };
+export const FACES_MEET_IMPL: FacesMeetImpl = { checkFacesMeet, crossesAnew, strayAt };
 
 registerFacesMeetImpl(FACES_MEET_IMPL);

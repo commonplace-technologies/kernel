@@ -364,15 +364,19 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
             if (reachesEnd(ring, i, [e, f], next.ends, w.tol + w.slack)) first = Math.min(first, Math.max(0, (next.t - t) * dir));
         }
         const step = Math.max(0, Math.min(first, Math.abs(travel - t)));
-        const at = ring.map((c): Corner => ({ ...c, fresh: false, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
+        const at = ring.map((c): Corner => ({ ...c, fresh: false, on: step > w.tol ? undefined : c.on, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
         for (const [i, c] of at.entries()) {
             const e = endAt(at, i, t + dir * step, w);
-            if (e) c.p = e.at.clone().addScaledVector(c.rate, t + dir * step - e.t);
+            if (e) [c.p, c.on] = [e.at.clone().addScaledVector(c.rate, t + dir * step - e.t), e.at];
         }
         meetTheEnds(at, t + dir * step, w);
         meetTheTips(at, t + dir * step, w);
+        for (const [i, c] of at.entries()) {
+            const b = at[(i - 1 + at.length) % at.length];
+            if (c.p.distanceTo(b.p) <= w.tol) c.on = b.on = c.on ?? b.on;
+        }
         // Two edges gone at one distance: the second takes no layer of its own, and the one before ends where it does.
-        const layer: Layer | undefined = step > w.tol || layers.length === 0 ? { t0: t, t1: t + dir * step, near: ring.map((c) => c.p), far: at.map((c) => c.p.clone()), opened: justOpened } : undefined;
+        const layer: Layer | undefined = step > w.tol || layers.length === 0 ? { t0: t, t1: t + dir * step, near: ring.map(standsAt), far: at.map((c) => standsAt(c).clone()), opened: justOpened } : undefined;
         if (layer) layers.push(layer);
         else carryEnd(layers[layers.length - 1], ring, at, t + dir * step, w.tol);
         t += dir * step;
@@ -417,7 +421,7 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
             if (!e || !rates) continue;
             const hand = handOpened(ring, i, e, w)!;
             ring[i].rate = rates[0];
-            ring.splice(i + 1, 0, ...e.between.map((side, k): Corner => ({ p: ring[i].p.clone(), rate: rates[k + 1], side, hand, fresh: true })));
+            ring.splice(i + 1, 0, ...e.between.map((side, k): Corner => ({ p: ring[i].p.clone(), on: ring[i].on, rate: rates[k + 1], side, hand, fresh: true })));
             for (const s of e.between) taken?.add(s.face);
             opened?.push(e.at);
             events += e.between.length + 1;
@@ -434,11 +438,11 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
 function carryEnd(layer: Layer, from: readonly Corner[], to: readonly Corner[], t: number, tol: number): void {
     layer.t1 = t;
     layer.far = layer.far.map((p) => {
-        const one = [...from.keys()].filter((k) => from[k].p.distanceTo(p) <= tol);
+        const one = [...from.keys()].filter((k) => standsAt(from[k]).distanceTo(p) <= tol);
         if (one.length === 0) return p;
         const k = one.reduce((a, b) => (from[b].p.distanceTo(to[b].p) < from[a].p.distanceTo(to[a].p) ? b : a));
-        for (const o of one) to[o].p = to[k].p.clone();
-        return to[k].p.clone();
+        for (const o of one) [to[o].p, to[o].on] = [to[k].p.clone(), to[k].on];
+        return standsAt(to[k]).clone();
     });
 }
 
@@ -452,7 +456,7 @@ function takeNext(ring: Corner[], i: number, t: number, w: Wavefront, { passed, 
     const n = ring.length, at = (e: number): number => (e + n) % n, { side } = ring[i];
     const past = (e: number): Side | undefined => {
         const { next } = ring[e].side;
-        return next && Math.abs(next.t - t) <= w.tol && reachesEnd(ring, e, [ring[e].p, ring[at(e - 1)].p], next.ends, w.tol + w.slack) ? next.side : undefined;
+        return next && Math.abs(next.t - t) <= w.tol && reachesEnd(ring, e, [standsAt(ring[e]), standsAt(ring[at(e - 1)])], next.ends, w.tol + w.slack) ? next.side : undefined;
     };
     if (!past(i)) return undefined;
     // The edges either side, past those of no length, which {@link settle} takes.
@@ -475,7 +479,11 @@ function takeNext(ring: Corner[], i: number, t: number, w: Wavefront, { passed, 
     const all = edges.map((e, k) => sides[k - 1] ?? ring[e].side);
     const rates = all.slice(1).map((b, k) => cornerRate(all[k], b, w.normal));
     if (!rates.every((r) => r !== null)) return false;
-    for (const [k, rate] of rates.entries()) for (let e = edges[k]; e !== edges[k + 1]; e = at(e + 1)) ring[e] = { ...ring[e], rate: rate! };
+    for (const [k, rate] of rates.entries()) for (let e = edges[k]; e !== edges[k + 1]; e = at(e + 1)) {
+        // From the part's corner it stands at, a hair above or below, it goes on along the new line.
+        const { on } = ring[e], p = on?.clone().addScaledVector(rate!, t - on.clone().sub(w.corners[0]).dot(w.normal)) ?? ring[e].p;
+        ring[e] = { ...ring[e], p, rate: rate! };
+    }
     for (const [k, e] of run.entries()) {
         passed?.add(ring[e].side.face);
         taken?.add(sides[k].face);
@@ -551,7 +559,7 @@ function partAt(ring: readonly Corner[], dir: number, w: Wavefront): [Corner[], 
             if (!o || Math.abs(o.off) > w.tol || Math.abs(o.rate) <= TOLERANCES.planeResolveMinDet || !onSegment(ring[i].p, from.p, ring[j].p, w.tol)) continue;
             const run = (a: number, b: number): Corner[] => Array.from({ length: (b - a + n) % n + 1 }, (_, k) => ring[(a + k) % n]);
             // Edge j ends at corner i on one side and starts there on the other. Where two sides run back along one another, `settle` takes them.
-            const turn = (c: Corner, next: Corner): Corner => ({ ...c, p: ring[i].p.clone(), rate: cornerRate(c.side, next.side, w.normal) ?? c.rate });
+            const turn = (c: Corner, next: Corner): Corner => ({ ...c, p: ring[i].p.clone(), on: ring[i].on, rate: cornerRate(c.side, next.side, w.normal) ?? c.rate });
             const after = ring[(i + 1) % n];
             return [
                 [...((j - 1 - i + n) % n === 0 ? [] : run((i + 1) % n, (j - 1 + n) % n)), turn(ring[j], after)],
@@ -601,30 +609,33 @@ function endsAhead(ring: readonly Corner[], i: number, t: number, dir: number, w
 const endAt = (ring: readonly Corner[], i: number, t: number, w: Wavefront): EdgeEnd<Side> | null =>
     openEnds(ring, i, t, w).find((e) => Math.abs(e.t - t) <= w.tol) ?? null;
 
-/** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in, `hand` 1 where that edge has the solid on its left (seen against the way the face faces) and -1 on its right, `fresh` while that edge has no length yet. */
-interface Corner { p: Vector3; rate: Vector3; side: Side; readonly hand: number; fresh?: boolean; open?: boolean }
+/** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in, `hand` 1 where that edge has the solid on its left (seen against the way the face faces) and -1 on its right, `fresh` while that edge has no length yet, `on` the corner of the part it stands at, whose level can be the tolerance off its own. */
+interface Corner { p: Vector3; on?: Vector3; rate: Vector3; side: Side; readonly hand: number; fresh?: boolean; open?: boolean }
+
+/** Where a frustum has corner `c`: at the part's own corner, where it is at one. A hair past it, its side would lean off the wall there (Thingi10K 99908). */
+const standsAt = (c: Pick<Corner, 'p' | 'on'>): Vector3 => c.on ?? c.p;
 
 /** Puts the corners of each edge that reaches the end of its face at `t` on that end, so no sliver is left between and no corner carries what it is out by on to the next face. */
-function meetTheEnds(at: { p: Vector3; readonly rate: Vector3; readonly side: Side }[], t: number, w: Wavefront): void {
+function meetTheEnds(at: { p: Vector3; on?: Vector3; readonly rate: Vector3; readonly side: Side }[], t: number, w: Wavefront): void {
     const ends = at.map((to, i) => {
         const from = at[(i - 1 + at.length) % at.length], { next } = to.side, within = (w.tol + w.slack) * Math.max(to.rate.length(), from.rate.length());
         if (!next || Math.abs(next.t - t) > w.tol + w.slack || !sameEnds([to.p, from.p], next.ends, within)) return null;
         const [a, b] = next.ends, turned = to.p.distanceTo(a) + from.p.distanceTo(b) > to.p.distanceTo(b) + from.p.distanceTo(a);
-        // Where the end was, at this level.
-        return [[turned ? b : a, to], [turned ? a : b, from]].map(([p, c]) => (p as Vector3).clone().addScaledVector((c as typeof to).rate, t - next.t));
+        return [turned ? [b, a] : [a, b], [to, from]] as const;
     });
     ends.forEach((e, i) => {
         if (!e) return;
-        [at[i].p, at[(i - 1 + at.length) % at.length].p] = e;
+        const [on, corners] = e, past = t - at[i].side.next!.t;
+        for (const [k, c] of corners.entries()) [c.p, c.on] = [on[k].clone().addScaledVector(c.rate, past), on[k]];
     });
 }
 
 /** Puts both corners of each edge whose face ends in one corner at `t` where that corner is: a level the tolerance off it leaves the edge a length the more the slower its corners close. */
-function meetTheTips(at: { p: Vector3; readonly rate: Vector3; readonly side: Side }[], t: number, { normal, tol }: Wavefront): void {
+function meetTheTips(at: { p: Vector3; on?: Vector3; readonly rate: Vector3; readonly side: Side }[], t: number, { normal, tol }: Wavefront): void {
     for (const [i, { side }] of at.entries()) {
         const ends = [at[i], at[(i - 1 + at.length) % at.length]], down = side.tip && Math.abs(side.tip.t - t) <= tol && cornerRate(side, side, normal);
         const tip = down && side.tip!.at.clone().addScaledVector(down, t - side.tip!.t);
-        if (tip && ends.every((c) => c.p.distanceTo(tip) <= tol * (1 + c.rate.length()))) for (const c of ends) c.p = tip.clone();
+        if (tip && ends.every((c) => c.p.distanceTo(tip) <= tol * (1 + c.rate.length()))) for (const c of ends) [c.p, c.on] = [tip.clone(), side.tip!.at];
     }
 }
 

@@ -132,7 +132,11 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
     const origin = verts[0].position;
     const offPlane = (p: Vector3): number => Math.abs(normal.x * (p.x - origin.x)
         + normal.y * (p.y - origin.y) + normal.z * (p.z - origin.z));
-    for (const v of verts) if (offPlane(v.position) > band) return false; // not flat
+    // A twisted face: only an end on one of its straight sides is read
+    // (fuzz hunt bucket b0bbe82b7a, third cause: a loose line's tip on the
+    // side of a twisted quad of four lines, the chord from the far corner
+    // to it; the piece holding the side ran back along it).
+    for (const v of verts) if (offPlane(v.position) > band) return chordEndOnStraightSide(mesh, face, v1, v2);
     for (const v of [v1, v2]) {
         if (onLoops.has(v)) continue;
         if (offPlane(v.position) > band) return true;

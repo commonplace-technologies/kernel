@@ -260,7 +260,9 @@ export function deleteFacesAndLeftovers(mesh: HalfEdgeMesh, faces: ReadonlySet<s
     const loose = new Set<string>();
     for (const id of edges) {
         const h = mesh.halfEdges.get(id);
-        if (h && !h.face && !h.twin?.face) loose.add(h.id);
+        // Both halves: a delete of one half leaves its twin behind, on no
+        // edge (an open sheet's outline half, faceless, is not in `edges`).
+        if (h && !h.face && !h.twin?.face) { loose.add(h.id); if (h.twin) loose.add(h.twin.id); }
     }
     if (loose.size > 0) mesh.deleteEntities(loose);
     const bare = new Set([...corners].filter((v) => mesh.vertices.has(v.id) && !v.halfEdge).map((v) => v.id));

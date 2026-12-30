@@ -259,6 +259,62 @@ refusals.
 - `query(model).bodies()`: each connected solid, sheet or wire, with its
   id and whether it is closed; `query(model).counts()`.
 
+## Addendum: architectural modelers
+
+A modeler for buildings draws plans and raises walls from them. Three
+habits of the kernel matter for that, and a host that knows them needs no
+workarounds.
+
+### Raise walls with Wall, not Push
+
+Draw the outline, inset it by the wall thickness, and give the border a
+wall 3 high:
+
+```ts
+const building = new Model();
+const plan = await draw.rectangle(building, { corners: [[0, 0, 0], [6, 0, 0], [6, 4, 0], [0, 4, 0]] });
+await offset(building, { mode: 'inset', faceIds: [plan.created.faces[0]], distance: 0.3 });
+const floor = query(building).pickFace([3, 2, 10], [0, 0, -1])!.faceId;
+const border = query(building).faceIds().filter((id) => id !== floor);
+const walls = await offset(building, { mode: 'wall', faceIds: border, distance: 3 });
+```
+
+`wall` thickens the faces it is given into a closed solid: the walls get
+an underside, and the floor stays where it was, joined to the walls along
+their inner foot. Inset draws an edge from each old corner to its new one,
+so the border is four faces; pass them all. A border drawn by hand, with
+an inner outline inside the outer one, is one face, and `wall` on it gives
+the same walls.
+
+`push` on the same border would move it up and leave no face under the
+walls: an open shell, because a push moves the face it is given and keeps
+its neighbors where they are. A door pushed through such walls is
+refused. To give a user both, a host's push tool can call `wall` when the
+face it pushes lies in one plane with all its neighbors.
+
+### Cut openings by pushing through the wall
+
+Draw the opening on the wall's outer face and push it in by the wall's
+thickness. A door runs down to the floor:
+
+```ts
+await draw.rectangle(building, { corners: [[2, 0, 0], [3, 0, 0], [3, 0, 2.1], [2, 0, 2.1]] });
+const door = query(building).pickFace([2.5, -5, 1], [0, 1, 0])!.faceId;
+const cut = await offset(building, { mode: 'push', faceIds: [door], distance: -0.3 });
+// cut.ok: the walls stay one closed solid, 0.63 smaller
+```
+
+A push that stops short of the inner face leaves a niche; one that
+reaches it, or goes past it, cuts the opening through.
+
+### Solids that touch or overlap stay apart
+
+Two solids that only touch, at a point, along a line or along an edge,
+stay two solids. A solid moved into another is not cut where they cross
+([Move, rotate and scale](TRANSFORM.md)); `unite` joins solids. An
+outline drawn so that it meets a solid only at a corner stays as lines,
+with no face: draw it apart from the solid, or along one of its edges.
+
 ## Where to go next
 
 - [Verbs, by example](VERBS.md): a working snippet for each verb family.

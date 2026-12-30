@@ -787,11 +787,10 @@ export function executeOffsetPlan(
             }
             const result = sweep.sweepTrimmedRailFace(mesh, face, plan.distance);
             if (!result.ok) {
+                const piece = pushRoundPiecePast(mesh, face, plan.distance, env, false); // a slot's round end, past the part's edge
+                if (piece) return { committed: piece === 'done', validated: false };
                 if (opts.startState) restoreStart(mesh, opts.startState);
-                refuse(env, 
-                    'cannot-build', sentences(say('cannot-build#rail-sweep')),
-                    `${result.reason}: ${result.detail}`,
-                );
+                refuse(env, 'cannot-build', sentences(say('cannot-build#rail-sweep')), `${result.reason}: ${result.detail}`);
                 return { committed: false, validated: false };
             }
             mesh.fromJSON(result.mesh.toJSON());

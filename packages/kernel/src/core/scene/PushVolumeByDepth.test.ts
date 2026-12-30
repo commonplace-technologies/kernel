@@ -89,6 +89,24 @@ describe('a rounded corner between two flat sides', () => {
     });
 });
 
+describe('a round end that stands across its two sides', () => {
+    /** A bar 2 wide from x = -10 to a round end about the origin, which meets its sides at a corner (as the grooves of ABC-0007 00077020 do). */
+    const bar = () => prism([[-10, -1], [Math.sqrt(24), -1, [0, 0, 1]], [Math.sqrt(24), 1], [-10, 1]], 1);
+    it.each([[1], [3.9]])('pushed in by %s moves about its axis', async (d) => {
+        const mesh = bar(), r = 5 - d;
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(integral((y) => 10 + Math.sqrt(r * r - y * y), -1, 1), 6);
+    });
+    it.each([[4], [4.5], [9]])('pushed in by %s, past a half circle as wide as the bar, goes straight on', async (d) => {
+        const mesh = bar();
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(2 * (14 - d) + Math.PI / 2, 6);
+        expect(mesh.faces.size).toBe(6);
+    });
+    it.each([[3.5], [4], [6]])('pushed in by %s, one side nearer the axis, goes straight on along the other', async (d) => {
+        const mesh = prism([[-10, -1], [Math.sqrt(24), -1, [0, 0, 1]], [Math.sqrt(21), 2], [-10, 2]], 1), on = Math.max(0, d - 3), r = Math.max(2, 5 - d);
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(integral((y) => 10 - on + Math.sqrt(r * r - y * y), -1, 2), 5);
+    });
+});
+
 describe('the rounded inner corner of a scan', () => {
     const REACH = Math.sqrt(32) - Math.sqrt(17), OFF = 1e-9;
     /** The L again, its round wall wider at the top by next to nothing, as one read from triangles is (Thingi10K 129110). */
@@ -127,6 +145,16 @@ describe('a round wall longer than a half turn, or just that long, pulled out', 
     it.each([[0.5], [2]])('by %s: a half-round bump on a flat side', async (d) => {
         const mesh = prism([[-9, -3], [9, -3], [9, 0], [2, 0, [0, 0, 1]], [-2, 0], [-9, 0]], 1);
         expect(await pushed(mesh, round(mesh), d)).toBeCloseTo(54 + (Math.PI * (2 + d) ** 2) / 2, 6);
+    });
+});
+
+describe('the round end of a slot with parallel sides, pushed in', () => {
+    // It meets both sides smoothly at x = 4; the plate ends at 10, which it touches at 5 and leaves whole past 5.09.
+    it.each([[0.5], [4.9], [5.05], [5.5], [7]])('by %s moves about its own axis, and out through the plate\'s edge', async (d) => {
+        const plate = prism([[-4, -5], [10, -5], [10, 5], [-4, 5]], 1);
+        const mesh = subtract(plate, prism([[-2, -1], [4, -1, [4, 0, 1]], [4, 1], [-2, 1]], 3, -1)), r = 1 + d;
+        const slot = integral((y) => Math.min(10, 4 + Math.sqrt(r * r - y * y)) + 2, -1, 1);
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(140 - slot, 6);
     });
 });
 
