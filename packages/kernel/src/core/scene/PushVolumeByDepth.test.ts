@@ -89,6 +89,15 @@ describe('a rounded corner between two flat sides', () => {
     });
 });
 
+describe('a round end that stands across its two sides', () => {
+    /** A bar 2 wide from x = -10 to a round end about the origin, which meets its sides at a corner (as the grooves of ABC-0007 00077020 do). */
+    const bar = () => prism([[-10, -1], [Math.sqrt(24), -1, [0, 0, 1]], [Math.sqrt(24), 1], [-10, 1]], 1);
+    it.each([[1], [3.9]])('pushed in by %s moves about its axis', async (d) => {
+        const mesh = bar(), r = 5 - d;
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(integral((y) => 10 + Math.sqrt(r * r - y * y), -1, 1), 6);
+    });
+});
+
 describe('the rounded inner corner of a scan', () => {
     const REACH = Math.sqrt(32) - Math.sqrt(17), OFF = 1e-9;
     /** The L again, its round wall wider at the top by next to nothing, as one read from triangles is (Thingi10K 129110). */
