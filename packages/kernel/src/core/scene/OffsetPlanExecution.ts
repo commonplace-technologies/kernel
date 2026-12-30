@@ -43,7 +43,8 @@ import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent }
 import { frustumCarveKeepsGoneFacesGone, frustumFusedWhole, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { joinSweptFreeform } from './CappedSheetSlab';
 import { pushRoundEndPast } from './RoundEndPast';
-import { pushBandWithoutSlide, pushBesideRoundWallPast, fuseFrustum, pullRoundPast, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
+import { pushRoundPiecePast } from './RoundPiecePast';
+import { pushBandWithoutSlide, pushBesideRoundAndLevel, pushBesideRoundWallPast, fuseFrustum, pullRoundPast, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
 import { runsIntoRounding, sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -301,7 +302,7 @@ export function executeOffsetPlan(
         refuse(env, 'cannot-build', BENT_FLAT_FACE_REASON, /* internal */ '(a face beside it stands too far off its plane to hold it)');
         return { committed: false, validated: false };
     }
-    const followed = pushes && !sheared && opts.sides === 'follow' && opts.operandSign() === '+1' ? pushPartFollowing(mesh, face, plan.distance, env) : null;
+    const followed = pushes && !sheared && opts.sides !== 'straight' && opts.operandSign() === '+1' ? (opts.sides ? pushPartFollowing : pushBesideRoundAndLevel)(mesh, face, plan.distance, env) : null;
     if (followed !== null) return { committed: followed, validated: false, top: null };
     // Asked for straight beside a wall that leans, or left to choose beside a face all but level: the prism the face sweeps, not its slide.
     const straight = pushes && !sheared && (opts.sides === 'straight' || (!opts.sides && nearlyLevelBeside(mesh, face))) && !!flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
@@ -857,12 +858,11 @@ function slideFace(
     const plan = planFaceExtend(mesh, face);
     if (!plan) return pushBandWithoutSlide(mesh, face, distance, env);
     const limit = planeMoveLimitAt(plan, distance);
-    if (limit?.arcRunsOut) return sliceBeneath(mesh, face, distance) ? 'done' : 'carve-instead'; // a prism would leave the round wall standing past the face
-    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) ?? pushBesideRoundWallPast(mesh, face, distance, env) : null;
+    const out = !!limit?.arcRunsOut;
+    const round = limit ? (out ? null : pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env)) ?? pushBesideRoundWallPast(mesh, face, distance, env) ?? pushRoundPiecePast(mesh, face, distance, env, out) : null;
     if (round) return round;
-    // Past a straight edge collapsing beside a curved path the slide is no valid solid. A cylinder wall is still cut or fused by its
-    // offset ring there (ABC 00060586 push#0.0+); any other face takes the way out of a slide that fails validation below (ABC 00067494 push#0.1+).
-    if (limit?.curvedEdge) {
+    if (out) return sliceBeneath(mesh, face, distance) ? 'done' : 'carve-instead'; // a prism would leave the round wall standing past the face
+    if (limit?.curvedEdge) { // a straight edge collapses beside a curved path: a whole cylinder wall is cut or fused by its offset ring (ABC 00060586), any other face as where its slide is not valid, below
         const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
         if (pushed !== 'unused') return pushed ? 'done' : 'refused';
     } else if (limit) {
@@ -901,7 +901,7 @@ function slideFace(
         if (!valid) applyPlaneMove(plan, 0);
     }
     if (!valid) {
-        const beside = limit ? null : (face.innerLoops.length > 0 ? pushTurnedEndPast(mesh, face, distance, env) : null) ?? pushBesideRoundWallPast(mesh, face, distance, env), holed = limit || beside ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
+        const beside = limit ? null : (face.innerLoops.length > 0 ? pushTurnedEndPast(mesh, face, distance, env) : null) ?? pushBesideRoundWallPast(mesh, face, distance, env) ?? pushRoundPiecePast(mesh, face, distance, env, false), holed = limit || beside ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
         if (holed !== null) return holed ? 'done' : 'refused';
         const parted = limit ? null : beside ?? outlineParts(); // a cut wall holds its surface only as far as it goes, and cannot slide on
         if (parted) return parted;
