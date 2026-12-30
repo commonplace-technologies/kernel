@@ -94,7 +94,7 @@ import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, retracesItself, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
 import { clipToFacesOf, imprintCurveOfFaceCurve, loopCurves, onImprintEdgeInterior, splitEdgeForImprint, type ImprintCurve, type ImprintSkipReason } from './Imprint';
-import { meetsBothOnlyOnLoops } from './ContactAlongLoops';
+import { meetsBothOnlyOnLoops, touchesAtOnePoint } from './ContactAlongLoops';
 import { featureAwareImprint } from './SolidImprintFeatures';
 import { interiorSamplePoint, shellBoundaryTest, shellClassifier, type SolidClassification, type SolidSide } from './ExactSolidClassify';
 import { faceModel } from '../math/CurveSurfaceIntersection';
@@ -552,7 +552,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 // No exact form, but a tangent contact that meets the inside of
                 // both faces only along boundary both hold: nothing to cut.
                 if (!ic && !split?.every((l) => l) && (fc.tangent || !fc.certified)
-                    && meetsBothOnlyOnLoops((t) => fc.point(t), [{ mesh: a, face: fa }, { mesh: b, face: fb }], tol, CONTACT_RUN_SAMPLES)) continue;
+                    && (meetsBothOnlyOnLoops((t) => fc.point(t), [{ mesh: a, face: fa }, { mesh: b, face: fb }], tol, CONTACT_RUN_SAMPLES) || (fc.tangent && touchesAtOnePoint((t) => fc.point(t), [a, b], tol, CONTACT_RUN_SAMPLES)))) continue;
                 if (!ic && !split?.every((l) => l)) { noteRefusedPair(fa, fb); return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id}: a curve has no exact form to imprint.`); }
                 const loops = ic ? splitSelfTouching(ic, a, tol) ?? [ic] : split as ImprintCurve[];
                 const pair = [{ mesh: a, face: fa }, { mesh: b, face: fb }];

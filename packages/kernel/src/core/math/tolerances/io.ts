@@ -31,6 +31,18 @@ import * as libm from '../fdlibm';
 export const IFC_LENGTH_FLOOR = APPROXIMATION_REL;
 
 /**
+ * The least a LandXML file's precision is taken to be, in meters (kernel-civil's `landXmlRead`): half the last digit a file writes, but never finer than 1 µm. Format precision.
+ * @internal
+ */
+export const LANDXML_LENGTH_FLOOR = APPROXIMATION_REL;
+
+/**
+ * The least miss, in meters, a LandXML alignment segment's computed end may have from the end the file states before the alignment is refused (kernel-civil's `landXmlRead`): a millimeter, the precision alignments are designed to. Format precision.
+ * @internal
+ */
+export const LANDXML_ALIGNMENT_MISS_FLOOR = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
  * How far a conversion unit's factor may stand from buildingSMART's table before the file counts as breaking rule PJS001 (`ifcRules`), as a share of the factor: one part per million, as the rule's own check takes it. Format precision.
  * @internal
  */

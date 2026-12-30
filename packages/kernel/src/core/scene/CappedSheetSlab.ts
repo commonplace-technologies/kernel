@@ -29,7 +29,7 @@ import { putSolidsBack } from '../half-edge/PushJoinsSolids';
 import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { capPieces, capSheetLoops, deleteFacesAndLeftovers } from '../half-edge/SheetCaps';
-import { restoreStart } from './OffsetStepEnv';
+import { meshAtStart, restoreStart } from './OffsetStepEnv';
 
 /**
  * The slab a push sweeps, and the face of it that stands for the pushed
@@ -47,7 +47,7 @@ export interface PushSlab {
  * Boolean, the caps' pieces taken out. Where a loop cannot be capped,
  * the sheet as it stands ({@link pushOpenSheet}). `false` (the mesh in some
  * state the caller restores) when there is no slab, the Boolean declines, or
- * the result is not valid or crosses itself.
+ * the result is not valid or crosses itself where the sheet did not.
  * @internal
  */
 export function pushCappedSheet(mesh: HalfEdgeMesh, faceId: string, distance: number, drill: ExactCarver, slab: () => PushSlab | null): boolean {
@@ -56,7 +56,7 @@ export function pushCappedSheet(mesh: HalfEdgeMesh, faceId: string, distance: nu
     const caps = meet && capSheetLoops(mesh, faceId);
     if (meet && !caps) {
         restoreStart(mesh, start);
-        return pushOpenSheet(mesh, faceId, distance, drill, slab, meet);
+        return pushOpenSheet(mesh, faceId, distance, drill, slab, meet, start);
     }
     const face = mesh.faces.get(faceId);
     if (!meet || !caps || !face) return false;
@@ -76,7 +76,7 @@ export function pushCappedSheet(mesh: HalfEdgeMesh, faceId: string, distance: nu
     // No piece left: the push took the caps away whole, and the slab's walls close the part where they were.
     if (pieces.size > 0) deleteFacesAndLeftovers(solid, pieces);
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
-    return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
+    return !meet.crossesAnew(mesh, () => meshAtStart(start)) && validateMesh(mesh).length === 0;
 }
 
 /** The slab's far face in `result` stands for the pushed `face`: its id and its color. */
@@ -112,7 +112,7 @@ export function onSheetAlone(mesh: HalfEdgeMesh, faceId: string, edit: (sheet: H
  * reaches the sheet's open edge.
  */
 function pushOpenSheet(
-    mesh: HalfEdgeMesh, faceId: string, distance: number, drill: ExactCarver, slab: () => PushSlab | null, meet: NonNullable<ReturnType<typeof facesMeetImplOrNull>>,
+    mesh: HalfEdgeMesh, faceId: string, distance: number, drill: ExactCarver, slab: () => PushSlab | null, meet: NonNullable<ReturnType<typeof facesMeetImplOrNull>>, start: unknown,
 ): boolean {
     const swept = slab();
     return !!swept && onSheetAlone(mesh, faceId, (sheet) => {
@@ -120,7 +120,7 @@ function pushOpenSheet(
         if (distance > 0 ? drill.fuseSolidExactly(sheet, swept.mesh) : drill.carveCutterExactly(sheet, swept.mesh)) return false;
         nameTop(sheet, swept, face);
         return true;
-    }) && meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
+    }) && !meet.crossesAnew(mesh, () => meshAtStart(start)) && validateMesh(mesh).length === 0;
 }
 
 /**

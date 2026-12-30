@@ -156,6 +156,11 @@ function runOf(mesh: HalfEdgeMesh, end: BandEnd, band: BandReading, gone: (p: At
         const frame = faceFrame(mesh, face), across = acrossBand(mesh, face, at, band);
         if (!across) { const tip = tipOf(mesh, face, at, last, band, gone); return tip && (gone(tip) <= gone(last) || gone(tip) >= by - near) ? onto(tip) : null; }
         const straight = frame?.kind === 'cone' && 1 - Math.abs(frame.axis.dot(band.axis)) <= APPROXIMATION_REL;
+        // The band's own back (a lip between two cones that lean alike): nothing stands past it, so on the way it came.
+        if (straight && run.length > 1 && Math.abs(gone(across.at) - gone(last)) <= near) {
+            const before = run[run.length - 2];
+            return onto({ z: 2 * last.z - before.z, r: 2 * last.r - before.r });
+        }
         if (gone(across.at) <= gone(last)) return straight ? onto(across.at) : null; // away from the pushed band: back along its own line
         if (gone(across.at) < by - near) {
             if (!straight && !grows) return null;

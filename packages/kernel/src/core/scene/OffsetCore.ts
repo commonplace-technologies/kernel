@@ -35,7 +35,9 @@ import { Vector3 } from '../math/linear';
 import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
-import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { collectVertexRing } from '../half-edge/VertexRing';
+import { eraseEdges } from '../controller/EraseController';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { outsetFrameSide, outsetLeavesSurface } from '../half-edge/FrameOutset';
@@ -179,6 +181,8 @@ export interface FaceOffsetApplied {
     applied: boolean;
     executed: boolean;
     top?: Face | null;
+    /** With `laidStays`: the result, left in the mesh, has faces on each other (rule 36), and why. */
+    laid?: string;
 }
 
 /**
@@ -192,6 +196,8 @@ export interface FaceOffsetInput extends FaceOffsetPolicy {
     /** The in-plane slant (ADR-095 amendment 2026-09-26); zero for a square push. */
     shear: Vector3;
     startState: unknown;
+    /** A result wrong only in faces on each other (a slot closed exactly) is left for `pushThroughItself` to join. */
+    laidStays?: boolean;
 }
 
 /**
@@ -247,6 +253,9 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
     if (result.validated) check.close();
     else {
         const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
+        if (input.laidStays && expectClosed && errors.length > 0 && errors.every((e) => e.includes('[rule36]'))) {
+            return { applied: true, executed: true, top: result.top, laid: errors[0] };
+        }
         if (errors.length > 0) {
             restoreStart(mesh, input.startState);
             const why = invalidResultRefusal(mesh, input.faceId, errors);
@@ -332,12 +341,12 @@ function faceOffsetStepOnce(
     else if (stop) refuseSaid(env, 'too-far', stop.said, stop.stops);
     if (stop) return { applied: false, executed: false, committed: false };
     const applied: FaceOffsetApplied = input.faceId && input.startState
-        ? applyFaceOffset(mesh, { ...input, faceId: input.faceId }, env) : { applied: true, executed: false };
+        ? applyFaceOffset(mesh, { ...input, faceId: input.faceId, laidStays: !!before }, env) : { applied: true, executed: false };
     if (!applied.applied) return { ...applied, committed: false };
     const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
     // Walls run through the solid's own side: the solid joined with (or cut by) the slab instead (#860).
     const through = applied.executed && input.faceId && before
-        ? pushThroughItself(mesh, { ...input, faceId: input.faceId }, applied.top?.id ?? input.faceId, before, carver, applyFaceOffset)
+        ? pushThroughItself(mesh, { ...input, faceId: input.faceId }, applied.top?.id ?? input.faceId, before, carver, applyFaceOffset, applied.laid)
         : { kind: 'clear' as const };
     if (through.kind === 'refused') {
         refuse(env, through.code, through.message, through.detail);
@@ -413,7 +422,7 @@ export interface FrameInsetStepResult {
  */
 export function frameInsetStep(
     mesh: HalfEdgeMesh,
-    input: { faceId: string | null; distance: number; startState: unknown },
+    input: { faceId: string | null; distance: number; startState: unknown; miters?: boolean },
     env: OffsetStepEnv,
 ): FrameInsetStepResult {
     const { distance, startState } = input;
@@ -483,6 +492,9 @@ export function frameInsetStep(
         refuse(env, 'unknown-face', sentences(say('unknown-face#inset-failed')), /* internal */ `(offsetFace returned null for distance ${distance})`);
         return { applied: false, committed: false };
     }
+    // Without miters: the edges from each corner to its inset one are
+    // erased, and the frame's sides become one ring round the inner face.
+    if (input.miters === false) eraseCornerEdges(mesh, verts, result.vertices);
     const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
     if (errors.length > 0) {
         restoreStart(mesh, startState);
@@ -511,4 +523,16 @@ function commitFrameInset(mesh: HalfEdgeMesh, startState: unknown, env: OffsetSt
     const committed = env.execute(new StateChangeCommand(mesh, startState, after, sentences(say('step.frame-inset'))));
     const face = faceId === undefined ? undefined : mesh.faces.get(faceId);
     return { applied: true, committed, ...(face ? { face } : {}) };
+}
+
+/** Erase each edge from a corner of `outline` to a corner of `inset` (a frame inset's miters). */
+function eraseCornerEdges(mesh: HalfEdgeMesh, outline: readonly Vertex[], inset: readonly Vertex[]): void {
+    const inner = new Set(inset);
+    const ids = new Set<string>();
+    for (const v of outline) {
+        for (const h of collectVertexRing(v, mesh.loopWalkBound(), 'eraseCornerEdges')) {
+            if (inner.has(h.vertex)) ids.add(h.id);
+        }
+    }
+    if (ids.size > 0) eraseEdges(mesh, ids);
 }

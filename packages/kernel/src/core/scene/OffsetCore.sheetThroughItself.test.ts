@@ -11,6 +11,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { loadFacesMeet } from '../half-edge/FacesMeetCore';
+import { computeMassProperties } from '../half-edge/MassProperties';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { misdrawnFaces } from '../half-edge/RenderedOrientation.testutil';
 import { loadKernel } from '../kernelLoad';
@@ -22,7 +24,7 @@ import { PUSHED, SEED_29 } from './OffsetCore.sheetThroughItself.fixture.testuti
 type P = [number, number, number];
 type Place = { x: number; y: number; z: number };
 
-beforeAll(async () => { await loadKernel(); }, 60_000);
+beforeAll(async () => { await loadKernel(); await loadFacesMeet(); }, 60_000);
 
 /** The one face of `mesh` whose corners all satisfy `on` (and number `corners`, when given). */
 function faceWhere(mesh: HalfEdgeMesh, on: (p: Place) => boolean, corners?: number): string {
@@ -70,6 +72,68 @@ async function leaningBox(open: boolean, flush = false, sideless = false) {
 
 /** Whether every corner is on the floor's side of the box or on it (z ≥ y / 2). */
 const aboveFloor = (mesh: HalfEdgeMesh) => [...mesh.vertices.values()].every((v) => v.position.z >= v.position.y / 2 - 1e-9);
+
+/**
+ * A square pocket in the flat face with corner `at` and sides `u`, `v`, its bottom then
+ * dragged by `by` out through another side: `mesh` runs through itself there, as a scan may.
+ */
+async function pocketThroughSide(mesh: HalfEdgeMesh, ctx: ReturnType<typeof meshVerbContext>, at: P, u: P, v: P, by: number) {
+    const corner = (i: number, j: number): P => [0, 1, 2].map((k) => at[k] + i * u[k] + j * v[k]) as P;
+    const corners: [P, P, P, P] = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+    expect((await draw.rectangle(ctx, { corners })).ok).toBe(true);
+    const mouth = faceWhere(mesh, (p) => corners.some((c) => Math.hypot(p.x - c[0], p.y - c[1], p.z - c[2]) < 1e-9), 4);
+    expect((await offset(ctx, { mode: 'push', faceIds: [mouth], distance: -0.3 })).ok).toBe(true);
+    for (const w of mesh.getFaceVertices(mesh.faces.get(mouth)!)) w.position.x += by;
+    mesh.fromJSON(mesh.toJSON()); // The corners were written past the mesh's own edits: read afresh.
+}
+
+const crossings = (mesh: HalfEdgeMesh) => validateMesh(mesh, undefined, { checkFacesMeet: true }).filter((e) => e.includes('rule 45'));
+
+describe('Offset (push) through its own solid, where the solid already runs through itself elsewhere', () => {
+    it('pushed out: the square on a slot\'s floor joins the slot\'s leaning roof', async () => {
+        /** A bar with a slot along it, the slot's roof leaning; pushed up from the floor, a square meets the roof partway. */
+        const slotted = async (crossed: boolean) => {
+            const mesh = new HalfEdgeMesh(), ctx = meshVerbContext(mesh);
+            const side: P[] = [[0, 0, 0], [4, 0, 0], [4, 0, 3], [0, 0, 3], [0, 0, 2], [3, 0, 1.5], [3, 0, 1], [0, 0, 1], [0, 0, 0]];
+            expect((await draw.line(ctx, { points: side })).ok).toBe(true);
+            expect((await offset(ctx, { mode: 'push', faceIds: [[...mesh.faces.keys()][0]], distance: 2 })).ok).toBe(true);
+            const y = Math.min(...[...mesh.vertices.values()].map((v) => v.position.y));
+            if (crossed) await pocketThroughSide(mesh, ctx, [3.4, y + 0.8, 3], [0.4, 0, 0], [0, 0.4, 0], 0.6);
+            expect((await draw.rectangle(ctx, { corners: [[1, y + 0.8, 1], [1.5, y + 0.8, 1], [1.5, y + 1.2, 1], [1, y + 1.2, 1]] })).ok).toBe(true);
+            return { mesh, ctx, face: faceWhere(mesh, (p) => Math.abs(p.z - 1) < 1e-9 && p.x > 0.9 && p.x < 1.6, 4) };
+        };
+        const bar = await slotted(true), plain = await slotted(false);
+        const before = crossings(bar.mesh);
+        expect(before.length).toBeGreaterThan(0);
+        for (const b of [bar, plain]) {
+            const v0 = computeMassProperties(b.mesh).volume!;
+            const r = await offset(b.ctx, { mode: 'push', faceIds: [b.face], distance: 0.8 });
+            expect(r.ok, JSON.stringify(r.ok ? null : r.error)).toBe(true);
+            expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+            // The square's 0.2 by the height to the roof, 1 - x / 6, or to 0.8 where the roof is higher (x < 1.2).
+            expect(computeMassProperties(b.mesh).volume! - v0).toBeCloseTo(0.4 * (0.2 * 0.8 + 0.3 * (1 - 1.35 / 6)), 9);
+        }
+        expect(crossings(bar.mesh).sort()).toEqual(before.sort());
+        expect(crossings(plain.mesh)).toEqual([]);
+    }, 60_000);
+
+    it('pushed in, on an open box: cut as the box that does not', async () => {
+        const box = await leaningBox(true), plain = await leaningBox(true);
+        await pocketThroughSide(box.mesh, box.ctx, [1.4, 3, 3.5], [0.4, 0, 0], [0, 0.4, 0.2], 0.6);
+        const before = crossings(box.mesh), corners = [...box.mesh.vertices.values()].map((v) => v.position.clone()).filter((p) => p.y > 1);
+        expect(before.length).toBeGreaterThan(0);
+        for (const b of [box, plain]) {
+            const r = await offset(b.ctx, { mode: 'push', faceIds: [b.face], distance: -0.5 });
+            expect(r.ok, JSON.stringify(r.ok ? null : r.error)).toBe(true);
+            expect(validateMesh(b.mesh)).toEqual([]);
+        }
+        // The near end is cut as the plain box's is; at the far end nothing is lost, and nothing new crosses.
+        const near = (mesh: HalfEdgeMesh) => shape(mesh, (cs) => cs.some((p) => p.y > 1 && p.y < 3.9) || cs.every((p) => p.y > 1));
+        expect(near(box.mesh)).toEqual(near(plain.mesh));
+        expect(crossings(box.mesh).filter((c) => !before.includes(c))).toEqual([]);
+        for (const p of corners) expect([...box.mesh.vertices.values()].some((v) => v.position.distanceTo(p) < 1e-9)).toBe(true);
+    }, 60_000);
+});
 
 describe('Offset (push) of a face whose walls run through its own floor', () => {
     it('on an open box: the closed box\'s cut, less the erased end', async () => {

@@ -36,7 +36,7 @@ import type { SkinParams } from './verbs/skinVerb';
 
 describe('kernel API operand types', () => {
     it('OffsetParams is the offset schema\'s input', () => {
-        expectTypeOf<Mutable<Pub.OffsetParams>>().toEqualTypeOf<Omit<z.input<typeof offsetParams>, 'sides'>>();
+        expectTypeOf<Mutable<Pub.OffsetParams>>().toEqualTypeOf<Omit<z.input<typeof offsetParams>, 'sides' | 'miters'>>();
     });
 
     it('each verb\'s public operands are its schema\'s, read-only', () => {
@@ -53,7 +53,7 @@ describe('kernel API operand types', () => {
         expectTypeOf<Mutable<Pub.LoftParams>>().toEqualTypeOf<LoftParams>();
         expectTypeOf<Mutable<Pub.RevolveParams>>().toEqualTypeOf<RevolveParams>();
         expectTypeOf<Mutable<Pub.SkinParams>>().toEqualTypeOf<SkinParams>();
-        expectTypeOf<Mutable<Pub.SweepParams>>().toEqualTypeOf<Omit<PathSweepParams, 'orientation'>>();
+        expectTypeOf<Mutable<Pub.SweepParams>>().toEqualTypeOf<Omit<PathSweepParams, 'orientation' | 'position'>>();
         expectTypeOf<Mutable<Pub.ImprintParams>>().toEqualTypeOf<ImprintIntersectionsParams>();
         expectTypeOf<Mutable<Pub.MergeParams>>().toEqualTypeOf<MergeTrianglesParams>();
         expectTypeOf<Mutable<Pub.DevelopParams>>().toEqualTypeOf<MakeDevelopableParams | TangentDevelopableParams>();
