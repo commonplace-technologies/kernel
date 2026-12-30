@@ -24,13 +24,13 @@
  * a rational parameter, so a sloped line or an arc on it stays fitted
  * (plan 114 (a)).
  */
-import { Vector3 } from '@commonplace-technologies/kernel/step-support';
-import type { ArcCurve, SurfaceTrim } from '@commonplace-technologies/kernel/step-support';
-import type { CircularRailPair } from '@commonplace-technologies/kernel/step-support';
-import { railPairPoint, type RailPairValue } from '@commonplace-technologies/kernel/step-support';
-import { FLOAT64_EPSILON, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { Vector3 } from '../../math/linear/index';
+import type { ArcCurve, SurfaceTrim } from '../../half-edge/EdgeCurve';
+import type { CircularRailPair } from '../../math/RailPairCircular';
+import { railPairPoint, type RailPairValue } from '../../math/RailPairEval';
+import { FLOAT64_EPSILON, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { curveNurbs, evalNurbs, type Nurbs } from './StepNurbs';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '../../math/libm';
 
 /**
  * The exact form of a trim's chart curve on its host, in the host's local

@@ -23,8 +23,8 @@ import { tessellateHalfEdge } from '@commonplace-technologies/kernel/step-suppor
 import { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '@commonplace-technologies/kernel/step-support';
 import { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '@commonplace-technologies/kernel/step-support';
 import { Part21Data, stepBool, stepList, stepReal } from '@commonplace-technologies/kernel/step-support';
-import { BrepGeometry, type SurfaceGeom } from './BrepGeometry';
-import { transformNurbs, type Nurbs } from './StepNurbs';
+import { BrepGeometry, type SurfaceGeom } from '@commonplace-technologies/kernel/step-support';
+import { transformNurbs, type Nurbs } from '@commonplace-technologies/kernel/step-support';
 import { NURBS_COEFFICIENT_MATCH } from '@commonplace-technologies/kernel/step-support';
 import type { ParametricTrimPiece } from '@commonplace-technologies/kernel/step-support';
 import { isNurbsGridKind } from '@commonplace-technologies/kernel/step-support';
