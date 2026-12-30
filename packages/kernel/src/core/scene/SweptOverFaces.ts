@@ -13,10 +13,11 @@
  */
 import { SWEPT_OVER_END_REL } from '../math/tolerances/scene';
 import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
-import type { FacesMeetImpl } from '../half-edge/FacesMeetCore';
+import type { FacesFilled, FacesMeetImpl } from '../half-edge/FacesMeetCore';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { shellBox } from '../half-edge/PushJoinsSolids';
-import { type Box3, Ray, Vector3 } from '../math/linear';
+import { faceSurfaceBoxes } from '../half-edge/WallRayBroadPhase';
+import { Box3, Ray, Vector3 } from '../math/linear';
 import { rayTriangle } from '../math/PinnedThreeMath';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 
@@ -27,11 +28,40 @@ const MOST_TRIANGLES = 8;
 const FROM = [[1 / 3, 1 / 3, 1 / 3], [0.98, 0.01, 0.01], [0.01, 0.98, 0.01], [0.01, 0.01, 0.98]] as const;
 
 /** The three corners of the triangle at `i` of a fill. */
-const cornersAt = (fill: readonly number[], i: number): [Vector3, Vector3, Vector3] =>
+const cornersAt = (fill: ArrayLike<number>, i: number): [Vector3, Vector3, Vector3] =>
     [0, 3, 6].map((k) => new Vector3(fill[i + k], fill[i + k + 1], fill[i + k + 2])) as [Vector3, Vector3, Vector3];
 
 /** The way the triangle on these corners faces (not unit). */
 const facing = ([a, b, c]: readonly [Vector3, Vector3, Vector3]): Vector3 => b.clone().sub(a).cross(c.clone().sub(a));
+
+/** The box of the points of a fill. */
+const fillBox = (fill: ArrayLike<number>): Box3 => {
+    const box = new Box3(), p = new Vector3();
+    for (let i = 0; i + 3 <= fill.length; i += 3) box.expandByPoint(p.set(fill[i], fill[i + 1], fill[i + 2]));
+    return box;
+};
+
+/** Whether `face` may have a point in `box`: `false` only where a box round all of it, its chords too, is clear of that one. */
+function mayReach(face: Face, box: Box3): boolean {
+    const boxes = faceSurfaceBoxes(face);
+    if (!boxes) return true;
+    const all = new Box3();
+    for (const b of boxes) all.expandByPoint(new Vector3(b[0], b[1], b[2])).expandByPoint(new Vector3(b[3], b[4], b[5]));
+    return all.intersectsBox(box);
+}
+
+/** The triangles of a fill with a point in `box`, as far as their own boxes tell. */
+function trianglesIn(tris: ArrayLike<number>, box: Box3): number[] {
+    const [lo, hi] = [box.min.toArray(), box.max.toArray()], kept: number[] = [];
+    for (let k = 0; k + 9 <= tris.length; k += 9) {
+        const clear = [0, 1, 2].some((x) => {
+            const a = tris[k + x], b = tris[k + 3 + x], c = tris[k + 6 + x];
+            return Math.min(a, b, c) > hi[x] || Math.max(a, b, c) < lo[x];
+        });
+        if (!clear) for (let i = k; i < k + 9; i++) kept.push(tris[i]);
+    }
+    return kept;
+}
 
 /**
  * The one shift the push of `topId` by `distance` moved all of it by, its box before the push `startBox`; `null` where
@@ -46,11 +76,13 @@ export function movedAsOne(mesh: HalfEdgeMesh, topId: string, distance: number, 
 
 /**
  * A face of `among` that the push of `topId` by `distance` took it over, or
- * `null`; `startBox` is the face's box before the push, `beside` its walls and neighbors.
+ * `null`; `startBox` is the face's box before the push, `beside` its walls and neighbors,
+ * `fills` those rule 45 has just read faces of `mesh` in.
  * @internal
  */
-export function sweptOverFace(mesh: HalfEdgeMesh, meet: FacesMeetImpl, topId: string, distance: number, startBox: Box3, among: ReadonlySet<string>, beside: readonly string[]): string | null {
-    const top = mesh.faces.get(topId), fill = top && faceFillTriangles(mesh, top);
+export function sweptOverFace(mesh: HalfEdgeMesh, meet: FacesMeetImpl, topId: string, distance: number, startBox: Box3, among: ReadonlySet<string>, beside: readonly string[], fills: FacesFilled): string | null {
+    const fillOf = (face: Face): ArrayLike<number> | null => fills.get(face.id) ?? faceFillTriangles(mesh, face);
+    const top = mesh.faces.get(topId), fill = top && fillOf(top);
     const walls = new Set(beside), near = SWEPT_OVER_END_REL * Math.abs(distance);
     // A sheet given thickness keeps a face where it was, on which the push began: a steep one's chords can stand well short
     // of the pushed one's. Pushed in, it is `topId` that stays, and there is nothing to read back from it.
@@ -58,14 +90,19 @@ export function sweptOverFace(mesh: HalfEdgeMesh, meet: FacesMeetImpl, topId: st
         const box = shellBox(mesh, new Set([id]));
         return box.min.distanceTo(startBox.min) <= near && box.max.distanceTo(startBox.max) <= near;
     };
-    const others = [...among].filter((id) => id !== topId && !walls.has(id) && !asAtStart(id));
-    if (!top || !fill || others.length === 0 || asAtStart(topId)) return null;
+    if (!top || !fill) return null;
+    // Every ray runs back from the pushed face by the length of the push: nothing clear of that box is met.
+    const reach = fillBox(fill).expandByScalar(Math.abs(distance) + 2 * near);
+    const reached = (id: string): boolean => { const face = mesh.faces.get(id); return !!face && mayReach(face, reach); };
+    const others = [...among].filter((id) => id !== topId && !walls.has(id) && reached(id) && !asAtStart(id));
+    if (others.length === 0 || asAtStart(topId)) return null;
     // One shift for all of it, or each point along its own normal.
     const shift = movedAsOne(mesh, topId, distance, startBox);
-    const targets = [...others, ...walls].flatMap((id) => {
-        const face = mesh.faces.get(id), tris = face && faceFillTriangles(mesh, face);
-        return face && tris ? [{ face, tris }] : [];
+    const targets = [...others, ...[...walls].filter(reached)].flatMap((id) => {
+        const face = mesh.faces.get(id), whole = face && fillOf(face), tris = whole ? trianglesIn(whole, reach) : [];
+        return face && tris.length > 0 ? [{ face, tris }] : [];
     });
+    if (!targets.some(({ face }) => !walls.has(face.id))) return null;
     const stride = 9 * Math.max(1, Math.ceil(fill.length / 9 / MOST_TRIANGLES)), met = new Vector3();
     for (let n = 0; n < fill.length + stride - 9; n += stride) {
         const corners = cornersAt(fill, Math.min(n, fill.length - 9)), [a, b, c] = corners, normal = facing(corners);

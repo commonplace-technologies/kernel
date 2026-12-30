@@ -23,12 +23,18 @@ import { kernelPart } from '../kernelPart';
 export type FacesMet = Map<string, { read: number; reached: number }>;
 
 /**
+ * The fill each face was read in, by id, for a caller that reads the same faces next.
+ * @internal
+ */
+export type FacesFilled = Map<string, ArrayLike<number>>;
+
+/**
  * What `FacesMeet.ts` provides.
  * @internal
  */
 export interface FacesMeetImpl {
     /** Rule 45's messages, one per pair of faces that share no edge and pass through each other. */
-    checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet }): string[];
+    checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet; fills?: FacesFilled }): string[];
     /** Whether faces of `mesh` pass through each other that did not in the mesh `start` gives. */
     crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh): boolean;
     /** How far `point`, on `face`'s fill, strays from its surface; `null` where that cannot be read. */

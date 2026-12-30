@@ -42,7 +42,7 @@ import { distanceToRailSurface } from './RailSurfaceDistance';
 import { trianglesCross } from './SurfaceSelfCrossing';
 import { vertexTolerance } from './TouchBand';
 import { LINEAR_REL, relativeCoincidenceTolerance, scaleFor } from '../math/ScaleRelativeTolerance';
-import { registerFacesMeetImpl, type FacesMeetImpl, type FacesMet } from './FacesMeetCore';
+import { registerFacesMeetImpl, type FacesMeetImpl, type FacesFilled, type FacesMet } from './FacesMeetCore';
 
 /** Where a triangle's sag is read: its centroid and its sides' midpoints, as barycentric weights. */
 const SAG_SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]] as const;
@@ -219,10 +219,10 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
  * Rule 45: every pair of faces of one shell of `mesh` that share no edge
  * and pass through each other, one message each. `faces`: only pairs of
  * these faces are read (a push reads the faces near what it swept).
- * `met`, when given, gets each face of a crossing ({@link FacesMet}).
+ * `met`, when given, gets each face of a crossing ({@link FacesMet}), and `fills` the fill of each face read.
  * @internal
  */
-export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet } = {}): string[] {
+export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet; fills?: FacesFilled } = {}): string[] {
     return crossingPairs(mesh, opts).map(([f, g]) => `Faces ${f} and ${g}: share no edge and pass through each other (rule 45)`);
 }
 
@@ -243,7 +243,7 @@ export function crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh): bool
 }
 
 /** The ids of each pair of faces {@link checkFacesMeet} names. */
-function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet }): [string, string][] {
+function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet; fills?: FacesFilled }): [string, string][] {
     const positions = [...mesh.vertices.values()].map((v) => v.position);
     if (positions.length === 0) return [];
     // A loop, not a spread: a spread over every vertex overflows the call stack on a large model.
@@ -264,7 +264,9 @@ function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: Readon
         } catch {
             r = null;
         }
-        if (r) reads.push(r);
+        if (!r) continue;
+        reads.push(r);
+        opts.fills?.set(face.id, r.tris);
     }
     // Shells: faces joined across edges that two faces use, no more. A
     // sheet standing on an edge (a fin, a skin joined to a solid) is a

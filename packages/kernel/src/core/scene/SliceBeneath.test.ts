@@ -107,3 +107,14 @@ describe('past a chamfer and a riser', () => {
         carve.mockRestore();
     });
 });
+
+describe('a ledge with a wall standing above it', () => {
+    it('is told from the edges alone, before anything is cut', () => {
+        const mesh = bar([[0, 0], [6, 0], [6, 4], [3, 4], [3, 6], [0, 6]], { after: -1, center: [0, 0], turn: 1 });
+        const cut = vi.spyOn(HalfEdgeMesh.prototype, 'clone');
+        try {
+            expect(sliceBeneath(mesh, topOf(mesh), -1)).toBe(false);
+            expect(cut).not.toHaveBeenCalled();
+        } finally { cut.mockRestore(); }
+    });
+});

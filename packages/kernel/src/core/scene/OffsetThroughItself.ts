@@ -30,7 +30,7 @@ import { turnedEndSweep } from '../half-edge/ClosedBandPastReach';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
 import { facesThePushSwept, putSolidsBack, sheetFacesThePushSwept } from '../half-edge/PushJoinsSolids';
-import { facesMeetImplOrNull, type FacesMet } from '../half-edge/FacesMeetCore';
+import { facesMeetImplOrNull, type FacesFilled, type FacesMet } from '../half-edge/FacesMeetCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
@@ -91,11 +91,11 @@ export function pushThroughItself(
     if (laid && !(meet && swept)) return invalidPush(mesh, input, laid);
     if (!meet) return { kind: 'clear' };
     if (!swept) return sheetThroughItself(mesh, input, topId, startBox, meet, carver, apply);
-    const met: FacesMet = new Map();
-    const crossings = [...meet.checkFacesMeet(mesh, { faces: swept, met }), ...(laid ? [laid] : [])];
+    const met: FacesMet = new Map(), fills: FacesFilled = new Map();
+    const crossings = [...meet.checkFacesMeet(mesh, { faces: swept, met, fills }), ...(laid ? [laid] : [])];
     const beside = facesBeside(mesh, topId);
     if (crossings.length === 0) {
-        const over = sweptOverFace(mesh, meet, topId, input.distance, startBox, swept, beside);
+        const over = sweptOverFace(mesh, meet, topId, input.distance, startBox, swept, beside, fills);
         if (!over) return { kind: 'clear' };
         crossings.push(`Face ${topId}: pushed over face ${over} of its own solid`);
     }

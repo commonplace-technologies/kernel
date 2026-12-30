@@ -12,7 +12,7 @@
  * @internal
  */
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
-import { HalfEdgeMesh, type Face, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
@@ -87,6 +87,32 @@ function cornerStandsOut(mesh: HalfEdgeMesh, pushed: Face, height: (p: Vector3) 
     });
 }
 
+/**
+ * Whether edges that stay above `depth` (negative) lead from the `pushed` face
+ * to a corner higher than it: nothing cuts them, so the piece above that depth
+ * goes on above the face and {@link sliceBeneath} would give it up.
+ */
+function goesOnAbove(mesh: HalfEdgeMesh, pushed: Face, height: (p: Vector3) => number, depth: number, near: number): boolean {
+    const from = new Map<Vertex, HalfEdge[]>();
+    for (const h of mesh.halfEdges.values()) {
+        const start = h.twin?.vertex, out = start && from.get(start);
+        if (out) out.push(h);
+        else if (start) from.set(start, [h]);
+    }
+    const queue = [...mesh.getFaceVertices(pushed, 'outer')], seen = new Set(queue);
+    for (const v of queue) {
+        for (const h of from.get(v) ?? []) {
+            const at = height(h.vertex.position);
+            if (seen.has(h.vertex) || at <= depth + near) continue;
+            if (h.curve.type !== 'line' && densifiedLoop(mesh, [h]).some((p) => height(p) <= depth + near)) continue;
+            if (at > near) return true;
+            seen.add(h.vertex);
+            queue.push(h.vertex);
+        }
+    }
+    return false;
+}
+
 /** The angle from `a` round to `b`, both square to the unit `about`, counterclockwise: 0 to a full turn. */
 function turnFrom(a: Vector3, b: Vector3, about: Vector3): number {
     const angle = libm.atan2(new Vector3().crossVectors(a, b).dot(about), a.dot(b));
@@ -156,7 +182,7 @@ export function sliceBeneath(mesh: HalfEdgeMesh, face: Face, distance: number): 
     let size = 0;
     for (const v of mesh.vertices.values()) size = Math.max(size, v.position.distanceTo(at));
     const near = APPROXIMATION_REL * size;
-    if (cornerStandsOut(mesh, face, height, distance, n, near)) return false;
+    if (goesOnAbove(mesh, face, height, distance, near) || cornerStandsOut(mesh, face, height, distance, n, near)) return false;
     const u = new Vector3(Math.abs(n.x) < Math.SQRT1_2 ? 1 : 0, Math.abs(n.x) < Math.SQRT1_2 ? 0 : 1, 0).cross(n).normalize().multiplyScalar(4 * size);
     const v = new Vector3().crossVectors(n, u);
     const middle = at.clone().addScaledVector(n, distance), beneath = new HalfEdgeMesh();
