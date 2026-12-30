@@ -406,7 +406,7 @@ export interface SkinValue {
 export interface SweepParams {
     /** The profile face; it becomes the solid's start. */
     readonly profileFaceId: string;
-    /** Half-edge ids of one open chain of free wire edges, in any order; consumed. */
+    /** Half-edge ids of one chain of free wire edges, in any order; consumed. A closed loop sweeps a ring with no end caps. */
     readonly pathEdgeIds: readonly string[];
 }
 
