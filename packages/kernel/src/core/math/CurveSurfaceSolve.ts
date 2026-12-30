@@ -51,6 +51,7 @@ import { projectToSurface } from './SurfaceProjection';
 import { railDerivativeOf } from './RailDerivatives';
 import { closedFormReadsInto } from './RailPairEvalInto';
 import { decidedBernsteinRoots, evalBernstein } from './BernsteinEval';
+import { crossingsIn, dedupePoints, samePointSets, widthOf } from './CurveSurfacePoints';
 import { netExtents } from './PatchNetExtents';
 import { homDeriv, homPoint, solve3 } from './HomBezierEval';
 import { boxesOverlap as boxesMeet } from './BoxPairs'; import * as libm from './fdlibm';
@@ -1247,26 +1248,6 @@ function subdivideOnce(curve: CurveEval, surf: SurfaceEval, tol: number, leaf: n
 }
 
 /**
- * One point per place: two converged points closer than a fraction of the
- * scale are one (the tangent ones within `√tol`, as their position is only
- * known to that).
- * @internal
- */
-export function dedupePoints(points: CurveSurfacePoint[], scale: number): CurveSurfacePoint[] {
-    const sorted = points.slice().sort((p, q) => p.t - q.t);
-    const out: CurveSurfacePoint[] = [];
-    for (const p of sorted) {
-        const near = out.find((q) => {
-            const r = (p.tangent && q.tangent ? TOLERANCES.curveSurfaceTangentMergeRel : TOLERANCES.curveSurfacePointMergeRel) * scale;
-            return q.point.distanceTo(p.point) <= r;
-        });
-        if (!near) { out.push(p); continue; }
-        if (p.residual < near.residual) Object.assign(near, p);
-    }
-    return out;
-}
-
-/**
  * The generic curve × surface solve (ADR-108 D2): recursive subdivision
  * for topology, Newton's method for points, at two resolutions that must
  * agree on the count (at most four refinements). Leaves are sized from the
@@ -1290,6 +1271,12 @@ export function genericCurveSurface(curve: CurveEval, surf: SurfaceEval, tol: nu
             break;
         }
     }
+    // A long narrow wall's two crossings can lie in one leaf at both sizes: the count is asked at the wall's width too.
+    const width = Math.max(widthOf(surf), tol);
+    if (certified && width < leafRel * small * 8) {
+        const fine = subdivideOnce(curve, surf, tol, width / 16, scale);
+        if (fine.complete && crossingsIn(fine.points) > crossingsIn(cur.points)) cur = fine;
+    }
     const { points, overlaps } = splitOverlaps(curve, surf, cur.points, tol);
     // Stretches that meet are one.
     const joined: Array<[number, number]> = [];
@@ -1299,16 +1286,6 @@ export function genericCurveSurface(curve: CurveEval, surf: SurfaceEval, tol: nu
         else joined.push([o[0], o[1]]);
     }
     return { points, overlaps: joined, certified };
-}
-
-function samePointSets(a: readonly CurveSurfacePoint[], b: readonly CurveSurfacePoint[], scale: number): boolean {
-    // A tangent stretch (an overlap) yields one point per leaf, so its
-    // count follows the resolution; compare transversal points only, and
-    // whether tangent contact was seen at all.
-    const ta = a.filter((p) => !p.tangent), tb = b.filter((p) => !p.tangent);
-    if (ta.length !== tb.length) return false;
-    if ((a.length > ta.length) !== (b.length > tb.length)) return false;
-    return ta.every((p) => tb.some((q) => q.point.distanceTo(p.point) <= TOLERANCES.curveSurfaceAgreementRel * scale));
 }
 
 /** Is the curve's point at `t` within `tol` of the surface's domain (seeded near `seed`)? */
