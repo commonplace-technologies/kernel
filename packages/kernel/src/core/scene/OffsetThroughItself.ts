@@ -73,7 +73,8 @@ export type ThroughItself =
  * through its own solid; else the mesh is rebuilt from the start as the
  * solid joined with or cut by the slab (`rebuilt`), or restored to the
  * start (`refused`, `loading`). `apply` is the push itself, run on the
- * face's lone copy for its slab.
+ * face's lone copy for its slab. `laid`, where the push left faces on each
+ * other (a slot closed exactly), says so: never `clear` then.
  * @internal
  */
 export function pushThroughItself(
@@ -83,13 +84,15 @@ export function pushThroughItself(
     startBox: Box3,
     carver: () => CarverOrLoading,
     apply: (sheet: HalfEdgeMesh, input: FaceOffsetInput, env: OffsetNoticeEnv) => FaceOffsetApplied,
+    laid?: string,
 ): ThroughItself {
     const meet = facesMeetImplOrNull();
-    if (!meet) return { kind: 'clear' };
     const swept = facesThePushSwept(mesh, topId, startBox);
+    if (laid && !(meet && swept)) return invalidPush(mesh, input, laid);
+    if (!meet) return { kind: 'clear' };
     if (!swept) return sheetThroughItself(mesh, input, topId, startBox, meet, carver, apply);
     const met: FacesMet = new Map();
-    const crossings = meet.checkFacesMeet(mesh, { faces: swept, met });
+    const crossings = [...meet.checkFacesMeet(mesh, { faces: swept, met }), ...(laid ? [laid] : [])];
     const beside = facesBeside(mesh, topId);
     if (crossings.length === 0) {
         const over = sweptOverFace(mesh, meet, topId, input.distance, startBox, swept, beside);
@@ -102,17 +105,15 @@ export function pushThroughItself(
     // Faces that crossed before the push: not this push's doing.
     const before = new Set([...swept].filter((id) => mesh.faces.has(id)));
     if (meet.checkFacesMeet(mesh, { faces: before }).length > 0) {
+        if (laid) return invalidPush(mesh, input, laid);
         restoreStart(mesh, after);
         return { kind: 'clear' };
     }
-    const refused = (): ThroughItself => {
-        const why = invalidResultRefusal(mesh, input.faceId, crossings);
-        return { kind: 'refused', code: why.code, message: why.message, detail: `(${crossings[0]})` };
-    };
+    const refused = () => invalidPush(mesh, input, crossings[0], crossings);
     // An outward push whose union with the slab the exact Boolean declines: the refusal
     // the freeform shift gives for the same decline (ABC 00067941, a thread's flank face
     // pushed out through the next turn), not an invalid result.
-    const notJoined = (why?: string): ThroughItself => input.distance > 0
+    const notJoined = (why?: string): ThroughItself => input.distance > 0 && !laid
         ? {
             kind: 'refused', code: 'meets-wall', message: sentences(say('meets-wall#fuse', { beside: 'through' })),
             detail: `(${crossings[0]}${why ? `; ${why}` : ''})`,
@@ -156,6 +157,13 @@ export function pushThroughItself(
     }
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
     return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
+}
+
+/** The mesh at its start again, and the push refused for the invalid result `errors` tell of. */
+function invalidPush(mesh: HalfEdgeMesh, input: FaceOffsetInput, first: string, errors: readonly string[] = [first]): ThroughItself {
+    restoreStart(mesh, input.startState);
+    const why = invalidResultRefusal(mesh, input.faceId, errors);
+    return { kind: 'refused', code: why.code, message: why.message, detail: `(${first})` };
 }
 
 /**

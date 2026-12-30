@@ -41,7 +41,7 @@ function plate(slot: readonly Corner[]): HalfEdgeMesh {
 
 describe('a side of a slot pulled across it', () => {
     it.each([
-        ['the slot', SLOT, 0.5], ['the slot', SLOT, 1.5], ['the slot', SLOT, 2.1], ['the slot', SLOT, 4], ['the slot', SLOT, 6.5],
+        ['the slot', SLOT, 0.5], ['the slot', SLOT, 1.5], ['the slot', SLOT, 2], ['the slot', SLOT, 2.1], ['the slot', SLOT, 4], ['the slot', SLOT, 6.5],
         ['one with a longer far side', LONGER, 1.5], ['one with a longer far side', LONGER, 2], ['one with a longer far side', LONGER, 4],
     ] as const)('of %s (%#)', async (_name, slot, distance) => {
         const mesh = plate(slot), empty = 144 - computeSignedVolume(mesh);
