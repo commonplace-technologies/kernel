@@ -18,6 +18,7 @@ with no native code and no server:
   `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
   triangle mesh came from recovered, and `paperFit` from a mesh to paper
   pieces), `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
+  in and out), `@commonplace-technologies/kernel-3dm` (Rhino `.3dm`,
   in and out), `@commonplace-technologies/kernel-3mf` (3MF out, for
   3D printing) and `@commonplace-technologies/kernel-gltf` (glTF out, for
   the web, AR and renderers).
@@ -80,6 +81,7 @@ from its test corpus today:
 [FOLD](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md),
 [STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md),
 [DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md),
+[3DM](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3dm/EXPECTATIONS.md),
 [3MF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3mf/EXPECTATIONS.md),
 [glTF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-gltf/EXPECTATIONS.md) and
 [LandXML](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-civil/EXPECTATIONS.md).

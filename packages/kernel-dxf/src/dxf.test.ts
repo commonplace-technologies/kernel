@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HalfEdgeMesh, type Face } from '@commonplace-technologies/kernel/step-support';
-import type { BezierCurve } from '@commonplace-technologies/kernel/step-support';
+import type { BezierCurve } from '../../kernel/src/core/half-edge/EdgeCurve';
 import { makeTangentDevelopableFace } from '../../kernel/src/core/half-edge/CurvedSurfaceBuilders';
 import { loadDevelopedArcEvaluator } from '../../kernel/src/core/half-edge/DevelopedArcCore';
 import { revolveOpenProfile } from '../../kernel/src/core/half-edge/Revolve';

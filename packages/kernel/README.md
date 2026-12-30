@@ -188,7 +188,8 @@ Other formats are in add-ons, each a package of its own:
 `@commonplace-technologies/kernel-fold` (FOLD),
 `@commonplace-technologies/kernel-stl` (STL, and `paperFit` from a
 triangle mesh to paper pieces), `@commonplace-technologies/kernel-dxf`
-(DXF), `@commonplace-technologies/kernel-3mf` (3MF export) and
+(DXF), `@commonplace-technologies/kernel-3dm` (Rhino `.3dm`),
+`@commonplace-technologies/kernel-3mf` (3MF export) and
 `@commonplace-technologies/kernel-gltf` (glTF export).
 `@commonplace-technologies/kernel-civil` evaluates road and rail
 alignments, and `@commonplace-technologies/kernel-mcp` lets an AI agent

@@ -130,6 +130,20 @@ export const CORE_EN = {
 
     // Mesh readers' bad input.
     'unreadable#stl-no-area': { message: 'The STL file holds no triangles with area.' },
+    'unreadable#3dm-not-3dm': { message: 'The file is not a Rhino .3dm file: it does not start with "3D Geometry File Format".' },
+    'unreadable#3dm-unparsed': {
+        message: 'rhino3dm could not read the file: {$why}',
+        note: 'why: rhino3dm\'s own words, in English.',
+        params: { why: 'text' },
+    },
+    'rejected#3dm-no-bodies': {
+        message: 'The file holds no surfaces, polysurfaces, extrusions or meshes to read as bodies, only {$what}.',
+        note: 'what: the kinds the file holds, such as "curves and SubD objects", in English.',
+        params: { what: 'text' },
+    },
+    'rejected#3dm-empty': {
+        message: 'The file holds no objects.',
+    },
     'invalid-mesh#point-not-finite': { message: 'Point {$index :integer} is not finite.', params: { index: 'number' } },
     'invalid-mesh#seam-cost': {
         message: 'seamCost has {$given :integer} entries; the mesh has {$sides :integer} triangle sides.',

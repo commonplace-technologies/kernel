@@ -1,0 +1,47 @@
+{
+  "name": "@commonplace-technologies/kernel-3dm",
+  "version": "0.2.1-pre.0",
+  "description": "Rhino .3dm import and export for @commonplace-technologies/kernel: NURBS faces, trims and blocks read into kernel bodies, and bodies written as Breps with their exact surfaces, through McNeel's rhino3dm.",
+  "keywords": [
+    "3dm",
+    "Rhino",
+    "openNURBS",
+    "NURBS",
+    "paper surfaces"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/commonplace-technologies/kernel.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "**/*.js",
+    "types/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./types/index.d.ts",
+  "peerDependencies": {
+    "@commonplace-technologies/kernel": "0.2.1-pre.0"
+  },
+  "dependencies": {
+    "rhino3dm": "9.2.0"
+  }
+}

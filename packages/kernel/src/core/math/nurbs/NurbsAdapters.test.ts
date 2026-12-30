@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../linear';
 import { decomposeNurbsToRationalBeziers } from '../NurbsMath';
 import { decomposeCubicReference } from '../NurbsMath.reference.testutil';
-import { evalNurbs, type Nurbs } from '../../../../../kernel-step/src/StepNurbs';
+import { evalNurbs, type Nurbs } from '../../io/brep/StepNurbs';
 import { curveDerivs, insertKnot } from './NurbsCore';
 
 function rng(seed: number): () => number {
