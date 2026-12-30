@@ -65,7 +65,9 @@ an AI agent use them:
   ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
   path alignments as IFC 4.3 states them (straights, arcs and transition
   curves, the vertical profile and cant), evaluated exactly, so a building
-  can be designed against its site.
+  can be designed against its site. It reads LandXML terrain surfaces,
+  alignments and survey points
+  ([what to expect](packages/kernel-civil/EXPECTATIONS.md)).
 - `@commonplace-technologies/kernel-mcp`
   ([`packages/kernel-mcp/src/`](packages/kernel-mcp/README.md)): an MCP server, so an
   agent such as Claude can build a model with the kernel's verbs, look at

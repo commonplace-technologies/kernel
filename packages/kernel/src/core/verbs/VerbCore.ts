@@ -470,6 +470,11 @@ export interface VerbSpec<T, C extends string = string, P = undefined> {
      */
     check?: () => P;
     body: VerbBody<T, P>;
+    /**
+     * Notices read off what the committed step made, its imprint included
+     * (a draw verb's `point-touch`). Reads the model, never changes it.
+     */
+    notice?: (created: VerbEntityIds) => VerbNotice | null;
 }
 
 /**
@@ -614,7 +619,10 @@ function runVerbBody<T, C extends string, P>(
     if (committed && committed !== previous) step.delta = deltaOf(committed);
     const done = (): VerbResult<T, C | GeneralRefusalCode> => {
         if (mesh) noteUncheckedCommit(mesh, notify);
-        return { ok: true, value: outcome.value, notices, ...diff(before, mesh), became: becameNothing() };
+        const changes = diff(before, mesh);
+        const after = spec.notice?.(changes.created);
+        if (after) notify(after);
+        return { ok: true, value: outcome.value, notices, ...changes, became: becameNothing() };
     };
     if (!imprint || !mesh) return done();
     // The step has committed: from here on nothing may load, and nothing

@@ -25,7 +25,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { sweptBesideRoundWall } from './BesideRoundWall';
 import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
-import { edgesStandSquare, facesAlike, facesStandSquare, wallsStandSquare } from './OffsetFaceWalls';
+import { edgesStandSquare, facesAlike, facesStandSquare, nearlyLevelBeside, wallsStandSquare } from './OffsetFaceWalls';
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
 import { growWithHoles } from './HoledGrowth';
 import { partBehind } from './PushToBackFace';
@@ -67,21 +67,26 @@ export function slidePastEvent(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePl
 
 /**
  * The push of a flat face whole round an axis (a rod's end, a tube's) by
- * `distance`, past the first event of its slide: what it sweeps between the
+ * `distance`, past the first event of its slide or to where its outline runs into a hole in it: what it sweeps between the
  * cones and cylinders beside it is cut away or joined on, to the circle or the
- * point it narrows to and no farther. `null`, the mesh untouched, where it is
+ * point it narrows to and no farther. A hole off the axis goes on up through a
+ * pull (a flange's bolt holes, ABC 00069769). `null`, the mesh untouched, where it is
  * no such face, or that is not built exactly.
  * @internal
  */
 export function pushTurnedEndPast(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): 'done' | 'refused' | null {
-    const swept = onClosedSolid(mesh, face.id) ? turnedEndSweep(mesh, face, distance) : null;
+    const holes: HalfEdge[] = [];
+    const swept = onClosedSolid(mesh, face.id) ? turnedEndSweep(mesh, face, distance, holes) : null;
     if (!swept) return null;
+    const kept = holes.length === 0 ? [] : loopsKept(mesh, face, distance).filter((i) => holes.includes(face.innerLoops[i]));
+    if (!kept.every((i) => edgesStandSquare(mesh, face, i))) return null;
     if ('meetAt' in swept) {
         refuseSaid(env, 'too-far', offsetSaid('offset/past-line', { limit: swept.meetAt }, env.formatDistance), [Math.sign(distance) * swept.meetAt]);
         return 'refused';
     }
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
     if (!drill || !swept.less.every((part) => drill.carveCutterExactly(swept.whole, part) === null)) return null;
+    if (!clearOfLoops(mesh, swept.whole, flatFaceNormal(mesh, face)!.normalize(), distance, kept.map((i) => face.innerLoops[i]))) return null;
     return (distance < 0 ? drill.carveCutterExactly(mesh, swept.whole) : drill.fuseSolidExactly(mesh, swept.whole)) === null ? 'done' : null;
 }
 
@@ -91,10 +96,10 @@ export function pushTurnedEndPast(mesh: HalfEdgeMesh, face: Face, distance: numb
  * and is cut away by a push past its floor (DeepCAD 0009-00097593). `null`, the mesh untouched, where it is no such face, or that is not built exactly.
  * @internal
  */
-export function pushBesideRoundWallPast(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): 'done' | 'refused' | null {
+export function pushBesideRoundWallPast(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv, level = false): 'done' | 'refused' | null {
     const kept = loopsKept(mesh, face, distance);
     if (!kept.every((i) => edgesStandSquare(mesh, face, i))) return null;
-    const swept = sweptBesideRoundWall(mesh, face, distance, true);
+    const swept = sweptBesideRoundWall(mesh, face, distance, true, level);
     if (!swept || !onClosedSolid(mesh, face.id)) return null;
     if ('meetAt' in swept) {
         refuseSaid(env, 'too-far', offsetSaid('offset/past-line', { limit: swept.meetAt }, env.formatDistance), [Math.sign(distance) * swept.meetAt]);
@@ -103,6 +108,17 @@ export function pushBesideRoundWallPast(mesh: HalfEdgeMesh, face: Face, distance
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
     if (!clearOfLoops(mesh, swept.solid, flatFaceNormal(mesh, face)!.normalize(), distance, kept.map((i) => face.innerLoops[i]))) return null;
     return drill && (distance < 0 ? drill.carveCutterExactly(mesh, swept.solid) : drill.fuseSolidExactly(mesh, swept.solid)) === null ? 'done' : null;
+}
+
+/**
+ * The push into its part of a flat face between a round wall and a flat one within a degree of level with it: round the one, and cut
+ * straight beside the other at any depth, as between square walls (decision 2026-12-28; ABC 00067494). Whether it was made, a
+ * refusal said with the mesh untouched, or `null` where it is no such face, or that is not built exactly.
+ * @internal
+ */
+export function pushBesideRoundAndLevel(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): boolean | null {
+    const pushed = distance < 0 && nearlyLevelBeside(mesh, face, false) ? pushBesideRoundWallPast(mesh, face, distance, env, true) : null;
+    return pushed && pushed === 'done';
 }
 
 /**

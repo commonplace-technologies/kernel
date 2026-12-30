@@ -103,10 +103,11 @@ function publicConflict(c: ModelMergeConflict): MergeConflict {
 function modelOf(mesh: SavedMeshForm, mine: MeshDocument, merged: MeshMerged): Model | null {
     const loaded = loadModel({ format: MESH_DOCUMENT_FORMAT, formatVersion: mine.formatVersion, ...(mine.tolerances ? { tolerances: mine.tolerances } : {}), mesh });
     if (!loaded.ok) return null;
-    const history = historyOf(meshOf(loaded.model));
+    const own = meshOf(loaded.model);
+    const history = historyOf(own);
     const became = diffSavedModels(mine.mesh as SavedMeshForm, mesh).became;
-    history.continueSince(merged.mine, became, merged.ran);
-    history.setMergedAtBase(merged);
+    history.continueSince(own, merged.mine, became, merged.ran);
+    history.setMergedAtBase(own, merged);
     return loaded.model;
 }
 

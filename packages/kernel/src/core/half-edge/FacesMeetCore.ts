@@ -10,7 +10,8 @@
  *
  * @module
  */
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Vector3 } from '../math/linear';
+import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { kernelPart } from '../kernelPart';
 
 /**
@@ -28,6 +29,10 @@ export type FacesMet = Map<string, { read: number; reached: number }>;
 export interface FacesMeetImpl {
     /** Rule 45's messages, one per pair of faces that share no edge and pass through each other. */
     checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet }): string[];
+    /** Whether faces of `mesh` pass through each other that did not in the mesh `start` gives. */
+    crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh): boolean;
+    /** How far `point`, on `face`'s fill, strays from its surface; `null` where that cannot be read. */
+    strayAt(mesh: HalfEdgeMesh, face: Face, point: Vector3): number | null;
 }
 
 let registered: FacesMeetImpl | null = null;

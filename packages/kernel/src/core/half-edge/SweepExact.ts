@@ -151,7 +151,10 @@ export function planExactSweep(
     // Placed where it stands: never along chords.
     if (opts.placed && curvedProfile && path.some((h) => h.curve.type !== 'line' && h.curve.type !== 'arc')) return null;
     const up = opts.placed?.up;
-    const stations = (curvedProfile ? null : planPathStations(path, frameMode, { exactCurves: true, up })) ?? (opts.placed ? null : planPathStations(path, frameMode));
+    // A curved profile placed where it stands takes a path of lines and
+    // arcs only (above), which the stations carry exactly.
+    const stations = (curvedProfile ? null : planPathStations(path, frameMode, { exactCurves: true, up }))
+        ?? (opts.placed ? (curvedProfile ? planPathStations(path, frameMode, { up }) : null) : planPathStations(path, frameMode));
     if (!stations) return null;
     const basis = opts.placed?.basis ?? profileBasisOf(mesh, profileFace);
     if (!basis) return null;

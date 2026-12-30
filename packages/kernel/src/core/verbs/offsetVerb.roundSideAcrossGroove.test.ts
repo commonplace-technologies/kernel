@@ -23,12 +23,12 @@ const block = (): HalfEdgeMesh => {
     addCuboidShell(mesh, { min: new Vector3(-12, -12, 0), max: new Vector3(12, 12, 3) });
     return mesh;
 };
-/** The part of a ring between radius `r0` and `r1` that runs `turn` from the angle `from`, from z = 2 to z = `top`. */
-function ring(r0: number, r1: number, from: number, turn: number, top: number): HalfEdgeMesh {
+/** The part of a ring between radius `r0` and `r1` that runs `turn` from the angle `from` (its outside `turn1` from `from1`), from z = 2 to z = `top`. */
+function ring(r0: number, r1: number, from: number, turn: number, top: number, from1 = from, turn1 = turn): HalfEdgeMesh {
     const at = (r: number, a: number): Vector3 => new Vector3(r * Math.cos(a), r * Math.sin(a), top);
     const arc = (radius: number, startAngle: number, sweepAngle: number): EdgeCurveJSON => ({ type: 'arc', center: [0, 0, top], normal: [0, 0, 1], radius, startAngle, sweepAngle, refAxis: [1, 0, 0] });
     const mesh = new HalfEdgeMesh();
-    addCurvedPolygonPrismShell(mesh, [at(r1, from), at(r1, from + turn), at(r0, from + turn), at(r0, from)], [arc(r1, from, turn), { type: 'line' }, arc(r0, from + turn, -turn), { type: 'line' }], top - 2, { reverseWinding: true });
+    addCurvedPolygonPrismShell(mesh, [at(r1, from1), at(r1, from1 + turn1), at(r0, from + turn), at(r0, from)], [arc(r1, from1, turn1), { type: 'line' }, arc(r0, from + turn, -turn), { type: 'line' }], top - 2, { reverseWinding: true });
     return mesh;
 }
 function combined(a: HalfEdgeMesh, b: HalfEdgeMesh, op: 'union' | 'difference'): HalfEdgeMesh {
@@ -62,13 +62,14 @@ async function pulled(mesh: HalfEdgeMesh, distance: number): Promise<number> {
 }
 
 describe('the inner side of a groove three quarters of a turn long, an arrowhead at either end', () => {
-    /** Where the side ends: the circle of radius 5 and the arrowhead's line x = LEAN (y - 5.5). */
-    const from = ((): number => {
-        const m = LEAN, y = (5.5 * m * m + Math.sqrt((1 + m * m) * 25 - (5.5 * m) ** 2)) / (1 + m * m);
+    /** Where the side ends once its radius is `r`: that circle and the arrowhead's line x = LEAN (y - 5.5). */
+    const from = (r: number): number => {
+        const m = LEAN, y = (5.5 * m * m + Math.sqrt((1 + m * m) * r * r - (5.5 * m) ** 2)) / (1 + m * m);
         return Math.atan2(y, m * (y - 5.5));
-    })();
-    /** The groove less what the side sweeps, out to `r`. */
-    const joined = (mesh: HalfEdgeMesh, r: number): number => volume(combined(mesh, ring(5, r, from, 2.5 * Math.PI - 2 * from, 3), 'union'));
+    };
+    const turn = (r: number): number => 2.5 * Math.PI - 2 * from(r);
+    /** The groove less what the side sweeps, out to `r`, its ends in the planes of the arrowheads. */
+    const joined = (mesh: HalfEdgeMesh, r: number): number => volume(combined(mesh, ring(5, r, from(5), turn(5), 3, from(r), turn(r)), 'union'));
 
     it('pulled past the far side, the groove is filled between its ends', async () => {
         expect(await pulled(grooved(), 3)).toBeCloseTo(joined(grooved(), 8), 6);
