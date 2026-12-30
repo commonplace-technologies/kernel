@@ -13,7 +13,7 @@ export { decomposeNurbsSurfaceToRationalBezierPatches } from '../core/math/Nurbs
 export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
 export { Model } from '../core/Model';
 export type { BodyId, EdgeId, FaceId, VertexId } from '../core/half-edge/EntityIdTypes';
-export { diff, loadModel, query, saveModel, tessellate } from '../core/modelApi';
+export { diff, extract, loadModel, query, saveModel, tessellate } from '../core/modelApi';
 export { reconcile } from '../core/kernelMerge';
 export type { MergeOptions, MergePick, MergeRegion, MergeResult } from '../core/kernelMerge';
 export { redo, undo } from '../core/commands/ModelHistory';
