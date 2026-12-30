@@ -10,7 +10,8 @@ import { loadMesh, saveMesh, type MeshDocument, type MeshEdit, type MeshLoadOpti
 import { modelOf, type Model } from './Model';
 import { historyOf } from './commands/ModelHistory';
 import { randomUuid } from './half-edge/EntityId';
-import { meshOf } from './half-edge/ModelTable';
+import { meshOf, storeHistory } from './half-edge/ModelTable';
+import type { MeshHistory } from './commands/MeshHistory';
 import { parseBecame } from './verbs/BecameSince';
 import { diffSavedModels, type SavedMeshForm } from './verbs/ModelDiff';
 import type { VerbBecame } from './verbs/VerbBecame';
@@ -51,35 +52,42 @@ export function tessellate(model: Model): KernelTessellation {
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveModel(model: Model): MeshDocument {
-    const history = historyOf(meshOf(model));
-    const base = history.sinceVersion();
-    const since = base !== null ? history.becameSince() : null;
+    const mesh = meshOf(model);
+    const history = historyOf(mesh);
+    const base = history.sinceVersion(mesh);
+    const since = base !== null ? history.becameSince(mesh) : null;
     return {
         ...saveMesh(model),
         version: randomUuid(),
         // Only a whole record: an edit that kept none leaves `since` out.
-        ...(base !== null && since && !since.untracked ? { since: sinceOf(base, since.became, history.editsSince()) } : {}),
-        ...(history.mergedAtBase() ? { merged: history.mergedAtBase()! } : {}),
+        ...(base !== null && since && !since.untracked ? { since: sinceOf(base, since.became, history.editsSince(mesh)) } : {}),
+        ...(history.mergedAtBase(mesh) ? { merged: history.mergedAtBase(mesh)! } : {}),
     };
 }
 
 /**
  * A model read from a document `saveModel` wrote (or an older save):
  * `{ ok: true, model }`, with every id as it was saved and a history of its
- * own; or `{ ok: false, error }` saying why it did not load.
+ * own (or `options.history`, shared with other models); or
+ * `{ ok: false, error }` saying why it did not load.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function loadModel(document: unknown, options?: MeshLoadOptions): {
+export function loadModel(document: unknown, options?: MeshLoadOptions & {
+    /** The history the loaded model's verbs commit through, shared with other models; leave out for one of its own. */
+    readonly history?: MeshHistory;
+}): {
     /** The document loaded. */
     readonly ok: true;
     /** The loaded model. */
     readonly model: Model;
 } | Extract<MeshLoadResult, { readonly ok: false }> {
-    const loaded = loadMesh(document, options);
+    const { history: shared, ...read } = options ?? {};
+    const loaded = loadMesh(document, read);
     if (!loaded.ok) return loaded;
+    if (shared) storeHistory(loaded.mesh, shared);
     // A save with a version starts the model's record of what became of
     // its ids: from the version it was copied from, when it says one,
     // else from itself.
@@ -88,10 +96,10 @@ export function loadModel(document: unknown, options?: MeshLoadOptions): {
         const since = d.since && typeof d.since === 'object' && typeof d.since.version === 'string' ? d.since : null;
         const became = since ? parseBecame(since.became) : null;
         const history = historyOf(loaded.mesh);
-        if (since && became) history.continueSince(since.version, became, parseEdits(since.edits));
-        else history.continueSince(d.version, null);
+        if (since && became) history.continueSince(loaded.mesh, since.version, became, parseEdits(since.edits));
+        else history.continueSince(loaded.mesh, d.version, null);
         // A merge's record goes on with the saves that read from its `mine`.
-        if (since && became && d.merged && typeof d.merged === 'object' && d.merged.mine === since.version) history.setMergedAtBase(d.merged);
+        if (since && became && d.merged && typeof d.merged === 'object' && d.merged.mine === since.version) history.setMergedAtBase(loaded.mesh, d.merged);
     }
     return { ok: true, model: modelOf(loaded.mesh) };
 }
