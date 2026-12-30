@@ -478,12 +478,12 @@ function solveRailPair(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
     // Breaks: the domain's ends and the rails' crossings. Two touches
     // closer than a touch's own uncertainty (√tol) are one place: a
     // ruling the plane is tangent along touches both rails there.
-    interface Break { u: number; touchA: boolean; touchB: boolean }
+    interface Break { u: number; touchA: boolean; touchB: boolean; onA?: boolean; onB?: boolean }
     const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
     const cand: Break[] = [
         { u: 0, touchA: false, touchB: false }, { u: 1, touchA: false, touchB: false },
-        ...rA.roots.map((r) => ({ u: r.t, touchA: r.touch, touchB: false })),
-        ...rB.roots.map((r) => ({ u: r.t, touchA: false, touchB: r.touch })),
+        ...rA.roots.map((r) => ({ u: r.t, touchA: r.touch, touchB: false, onA: true })),
+        ...rB.roots.map((r) => ({ u: r.t, touchA: false, touchB: r.touch, onB: true })),
     ].filter((b) => b.u >= -PARAM_EPS && b.u <= 1 + PARAM_EPS).map((b) => ({ ...b, u: clamp01(b.u) })).sort((a, b) => a.u - b.u);
     const mergeR = TOLERANCES.curveSurfaceTangentMergeRel * cx.scale;
     const mid = (u: number) => surf.point(sec.W(u), sec.V(0.5));
@@ -494,18 +494,18 @@ function solveRailPair(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
         const touching = !!last && (last.touchA || last.touchB) && (b.touchA || b.touchB) && mid(last.u).distanceTo(mid(b.u)) <= mergeR;
         if (last && (b.u - last.u <= PARAM_EPS || touching)) {
             if (last.u !== 0 && last.u !== 1 && (b.u === 0 || b.u === 1 || off(b.u) < off(last.u))) last.u = b.u;
-            last.touchA ||= b.touchA; last.touchB ||= b.touchB;
+            last.touchA ||= b.touchA; last.touchB ||= b.touchB; last.onA ||= b.onA; last.onB ||= b.onB;
             continue;
         }
         breaks.push({ ...b });
     }
     const inPlane = (u: number) => Math.abs(fa(u)) <= cx.tol && Math.abs(fb(u)) <= cx.tol;
 
-    // Rulings in the plane.
+    // Rulings in the plane, or crossed by it at both ends at one parameter (a hole read from a file: its ends leave the plane by a hair over `tol`).
     for (const b of breaks) {
         const u = b.u;
         if (closed && u === 1 && breaks[0].u === 0 && inPlane(0)) continue; // the seam is u = 0
-        if (!inPlane(u)) continue;
+        if (!inPlane(u) && !(b.onA && b.onB)) continue;
         const tangent = (b.touchA && b.touchB) || sinToNormal(surf, cx.n, sec.W(u), sec.V(0.5)) <= CURVE_SURFACE_TANGENT_SIN;
         curves.push(...rulingRecords(m, u, tangent));
     }
@@ -524,7 +524,7 @@ function solveRailPair(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
         const p = breaks[i].u, q = breaks[i + 1].u;
         if (!isCurve(p, q)) continue;
         const last = runs[runs.length - 1];
-        if (last && last.q === p && !inPlane(p)) last.q = q;
+        if (last && last.q === p && !inPlane(p) && !(breaks[i].onA && breaks[i].onB)) last.q = q;
         else runs.push({ p, q, loop: false });
     }
     if (closed && runs.length > 0) {

@@ -51,6 +51,15 @@ export const WRITERS_EN = {
     'ledger.write.stl-holds-triangles': {
         message: 'STL holds triangles only, so the exact surfaces, the edges and the faces\' names are not in the file.',
     },
+    'ledger.write.3mf-holds-triangles': {
+        message: '3MF holds triangles, so the exact surfaces and edges are not in the file; each model is a part of its own, named in the file.',
+    },
+    'ledger.write.3mf-open-surfaces': {
+        message: 'Not closed, so written as surfaces, which a printer\'s software may show but not fill.',
+    },
+    'ledger.write.3mf-colors': {
+        message: 'Written as the file\'s base materials, one for each color.',
+    },
     'ledger.write.obj-holds-triangles': {
         message: 'OBJ holds triangles, so the exact surfaces and edges are not in the file; each face is a group named by its id.',
     },

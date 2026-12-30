@@ -181,6 +181,8 @@ export interface FaceOffsetApplied {
     applied: boolean;
     executed: boolean;
     top?: Face | null;
+    /** With `laidStays`: the result, left in the mesh, has faces on each other (rule 36), and why. */
+    laid?: string;
 }
 
 /**
@@ -194,6 +196,8 @@ export interface FaceOffsetInput extends FaceOffsetPolicy {
     /** The in-plane slant (ADR-095 amendment 2026-09-26); zero for a square push. */
     shear: Vector3;
     startState: unknown;
+    /** A result wrong only in faces on each other (a slot closed exactly) is left for `pushThroughItself` to join. */
+    laidStays?: boolean;
 }
 
 /**
@@ -249,6 +253,9 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
     if (result.validated) check.close();
     else {
         const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
+        if (input.laidStays && expectClosed && errors.length > 0 && errors.every((e) => e.includes('[rule36]'))) {
+            return { applied: true, executed: true, top: result.top, laid: errors[0] };
+        }
         if (errors.length > 0) {
             restoreStart(mesh, input.startState);
             const why = invalidResultRefusal(mesh, input.faceId, errors);
@@ -334,12 +341,12 @@ function faceOffsetStepOnce(
     else if (stop) refuseSaid(env, 'too-far', stop.said, stop.stops);
     if (stop) return { applied: false, executed: false, committed: false };
     const applied: FaceOffsetApplied = input.faceId && input.startState
-        ? applyFaceOffset(mesh, { ...input, faceId: input.faceId }, env) : { applied: true, executed: false };
+        ? applyFaceOffset(mesh, { ...input, faceId: input.faceId, laidStays: !!before }, env) : { applied: true, executed: false };
     if (!applied.applied) return { ...applied, committed: false };
     const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
     // Walls run through the solid's own side: the solid joined with (or cut by) the slab instead (#860).
     const through = applied.executed && input.faceId && before
-        ? pushThroughItself(mesh, { ...input, faceId: input.faceId }, applied.top?.id ?? input.faceId, before, carver, applyFaceOffset)
+        ? pushThroughItself(mesh, { ...input, faceId: input.faceId }, applied.top?.id ?? input.faceId, before, carver, applyFaceOffset, applied.laid)
         : { kind: 'clear' as const };
     if (through.kind === 'refused') {
         refuse(env, through.code, through.message, through.detail);

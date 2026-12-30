@@ -190,6 +190,12 @@ export const ANNOTATE_CODES = ['unknown-face'] as const;
 export const MOVE_CODES = ['not-rigid'] as const;
 
 /**
+ * `insert`: the model itself, or a matrix that is not a rotation and a translation.
+ * @internal
+ */
+export const INSERT_CODES = ['same-operand', 'not-rigid'] as const;
+
+/**
  * `offset`: the operand policy, every mode's commit refusals, and the curved walls'.
  * @internal
  */

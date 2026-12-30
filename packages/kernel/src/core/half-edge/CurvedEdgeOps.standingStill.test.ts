@@ -32,6 +32,19 @@ describe('nearest point on a curve that stands still over a span', () => {
         expect(nearestOnCurve(curve, p).distance).toBeLessThan(1e-9);
     });
 
+    // A third of the curve standing still: the point itself, or one off the curve beside it, reads the span's
+    // start, the same parameter every time (fuzz hunt fb9ff3ce53, run 110: read at the span's far end, a cut
+    // left the span on the other side of the split from its partner's, and the seam went unpaired).
+    it('reads a long span at its start', () => {
+        const long = (t: number): Vector3 => (t < 0.32 ? new Vector3(t / 0.32, 0, 0) : t < 0.68 ? new Vector3(1, 0, 0) : new Vector3(1, t - 0.68, 0));
+        for (const p of [new Vector3(1, 0, 0), new Vector3(1.5, -0.5, 0)]) {
+            const near = nearestOnCurve(long, p);
+            expect(near.point.distanceTo(new Vector3(1, 0, 0))).toBeLessThan(1e-12);
+            expect(near.t).toBeGreaterThanOrEqual(0.32 - 1e-2);
+            expect(near.t).toBeLessThan(0.34);
+        }
+    });
+
     it('gives the span itself for a point off the curve beside it', () => {
         const near = nearestOnCurve(curve, new Vector3(1.5, -0.5, 0));
         expect(near.point.distanceTo(new Vector3(1, 0, 0))).toBeLessThan(1e-12);

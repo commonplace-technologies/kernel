@@ -2,13 +2,13 @@
 
 A modeling kernel for architecture based on paper surfaces: flat, ruled and
 developable faces that can be cut from sheet and laid flat exactly. It is
-eight packages, written in TypeScript, that run in a browser or in Node
+ten packages, written in TypeScript, that run in a browser or in Node
 with no native code and no server:
 
 - `@commonplace-technologies/kernel`: the model, the verbs that edit it,
   its history, the read side, display tessellation, save and load, paper
   patterns and drawn views.
-- Five interop add-ons, each optional:
+- Seven interop add-ons, each optional:
   `@commonplace-technologies/kernel-step` (STEP: import places
   manufactured parts, such as fixtures and furniture modeled elsewhere, in
   a model for context; export sends parts to fabrication),
@@ -18,7 +18,8 @@ with no native code and no server:
   `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
   triangle mesh came from recovered, and `paperFit` from a mesh to paper
   pieces), `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
-  in and out) and `@commonplace-technologies/kernel-obj` (OBJ out, for
+  in and out), `@commonplace-technologies/kernel-3mf` (3MF out, for
+  3D printing) and `@commonplace-technologies/kernel-obj` (OBJ out, for
   viewers and renderers).
 - `@commonplace-technologies/kernel-civil`: road, rail and path
   alignments, evaluated exactly.
@@ -79,8 +80,9 @@ from its test corpus today:
 [FOLD](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md),
 [STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md),
 [DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md),
-[LandXML](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-civil/EXPECTATIONS.md) and
-[OBJ](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-obj/EXPECTATIONS.md).
+[3MF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3mf/EXPECTATIONS.md),
+[OBJ](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-obj/EXPECTATIONS.md) and
+[LandXML](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-civil/EXPECTATIONS.md).
 
 The package README (`packages/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed
@@ -92,7 +94,7 @@ lines. `examples/kernel/` has runnable scripts and a testbed
 npm run docs:api:kernel
 ```
 
-writes the generated reference for all eight packages to
+writes the generated reference for all ten packages to
 `docs/api/kernel-reference/` (open its `index.html`). It is built from the
 packages' own entries (`packages/kernel/src/kernel/index.ts`, `packages/kernel-step/src/index.ts`
 and the rest) and their doc comments, so it lists exactly what a package

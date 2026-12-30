@@ -160,6 +160,7 @@ export type {
     MergeParams,
     MergeValue,
     MoveParams,
+    InsertParams,
     OffsetParams,
     OffsetValue,
     PatchBicubicParams,
@@ -186,6 +187,7 @@ export { paperPagesPdf, viewDrawing, viewStyles } from '../core/viewApi';
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';
 export { canRun, refusalCodes } from '../core/kernelCanRun';
 export { annotate } from '../core/kernelAnnotate';
+export { insert } from '../core/kernelInsert';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
 export type { DryRunResult, DryRunValue, Verb, VerbOptions } from '../core/kernelDryRun';
 export type { EraseParams, EraseValue } from '../core/verbs/eraseEntitiesVerb';

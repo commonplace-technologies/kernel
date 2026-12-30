@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The nine packages installed the way a user installs them: from their
+// The ten packages installed the way a user installs them: from their
 // tarballs or from npm, into an empty project, with nothing of this
 // repository linked in (kernel issue
 // https://github.com/commonplace-technologies/kernel/issues/657).
@@ -45,7 +45,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SCOPE = '@commonplace-technologies';
 // In the order a user would add them: the kernel, the readers and writers
 // that run on it, then the MCP server, which depends on the STEP and STL packages.
-const PACKAGES = ['kernel', 'kernel-step', 'kernel-ifc', 'kernel-fold', 'kernel-stl', 'kernel-dxf', 'kernel-obj', 'kernel-civil', 'kernel-mcp'];
+const PACKAGES = ['kernel', 'kernel-step', 'kernel-ifc', 'kernel-fold', 'kernel-stl', 'kernel-dxf', 'kernel-3mf', 'kernel-obj', 'kernel-civil', 'kernel-mcp'];
 const fail = (message) => { throw new Error(`clean-install: ${message}`); };
 const log = (message) => console.log(`clean-install: ${message}`);
 
@@ -124,7 +124,8 @@ try {
         }
         const tarballs = readdirSync(dir).filter((f) => f.endsWith('.tgz'));
         specs = PACKAGES.map((p) => {
-            const found = tarballs.filter((f) => new RegExp(`^commonplace-technologies-${p}-\\d`).test(f));
+            // The name, then the version's major.minor: `kernel-3mf-0.2.1.tgz` is not a tarball of `kernel`.
+            const found = tarballs.filter((f) => new RegExp(`^commonplace-technologies-${p}-\\d+\\.\\d+\\.`).test(f));
             if (found.length !== 1) fail(`${dir} holds ${found.length} tarballs of ${p}, not one`);
             return join(dir, found[0]);
         });
@@ -144,7 +145,7 @@ try {
     if (versions.size !== 1) fail(`the packages installed at more than one version: ${[...versions].join(', ')}`);
     const version = [...versions][0];
     if (published && version !== published) fail(`npm installed ${version}, not ${published}`);
-    log(`installed the nine packages at ${version}, one copy of the kernel, no three`);
+    log(`installed the ten packages at ${version}, one copy of the kernel, no three`);
     npm('install', '--save-dev', ...TOOLS);
 
     // 2. Every export resolves, and its declarations are in the package.
@@ -328,7 +329,7 @@ console.log('clean-install: ${three.specifier} ran with three ' + THREE.REVISION
         files: ['three.mjs'],
     }));
     run(bin('tsc'), '-p', 'tsconfig.three.json');
-    log(`all nine packages at ${version} installed clean and passed`);
+    log(`all ten packages at ${version} installed clean and passed`);
 } finally {
     if (keep) log(`kept ${work}`);
     else rmSync(work, { recursive: true, force: true });

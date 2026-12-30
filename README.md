@@ -48,6 +48,10 @@ an AI agent use them:
     export for flat drawings. A paper pattern or a drawn view goes to a
     laser cutter or CNC router with its true arcs, ellipses and splines;
     a drawing read in becomes faces to push into solids.
+  - `@commonplace-technologies/kernel-3mf`
+    ([`packages/kernel-3mf/src/`](packages/kernel-3mf/README.md)): 3MF
+    export for 3D printing, each model a named part, with its unit and
+    face colors.
   - `@commonplace-technologies/kernel-obj`
     ([`packages/kernel-obj/src/`](packages/kernel-obj/README.md)): OBJ
     export for viewers, renderers and the web, one group per face, with
@@ -59,7 +63,8 @@ an AI agent use them:
   [IFC](packages/kernel-ifc/EXPECTATIONS.md),
   [FOLD](packages/kernel-fold/EXPECTATIONS.md),
   [STL](packages/kernel-stl/EXPECTATIONS.md),
-  [DXF](packages/kernel-dxf/EXPECTATIONS.md) and
+  [DXF](packages/kernel-dxf/EXPECTATIONS.md),
+  [3MF](packages/kernel-3mf/EXPECTATIONS.md) and
   [OBJ](packages/kernel-obj/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
   ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
@@ -122,14 +127,15 @@ with interop add-ons for STEP
 ([`kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step)),
 IFC ([`kernel-ifc`](https://www.npmjs.com/package/@commonplace-technologies/kernel-ifc)),
 FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold)),
-STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl))
-DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf))
+STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl)),
+DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
+3MF ([`kernel-3mf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3mf))
 and OBJ ([`kernel-obj`](https://www.npmjs.com/package/@commonplace-technologies/kernel-obj)),
 an add-on for road and rail alignments
 ([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all nine is released each Friday: see
+A new version of all ten is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web
