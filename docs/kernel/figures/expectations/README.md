@@ -30,4 +30,7 @@ package reads.
 - `dxf-signature.png`: flat patterns of four models made with the kernel,
   written by kernel-dxf and drawn from the files by ezdxf (MIT).
 
+- `3mf-signature.png`: a table made with the kernel, written by kernel-3mf
+  and drawn from the file as lib3mf (BSD-2-Clause) reads it.
+
 A picture made from a CC BY-SA model is shared under CC BY-SA 4.0.

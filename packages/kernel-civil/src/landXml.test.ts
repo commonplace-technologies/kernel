@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { alignmentFromDesign, loadKernel, type Alignment } from '@commonplace-technologies/kernel/step-support';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
+import { computeSignedVolume } from '../../kernel/src/core/kernelApi';
 import { readLandXml, type LandXmlReadResult } from './landXmlApi';
 import { parseXml, XmlError } from './landXmlParse';
 
@@ -34,13 +35,13 @@ const counted = (r: Extract<LandXmlReadResult, { ok: true }>, subject: string, e
     r.ledger.filter((e) => e.subject === subject && e.effect === effect).reduce((n, e) => n + (e.count ?? 0), 0);
 
 /** A TIN: points by id as [east, north, height], faces by ids (a leading '!' hides one). */
-function surface(name: string, points: Record<string, readonly [number, number, number]>, faces: readonly string[], breaklines: readonly (readonly (readonly [number, number, number])[])[] = []): string {
+function surface(name: string, points: Record<string, readonly [number, number, number]>, faces: readonly string[], breaklines: readonly (readonly (readonly [number, number, number])[])[] = [], type = 'TIN', source = ''): string {
     const pnts = Object.entries(points).map(([id, [e, n, z]]) => `<P id="${id}">${n} ${e} ${z}</P>`).join('');
     const fs = faces.map((f) => (f.startsWith('!') ? `<F i="1">${f.slice(1)}</F>` : `<F>${f}</F>`)).join('');
-    const brk = breaklines.length
-        ? `<SourceData><Breaklines>${breaklines.map((b) => `<Breakline><PntList3D>${b.map(([e, n, z]) => `${n} ${e} ${z}`).join(' ')}</PntList3D></Breakline>`).join('')}</Breaklines></SourceData>`
+    const brk = breaklines.length || source
+        ? `<SourceData>${breaklines.length ? `<Breaklines>${breaklines.map((b) => `<Breakline><PntList3D>${b.map(([e, n, z]) => `${n} ${e} ${z}`).join(' ')}</PntList3D></Breakline>`).join('')}</Breaklines>` : ''}${source}</SourceData>`
         : '';
-    return `<Surface name="${name}">${brk}<Definition surfType="TIN"><Pnts>${pnts}</Pnts><Faces>${fs}</Faces></Definition></Surface>`;
+    return `<Surface name="${name}">${brk}<Definition surfType="${type}"><Pnts>${pnts}</Pnts><Faces>${fs}</Faces></Definition></Surface>`;
 }
 
 describe('the file and its frame', () => {
@@ -129,6 +130,29 @@ describe('surfaces', () => {
         expect(counted(r, 'triangles', 'kept')).toBe(1);
         expect(counted(r, 'triangles', 'lost')).toBe(1);
         expect(meshOf(r.surfaces[0].model).faces.size).toBe(1);
+    });
+
+    it('reads a grid: a flat cell as one face, a warped one as two triangles along its shorter diagonal', async () => {
+        const grid = { 1: [0, 0, 10], 2: [10, 0, 10], 3: [20, 0, 10], 4: [0, 10, 10], 5: [10, 10, 10], 6: [20, 10, 13] } as const;
+        const r = await read(landXml(`<Surfaces>${surface('G', grid, ['1 2 5 4', '2 3 6 5'], [], 'grid')}</Surfaces>`));
+        expect(counted(r, 'grid cells', 'changed')).toBe(1);
+        const mesh = meshOf(r.surfaces[0].model);
+        // The warped cell splits along 3-5 (√200, shorter than 2-6, √209); its flat half joins the flat cell.
+        expect(mesh.faces.size).toBe(2);
+        expect([...mesh.faces.values()].map((f) => mesh.getFaceVertices(f).length).sort()).toEqual([3, 5]);
+    });
+
+    it('keeps the boundaries and data points the file states, as lines and points, a short segment kept and a repeated point left out', async () => {
+        const source = '<Boundaries><Boundary name="Edge" bndType="outer" edgeTrim="true"><PntList2D>0 0 0 2000 2000 2000 2000 2000 2000.0005 2000 2000 0</PntList2D></Boundary></Boundaries>'
+            + '<DataPoints><PntList3D>2 3 10 4 5 10</PntList3D></DataPoints>';
+        const r = await read(landXml(`<Surfaces>${surface('S', square, ['1 2 3', '1 3 4'], [], 'TIN', source)}</Surfaces>`));
+        const [s0] = r.surfaces;
+        expect(s0.boundaries.map((b) => [b.name, b.kind])).toEqual([['Edge', 'outer']]);
+        // The half-millimeter segment is kept, in a line two kilometers across.
+        expect(meshOf(s0.boundaries[0].model).vertices.size).toBe(5);
+        expect(meshOf(s0.boundaries[0].model).faces.size).toBe(0);
+        expect(counted(r, 'Edge', 'changed')).toBe(1);
+        expect(s0.points).toEqual([[3, 2, 10], [5, 4, 10]]);
     });
 
     it('keeps a breakline as an edge between triangles that lie in one plane', async () => {
@@ -222,6 +246,60 @@ describe('alignments', () => {
         expect(al.heightAt(0).height).toBeCloseTo(curve.startsWith('<CircCurve') ? 100.6 : 100, 9);
     });
 
+    it('reads every other profile beside the first: a second design profile and a ground profile with a gap', async () => {
+        const r = await read(landXml(`<Alignments><Alignment name="P" length="240" staStart="0"><CoordGeom>
+            <Line length="240"><Start>${xy([0, 0])}</Start><End>${xy([240, 0])}</End></Line>
+        </CoordGeom><Profile>
+            <ProfAlign name="Design"><PVI>0 100</PVI><PVI>240 104.8</PVI></ProfAlign>
+            <ProfAlign name="Option B"><PVI>0 100</PVI><PVI>240 101.2</PVI></ProfAlign>
+            <ProfSurf name="Existing"><PntList2D>0 99 50 99.5 100 99.2</PntList2D><PntList2D>150 98 240 99 240 99</PntList2D></ProfSurf>
+        </Profile></Alignment></Alignments>`), [E0, N0, 0]);
+        const a = r.alignments[0];
+        expect(a.alignment!.heightAt(120).height).toBeCloseTo(102.4, 9);
+        expect(a.profiles.map((p) => [p.name, p.ground])).toEqual([['Option B', false], ['Existing', true]]);
+        expect(a.profiles[0].alignment!.heightAt(120).height).toBeCloseTo(100.6, 9);
+        const ground = a.profiles[1].alignment!;
+        expect(ground.heightAt(75).height).toBeCloseTo(99.35, 9);
+        expect(ground.heightAt(195).height).toBeCloseTo(98.5, 9);
+        // The ground was not surveyed between stations 100 and 150: a gap, not a guess. (The grade break at 50 is listed too.)
+        expect(ground.profileGaps.map((g) => g.distanceAlong)).toEqual([50, 150]);
+        expect(ground.profileGaps[1].jump).toBeCloseTo(50, 9);
+    });
+
+    it('reports superelevation as the file states it, in meters and rise over run', async () => {
+        const r = await read(landXml(`<Alignments><Alignment name="S" length="240" staStart="0"><CoordGeom>
+            <Line length="240"><Start>${xy([0, 0])}</Start><End>${xy([240, 0])}</End></Line>
+        </CoordGeom><Superelevation staStart="10" staEnd="230"><BeginRunoutSta>10</BeginRunoutSta><BeginRunoffSta>30</BeginRunoffSta>
+            <FullSuperSta>70</FullSuperSta><FullSuperelev>6</FullSuperelev><RunoffSta>170</RunoffSta><StartofRunoutSta>210</StartofRunoutSta>
+            <EndofRunoutSta>230</EndofRunoutSta><AdverseSE>non-adverse</AdverseSE></Superelevation>
+            <Superelevation><FullSuperelev>not a number</FullSuperelev></Superelevation></Alignment></Alignments>`), [E0, N0, 0]);
+        expect(r.alignments[0].superelevation).toEqual([{
+            rate: 0.06, adverse: false,
+            stations: { start: 10, end: 230, beginRunout: 10, beginRunoff: 30, fullSuper: 70, runoff: 170, startOfRunout: 210, endOfRunout: 230 },
+        }]);
+        expect(counted(r, 'Superelevation', 'lost')).toBe(1);
+    });
+
+    it('draws a cross section upright across the alignment at its station, offsets to the right positive', async () => {
+        const r = await read(landXml(`<Alignments><Alignment name="X" length="100" staStart="1000"><CoordGeom>
+            <Line length="100"><Start>${xy([0, 0])}</Start><End>${xy([0, 100])}</End></Line>
+        </CoordGeom><CrossSects><CrossSect sta="1040" name="40">
+            <CrossSectSurf name="EG"><PntList2D>-10 100 0 101 10 100.5</PntList2D></CrossSectSurf>
+            <DesignCrossSectSurf name="Pave" closedArea="true"><CrossSectPnt>-3 101.2</CrossSectPnt><CrossSectPnt>3 101.2</CrossSectPnt><CrossSectPnt>0 100.9</CrossSectPnt></DesignCrossSectSurf>
+        </CrossSect><CrossSect sta="1040" angleSkew="0.2"/></CrossSects></Alignment></Alignments>`), [E0, N0, 0]);
+        const [x] = r.alignments[0].sections;
+        expect(x.name).toBe('40');
+        expect(x.station).toBe(1040);
+        // Running north, the right is east: the box runs from x -10 to 10 at y 40.
+        x.matrix.slice(12, 15).forEach((v, k) => expect(v).toBeCloseTo([0, 40, 100.6][k], 12));
+        const mesh = meshOf(x.model);
+        const xs = [...mesh.vertices.values()].map((v) => v.position.x).sort((a, b) => a - b);
+        expect(xs[0]).toBeCloseTo(-10, 12);
+        expect(xs[xs.length - 1]).toBeCloseTo(10, 12);
+        expect(mesh.faces.size).toBe(0);
+        expect(counted(r, 'CrossSect', 'lost')).toBe(1);
+    });
+
     it('refuses an alignment it cannot read exactly, saying why, and reads the rest', async () => {
         const r = await read(landXml(`<Alignments>
             <Alignment name="Bad spiral" length="50"><CoordGeom><Spiral length="50" radiusStart="INF" radiusEnd="100" rot="cw" spiType="revBiquadratic"><Start>${xy([0, 0])}</Start><PI>${xy([25, 0])}</PI><End>${xy([50, -1])}</End></Spiral></CoordGeom></Alignment>
@@ -235,6 +313,83 @@ describe('alignments', () => {
         expect(missesEnd.refused).toContain('0.5');
         expect(fine.alignment?.length).toBe(10);
         expect(counted(r, 'Bad spiral', 'lost')).toBe(1);
+    });
+});
+
+describe('plan features and parcels', () => {
+    it('draws a feature as lines and arcs, a parcel as its outline and face, and refuses a spiral', async () => {
+        const r = await read(landXml(`<PlanFeatures><PlanFeature name="Rail"><CoordGeom>
+                <Line><Start>${xy([0, 0])}</Start><End>${xy([10, 0])}</End></Line>
+                <Curve rot="ccw"><Start>${xy([10, 0])}</Start><Center>${xy([10, 5])}</Center><End>${xy([15, 5])}</End></Curve>
+            </CoordGeom></PlanFeature>
+            <PlanFeature name="Ramp"><CoordGeom><Spiral length="10" radiusStart="INF" radiusEnd="50" rot="cw"><Start>${xy([0, 0])}</Start><PI>${xy([5, 0])}</PI><End>${xy([10, -0.3])}</End></Spiral></CoordGeom></PlanFeature>
+        </PlanFeatures>
+        <Parcels><Parcel name="Lot 1"><CoordGeom>
+            <Line><Start>${xy([0, 0])}</Start><End>${xy([20, 0])}</End></Line><Line><Start>${xy([20, 0])}</Start><End>${xy([20, 30])}</End></Line>
+            <Line><Start>${xy([20, 30])}</Start><End>${xy([0, 30])}</End></Line><Line><Start>${xy([0, 30])}</Start><End>${xy([0, 0])}</End></Line>
+        </CoordGeom></Parcel></Parcels>`), [E0, N0, 0]);
+        expect(r.features.map((f) => f.name)).toEqual(['Rail']);
+        const rail = meshOf(r.features[0].model);
+        expect(rail.faces.size).toBe(0);
+        expect(rail.edges.size).toBeGreaterThanOrEqual(2);
+        // Placed about its own center: the box of its ends and the arc's center.
+        expect(r.features[0].matrix.slice(12, 14)).toEqual([7.5, 2.5]);
+        expect(counted(r, 'Ramp', 'lost')).toBe(1);
+        expect(r.ledger.find((e) => e.subject === 'Ramp')?.detail).toContain('spiral');
+        expect(r.parcels.map((p) => p.name)).toEqual(['Lot 1']);
+        expect(meshOf(r.parcels[0].model).faces.size).toBe(1);
+    });
+});
+
+describe('pipe networks', () => {
+    it('builds round structures sump to rim and round pipes invert to invert, in each size unit, and refuses the rest', async () => {
+        const r = await read(landXml(`<PipeNetworks><PipeNetwork name="Storm" pipeNetType="storm">
+            <Structs>
+                <Struct name="MH1" elevRim="105" elevSump="100"><Center>${xy([0, 0])}</Center><CircStruct diameter="1.2" thickness="0.1"/><Invert elev="100.5" flowDir="out" refPipe="P1"/><Invert elev="100" refPipe="Box culvert"/><Invert elev="100" refPipe="Oval"/></Struct>
+                <Struct name="MH2" elevRim="104" elevSump="99"><Center>${xy([30, 40])}</Center><CircStruct diameter="1.2"/><Invert elev="99.5" flowDir="in" refPipe="P1"/><Invert elev="99.5" refPipe="Ditch"/></Struct>
+                <Struct name="Box" elevRim="104" elevSump="99"><Center>${xy([60, 0])}</Center><RectStruct length="2" width="1"/></Struct>
+                <Struct name="J" elevRim="100" elevSump="99"><Center>${xy([0, 40])}</Center><Connection/><Invert elev="99" refPipe="Ditch"/><Invert elev="99" refPipe="Box culvert"/><Invert elev="99" refPipe="Oval"/></Struct>
+            </Structs>
+            <Pipes><Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" diameterUnit="millimeter" widthUnit="millimeter" heightUnit="millimeter"/></Units>
+                <Pipe name="P1" refStart="MH1" refEnd="MH2"><CircPipe diameter="600" thickness="50"/></Pipe>
+                <Pipe name="P2" refStart="MH2" refEnd="Box"><EggPipe height="1" span="0.8"/></Pipe>
+                <Pipe name="Ditch" refStart="MH2" refEnd="J"><Channel height="300" widthTop="600" widthBottom="0"/></Pipe>
+                <Pipe name="Box culvert" refStart="J" refEnd="MH1"><RectPipe height="500" width="800" thickness="100"/></Pipe>
+                <Pipe name="Oval" refStart="MH1" refEnd="J"><ElliPipe height="400" span="700"/></Pipe>
+            </Pipes>
+        </PipeNetwork></PipeNetworks>`), [E0, N0, 0]);
+        const [net] = r.pipeNetworks;
+        expect(net).toMatchObject({ name: 'Storm', kind: 'storm' });
+        expect(net.structures.map((s) => s.name)).toEqual(['MH1', 'MH2']);
+        const mh1 = meshOf(net.structures[0].model);
+        // A closed cylinder from its sump to its rim, about the middle of its axis.
+        expect(mh1.faces.size).toBe(3);
+        expect(net.structures[0].matrix.slice(12)).toEqual([0, 0, 102.5, 1]);
+        expect(net.pipes.map((p) => [p.name, p.from, p.to])).toEqual([['P1', 'MH1', 'MH2'], ['Ditch', 'MH2', 'J'], ['Box culvert', 'J', 'MH1'], ['Oval', 'MH1', 'J']]);
+        // The axis a bore's radius (0.3 m) above the line from invert to invert, square to it.
+        const m = net.pipes[0].matrix, slope = 1 / 50;
+        expect(m[12]).toBeCloseTo(15 + (0.3 * slope * 0.6) / Math.hypot(1, slope), 9);
+        expect(m[14]).toBeCloseTo(100 + 0.3 / Math.hypot(1, slope), 9);
+        // Each a closed solid: a cylinder 3 faces, a box 6, a triangular prism 5, an oval cylinder 3.
+        expect(net.pipes.map((p) => meshOf(p.model).faces.size)).toEqual([3, 5, 6, 3]);
+        // Closed, and as big as stated: the box with its walls, the ditch's triangle.
+        expect(Math.abs(computeSignedVolume(meshOf(net.pipes[2].model)))).toBeCloseTo(1 * 0.7 * Math.hypot(40, 1), 9);
+        expect(Math.abs(computeSignedVolume(meshOf(net.pipes[1].model)))).toBeCloseTo(0.5 * 0.6 * 0.3 * Math.hypot(30, 0.5), 9);
+        expect(counted(r, 'connections', 'kept')).toBe(1);
+        expect(counted(r, 'channels', 'changed')).toBe(1);
+        expect(counted(r, 'Box', 'lost')).toBe(1);
+        expect(r.ledger.find((e) => e.subject === 'Box')?.detail).toContain('lengthDir');
+        expect(r.ledger.find((e) => e.subject === 'P2')?.detail).toContain('EggPipe');
+    });
+
+    it('refuses a section larger than its pipe is long, naming the unit the file states', async () => {
+        const r = await read(landXml(`<PipeNetworks><PipeNetwork name="Ditches"><Structs>
+                <Struct name="A" elevRim="100.3" elevSump="100"><Center>${xy([0, 0])}</Center><Connection/><Invert elev="100" refPipe="D"/></Struct>
+                <Struct name="B" elevRim="99.8" elevSump="99.5"><Center>${xy([40, 0])}</Center><Connection/><Invert elev="99.5" refPipe="D"/></Struct>
+            </Structs><Pipes><Pipe name="D" refStart="A" refEnd="B"><Channel height="300.0" widthTop="600.0" widthBottom="0.0"/></Pipe></Pipes>
+        </PipeNetwork></PipeNetworks>`, '<Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" widthUnit="meter" heightUnit="meter"/>'), [E0, N0, 0]);
+        expect(r.pipeNetworks[0].pipes).toEqual([]);
+        expect(r.ledger.find((e) => e.subject === 'D')?.detail).toContain('height="300.0" in meter');
     });
 });
 

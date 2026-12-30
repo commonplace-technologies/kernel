@@ -125,6 +125,7 @@ function segmentMeetsOffPlaneGeometry(
         if (face) sharing.add(face);
     }
     const along = [0, 0.25, 0.5, 0.75, 1].map((k) => p.clone().lerp(q, k));
+    const curved: Face[] = [];
     for (const f of mesh.faces.values()) {
         if (!f.outerLoop || ctx.planeFaceIds.has(f.id) || sharing.has(f)) continue;
         // (The box first: whether a face is flat is asked of the few it leaves.)
@@ -133,9 +134,13 @@ function segmentMeetsOffPlaneGeometry(
         // bent out of its plane) is taken as met wherever its box is
         // reached; a curved wall, only where the segment meets it.
         if (!mesh.getFaceHalfEdges(f).some((h) => h.curve.type !== 'line')) return true;
-        if (segmentMeetsCurvedFace(mesh, f, v1, v2)) return true;
+        curved.push(f);
     }
-    return false;
+    // (The curved walls after every bent quad: the solve is asked only
+    // where no quad has answered. With the floor lifted off a tilted sheet
+    // it stands on (`LiftedFeet`), a segment lying almost along a curved
+    // floor face cost the solver seconds a call, again on each try.)
+    return curved.some((f) => segmentMeetsCurvedFace(mesh, f, v1, v2));
 }
 
 /**

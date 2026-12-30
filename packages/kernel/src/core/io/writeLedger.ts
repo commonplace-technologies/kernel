@@ -32,6 +32,28 @@ export function stlWriteLedger(triangles: number, skippedFaces: number, unit: Le
 }
 
 /**
+ * The ledger of a 3MF write: the triangles, the surfaces and edges 3MF
+ * cannot hold, the faces that gave none, the models that are not closed
+ * and so went in as surfaces, how many colors were written, and the unit.
+ * @internal
+ */
+export function threeMfWriteLedger(triangles: number, skippedFaces: number, openModels: number, colors: number, unit: LengthUnit): LedgerEntry[] {
+    const L: LedgerEntry[] = [
+        entry({ effect: 'changed', subject: 'faces', reversible: 'from-source', detail: sentences(say('ledger.write.triangles', { triangles })) }),
+        entry({ effect: 'lost', subject: 'surfaces', reversible: 'from-source', detail: sentences(say('ledger.write.3mf-holds-triangles')) }),
+    ];
+    if (skippedFaces > 0) {
+        L.push(entry({ effect: 'lost', subject: 'faces', count: skippedFaces, reversible: 'from-source', detail: sentences(say('ledger.write.faces-no-triangles')) }));
+    }
+    if (openModels > 0) {
+        L.push(entry({ effect: 'changed', subject: 'models', count: openModels, reversible: 'from-source', detail: sentences(say('ledger.write.3mf-open-surfaces')) }));
+    }
+    if (colors > 0) L.push(entry({ effect: 'kept', subject: 'colors', count: colors, reversible: 'exact', detail: sentences(say('ledger.write.3mf-colors')) }));
+    L.push(entry({ effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.write.units', { unit: `term.unit-${unit}` })) }));
+    return L;
+}
+
+/**
  * The ledger of a FOLD write: what its note says could not go in as it
  * is, if anything.
  * @internal
