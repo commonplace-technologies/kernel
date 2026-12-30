@@ -12,6 +12,7 @@
     "../packages/kernel-3mf/src/index.ts",
     "../packages/kernel-gltf/src/index.ts",
     "../packages/kernel-civil/src/index.ts",
+    "../packages/kernel-cityjson/src/index.ts",
     "../packages/kernel-mcp/src/index.ts"
   ],
   "entryPointStrategy": "resolve",
