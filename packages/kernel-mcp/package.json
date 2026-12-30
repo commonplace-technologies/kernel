@@ -45,6 +45,7 @@
   "types": "./types/index.d.ts",
   "dependencies": {
     "@commonplace-technologies/kernel": "0.2.1-pre.0",
+    "@commonplace-technologies/kernel-obj": "0.2.1-pre.0",
     "@commonplace-technologies/kernel-step": "0.2.1-pre.0",
     "@commonplace-technologies/kernel-stl": "0.2.1-pre.0",
     "zod": "^4.6.7"

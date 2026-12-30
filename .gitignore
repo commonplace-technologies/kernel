@@ -8,6 +8,7 @@ dist-kernel-dxf/
 dist-kernel-3dm/
 dist-kernel-3mf/
 dist-kernel-gltf/
+dist-kernel-obj/
 dist-kernel-mcp/
 dist-kernel-testbed/
 docs/api/

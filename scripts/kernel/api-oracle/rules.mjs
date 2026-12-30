@@ -43,6 +43,7 @@ export const EXEMPTIONS = [
     { rules: ['C2'], names: ['setFromSphericalCoords', 'setFromCylindricalCoords', 'minVal', 'maxVal'], reason: 'The same three.js names, as C2 lists them (by name, not owner).' },
     { rules: ['C2'], names: ['kFactor'], reason: 'The sheet-metal trade word (DIN 6935), kept by the 12-15 word review (row k2).' },
     { rules: ['C2'], names: ['startDistAlong'], reason: 'The IFC 4.3 attribute name (StartDistAlong), kept by the 12-15 word review (row k3).' },
+    { rules: ['C2'], names: ['writeObj', 'ObjWriteOptions', 'ObjWriteResult'], reason: 'OBJ is the Wavefront format\'s name, not short for object; named as writeStl and writeStep name theirs (approved 2026-12-30).' },
     { rules: ['H3'], owners: ['ArcCurveJSON', 'DevelopedArcJSON', 'EllipseCurveJSON', 'GeodesicCircleJSON', 'UVArcJSON'], reason: 'The saved file format keeps its field names and radians: changing them is a format version, not a rename (the 12-15 word review left the *JSON types as they are).' },
     { rules: ['C8'], owners: ['ReadWorkerLike', 'ReadWorkerScope'], reason: 'These mirror the platform Worker: the kernel assigns their onmessage and onerror handlers, so those slots stay writable.' },
     { rules: ['C5'], owners: ['StrainUse', 'MaterialStrainUse'], reason: 'Its shear is a fraction of the material\'s shear limit, not an angle.' },

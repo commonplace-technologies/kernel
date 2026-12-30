@@ -60,6 +60,10 @@ an AI agent use them:
     ([`packages/kernel-gltf/src/`](packages/kernel-gltf/README.md)): glTF
     export (`.glb`) for the web, AR and renderers, in meters with Y up,
     with smooth normals and face colors as materials.
+  - `@commonplace-technologies/kernel-obj`
+    ([`packages/kernel-obj/src/`](packages/kernel-obj/README.md)): OBJ
+    export for viewers, renderers and the web, one group per face, with
+    smooth normals and face colors as materials.
   - `@commonplace-technologies/kernel-cityjson`
     ([`packages/kernel-cityjson/src/`](packages/kernel-cityjson/README.md)): CityJSON
     import. A city's buildings and terrain come in as site context, each
@@ -74,7 +78,8 @@ an AI agent use them:
   [DXF](packages/kernel-dxf/EXPECTATIONS.md),
   [3DM](packages/kernel-3dm/EXPECTATIONS.md),
   [3MF](packages/kernel-3mf/EXPECTATIONS.md),
-  [glTF](packages/kernel-gltf/EXPECTATIONS.md) and
+  [glTF](packages/kernel-gltf/EXPECTATIONS.md),
+  [OBJ](packages/kernel-obj/EXPECTATIONS.md) and
   [CityJSON](packages/kernel-cityjson/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
   ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
@@ -141,12 +146,13 @@ STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kern
 DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
 Rhino 3DM ([`kernel-3dm`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3dm)),
 3MF ([`kernel-3mf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-3mf)),
-and glTF ([`kernel-gltf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-gltf)),
+glTF ([`kernel-gltf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-gltf)),
+and OBJ ([`kernel-obj`](https://www.npmjs.com/package/@commonplace-technologies/kernel-obj)),
 an add-on for road and rail alignments
 ([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all eleven is released each Friday: see
+A new version of all twelve is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web

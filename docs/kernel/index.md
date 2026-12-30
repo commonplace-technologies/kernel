@@ -2,13 +2,13 @@
 
 A modeling kernel for architecture based on paper surfaces: flat, ruled and
 developable faces that can be cut from sheet and laid flat exactly. It is
-ten packages, written in TypeScript, that run in a browser or in Node
+thirteen packages, written in TypeScript, that run in a browser or in Node
 with no native code and no server:
 
 - `@commonplace-technologies/kernel`: the model, the verbs that edit it,
   its history, the read side, display tessellation, save and load, paper
   patterns and drawn views.
-- Five interop add-ons, each optional:
+- Ten interop add-ons, each optional:
   `@commonplace-technologies/kernel-step` (STEP: import places
   manufactured parts, such as fixtures and furniture modeled elsewhere, in
   a model for context; export sends parts to fabrication),
@@ -21,7 +21,8 @@ with no native code and no server:
   in and out), `@commonplace-technologies/kernel-3dm` (Rhino `.3dm`,
   in and out), `@commonplace-technologies/kernel-3mf` (3MF out, for
   3D printing), `@commonplace-technologies/kernel-gltf` (glTF out, for
-  the web, AR and renderers) and `@commonplace-technologies/kernel-cityjson`
+  the web, AR and renderers), `@commonplace-technologies/kernel-obj`
+  (OBJ out, for viewers and renderers) and `@commonplace-technologies/kernel-cityjson`
   (CityJSON import: a city's buildings and terrain, as site context).
 - `@commonplace-technologies/kernel-civil`: road, rail and path
   alignments, evaluated exactly.
@@ -85,6 +86,7 @@ from its test corpus today:
 [3DM](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3dm/EXPECTATIONS.md),
 [3MF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-3mf/EXPECTATIONS.md),
 [glTF](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-gltf/EXPECTATIONS.md),
+[OBJ](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-obj/EXPECTATIONS.md),
 [LandXML](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-civil/EXPECTATIONS.md) and
 [CityJSON](https://github.com/commonplace-technologies/kernel/blob/main/packages/kernel-cityjson/EXPECTATIONS.md).
 
@@ -98,7 +100,7 @@ lines. `examples/kernel/` has runnable scripts and a testbed
 npm run docs:api:kernel
 ```
 
-writes the generated reference for all ten packages to
+writes the generated reference for all thirteen packages to
 `docs/api/kernel-reference/` (open its `index.html`). It is built from the
 packages' own entries (`packages/kernel/src/kernel/index.ts`, `packages/kernel-step/src/index.ts`
 and the rest) and their doc comments, so it lists exactly what a package

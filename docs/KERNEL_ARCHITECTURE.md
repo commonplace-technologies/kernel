@@ -7,7 +7,7 @@ the guides in `docs/kernel/`, and why
 the package exists is in [ADR-132](decisions/132-kernel-first-release.md).
 The decisions behind the design are in [`docs/decisions/`](decisions/README.md).
 
-## Eight packages, one folder each
+## Twelve packages, one folder each
 
 The kernel is developed in this repository. Each package is a folder under
 `packages/`: its sources in `src/`, its manifest `package.json`. A member
@@ -25,9 +25,10 @@ names; the packages beside the kernel import it by name.
 | `@commonplace-technologies/kernel-3dm` | `packages/kernel-3dm/src/index.ts` | `packages/kernel-3dm/src` | the kernel package (peer), `rhino3dm` |
 | `@commonplace-technologies/kernel-3mf` | `packages/kernel-3mf/src/index.ts` | `packages/kernel-3mf/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-gltf` | `packages/kernel-gltf/src/index.ts` | `packages/kernel-gltf/src` | the kernel package (peer) |
+| `@commonplace-technologies/kernel-obj` | `packages/kernel-obj/src/index.ts` | `packages/kernel-obj/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-civil` | `packages/kernel-civil/src/index.ts` | its entry, over `packages/kernel/src/core/civil` in the kernel package | the kernel package (peer) |
 | `@commonplace-technologies/kernel-cityjson` | `packages/kernel-cityjson/src/index.ts` | `packages/kernel-cityjson/src` | the kernel package (peer) |
-| `@commonplace-technologies/kernel-mcp` | `packages/kernel-mcp/src/index.ts` | `packages/kernel-mcp/src` | the kernel, STEP and STL packages, `zod` |
+| `@commonplace-technologies/kernel-mcp` | `packages/kernel-mcp/src/index.ts` | `packages/kernel-mcp/src` | the kernel, STEP, STL and OBJ packages, `zod` |
 
 `node scripts/kernel/packages.mjs --report` prints the current member
 counts and any import that leaves a package. An add-on never bundles a
