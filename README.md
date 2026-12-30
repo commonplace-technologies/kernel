@@ -150,9 +150,11 @@ glTF ([`kernel-gltf`](https://www.npmjs.com/package/@commonplace-technologies/ke
 and OBJ ([`kernel-obj`](https://www.npmjs.com/package/@commonplace-technologies/kernel-obj)),
 an add-on for road and rail alignments
 ([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
+an add-on that reads CityJSON city models as site context
+([`kernel-cityjson`](https://www.npmjs.com/package/@commonplace-technologies/kernel-cityjson)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all twelve is released each Friday: see
+A new version of all thirteen is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web
