@@ -41,6 +41,7 @@ import { sweptBesideRoundWall } from './BesideRoundWall';
 import { wallsStandSquare } from './OffsetFaceWalls';
 import { frustumSolid, slideFrustum } from './OffsetPastEvent';
 import { planFaceExtend } from './OffsetPlanExecution';
+import { movedAsOne, sweptOverFace } from './SweptOverFaces';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { say, sentences } from '../messages/say';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
@@ -89,8 +90,13 @@ export function pushThroughItself(
     if (!swept) return sheetThroughItself(mesh, input, topId, startBox, meet, carver, apply);
     const met: FacesMet = new Map();
     const crossings = meet.checkFacesMeet(mesh, { faces: swept, met });
-    if (crossings.length === 0) return { kind: 'clear' };
     const beside = facesBeside(mesh, topId);
+    if (crossings.length === 0) {
+        const over = sweptOverFace(mesh, meet, topId, input.distance, startBox, swept, beside);
+        if (!over) return { kind: 'clear' };
+        crossings.push(`Face ${topId}: pushed over face ${over} of its own solid`);
+    }
+    const shifted = movedAsOne(mesh, topId, input.distance, startBox);
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, input.startState);
     // Faces that crossed before the push: not this push's doing.
@@ -124,7 +130,7 @@ export function pushThroughItself(
     const shell = split.solids.find((s) => s.has(input.faceId));
     const face = mesh.faces.get(input.faceId);
     // A round wall slid about its axis (a hole widened into a step's floor, ABC 00069162): cut or joined as past its slide's reach.
-    if (drill && shell && face) {
+    if (drill && shell && face && !shifted) {
         const solid = solidPartOf(mesh, [shell]);
         const wall = solid.faces.get(input.faceId);
         if (wall && pushCylinderWallPastReach(solid, wall, input.distance, () => drill, () => undefined) === true && !meet.crossesAnew(solid, () => mesh)) {
