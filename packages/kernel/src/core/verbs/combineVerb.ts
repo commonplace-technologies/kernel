@@ -18,6 +18,7 @@ import { meshOf } from '../half-edge/ModelTable';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
 import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
 import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
+import { chooseBodies, combineBodies } from './combineBodies';
 import { say, sentences } from '../messages/say';
 
 /**
@@ -25,8 +26,23 @@ import { say, sentences } from '../messages/say';
  * @internal
  */
 export interface CombineParams {
-    /** The other solid. It is read, never changed. */
-    readonly other: Model;
+    /**
+     * The other solid. It is read, never changed. Left out, the tool is
+     * `cutterBodyIds` (a difference), or the bodies of `bodyIds` are
+     * joined or met with one another.
+     */
+    readonly other?: Model;
+    /**
+     * The bodies of the edited mesh the Boolean changes (`query(model).bodies()`
+     * ids). Left out, every body (but the cutter bodies). Every body not
+     * named is left as it was.
+     */
+    readonly bodyIds?: readonly string[];
+    /**
+     * `subtract` only: bodies of the edited mesh to cut the others with,
+     * instead of `other`. Used up unless `keepCutter`.
+     */
+    readonly cutterBodyIds?: readonly string[];
 }
 
 /**
@@ -43,6 +59,8 @@ export interface CombineRun extends CombineParams {
      * (`engine: 'exact'`).
      */
     readonly exactOnly?: boolean;
+    /** `subtract` with `cutterBodyIds`: leave the cutter bodies where they were. Default `false`: they are used up. */
+    readonly keepCutter?: boolean;
 }
 
 /**
@@ -85,13 +103,14 @@ function combine(
     run: VerbRunOptions | undefined,
 ): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
     let mesh: HalfEdgeMesh;
-    let other: HalfEdgeMesh;
+    let other: HalfEdgeMesh | null;
     try {
         mesh = activeMesh(ctx);
-        other = meshOf(params.other);
+        other = params.other === undefined ? null : meshOf(params.other);
     } catch (error) {
         return noMesh(error);
     }
+    const scoped = params.bodyIds !== undefined || params.cutterBodyIds !== undefined;
     let taken: VerbOperandIds | null = null;
     return runMeshVerb(ctx, {
         name,
@@ -101,6 +120,10 @@ function combine(
         load: [loadExactBooleanEngine],
         check: () => {
             if (other === mesh) throw new VerbOperandError(say('same-operand'));
+            if (other && params.cutterBodyIds !== undefined) throw new VerbOperandError(say('invalid-operands#two-tools'));
+            if (!other && !scoped) throw new VerbOperandError(say('invalid-operands#no-tool'));
+            if (params.keepCutter && params.cutterBodyIds === undefined) throw new VerbOperandError(say('invalid-operands#keep-cutter'));
+            if (scoped) chooseBodies(mesh, params.bodyIds, params.cutterBodyIds);
         },
         mutate: (target): CombineValue => {
             // The exact engine first; where it refuses, the BSP engine with each
@@ -111,17 +134,22 @@ function combine(
             // operands (the other on a copy: it is read, never changed), so
             // the answer is the same whichever is edited.
             snapAliasedFaces(target);
-            const operand = takeOperand(target, other);
-            taken = operand.ids;
-            let read = operand.mesh;
-            if (aliasSnapPending(read)) {
-                if (read === other) {
-                    read = new HalfEdgeMesh();
-                    if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(other, read))) read.fromJSON(other.toJSON());
-                }
-                snapAliasedFaces(read);
+            const options: BooleanOptions = { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport };
+            const ownCarriers = target.records.carriers;
+            if (scoped) {
+                const chosen = chooseBodies(target, params.bodyIds, params.cutterBodyIds);
+                const otherTaken = other ? snappedOperand(target, other) : null;
+                const made = combineBodies(target, chosen, op, options, { other: otherTaken, keepCutter: params.keepCutter === true, take: takeOperand });
+                taken = made.operands;
+                if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(made.mesh, target))) target.fromJSON(made.mesh.toJSON());
+                target.records.carriers = other ? other.records.carriers : ownCarriers;
+                return { engine: made.engine, faceted: refitReport.stillFacetedCount };
             }
-            const result = op(target, read, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
+            if (!other) throw new VerbOperandError(say('invalid-operands#no-tool'));
+            const operand = snappedOperand(target, other);
+            taken = operand.ids;
+            const read = operand.mesh;
+            const result = op(target, read, options);
             // The Boolean's own reason is the verb's code: `empty-result`,
             // `disjoint`, `numerical-failure`, `unsupported-input`,
             // `non-manifold-result`, `invalid-solid`; `exact-refused` with `exactOnly`.
@@ -137,6 +165,24 @@ function combine(
             return { engine: result.engine?.used, faceted: refitReport.stillFacetedCount };
         },
     }, run);
+}
+
+/**
+ * The other solid as {@link takeOperand} takes it in, with its faces put
+ * on the alias planes (ADR-310 D3), on a copy where it would otherwise be
+ * the caller's own mesh: it is read, never changed.
+ */
+function snappedOperand(target: HalfEdgeMesh, other: HalfEdgeMesh): { mesh: HalfEdgeMesh; ids: VerbOperandIds } {
+    const operand = takeOperand(target, other);
+    let read = operand.mesh;
+    if (aliasSnapPending(read)) {
+        if (read === other) {
+            read = new HalfEdgeMesh();
+            if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(other, read))) read.fromJSON(other.toJSON());
+        }
+        snapAliasedFaces(read);
+    }
+    return { mesh: read, ids: operand.ids };
 }
 
 /**
