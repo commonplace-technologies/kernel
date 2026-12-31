@@ -593,7 +593,8 @@ function runsAlong(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
  * operand, and every seam edge between two corners of one such cluster
  * goes, onto the corner of each operand nearest the other's. A cluster is
  * left as it is unless that corner lies on both solids within the band.
- * The curves at the kept corner are put on it (`arcOntoEnds`). A lonely
+ * The curves at the kept corner are put on it (`arcOntoEnds`). With
+ * `lonelyEnds` (asked last, once nothing else partnered them), a lonely
  * seam of each operand with one end in common and the other ends within
  * the lens marks those ends, and the short seams between them, the same
  * way. Returns how many edges were contracted.
@@ -602,7 +603,7 @@ function runsAlong(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
 export function contractTangentCorners(
     a: HalfEdgeMesh, b: HalfEdgeMesh, partners: ReadonlyArray<{ a: HalfEdge; b: HalfEdge }>,
     lonely: { a: readonly HalfEdge[]; b: readonly HalfEdge[] }, tol: number,
-    on: { a: (p: Vector3) => boolean; b: (p: Vector3) => boolean },
+    on: { a: (p: Vector3) => boolean; b: (p: Vector3) => boolean }, lonelyEnds = false,
 ): number {
     const lens = Math.sqrt(2 * tol * rigidSpan([a, b]));
     const parent = new Map<Vertex, Vertex>();
@@ -627,7 +628,7 @@ export function contractTangentCorners(
     // inside, at a point on the rod's flat side; both curves through it
     // started at one point on one operand, and one of them 6.5e-5 along
     // the circle that side cuts on the other).
-    for (const x of lonely.a) for (const y of lonely.b) {
+    for (const x of lonelyEnds ? lonely.a : []) for (const y of lonely.b) {
         for (const [xn, xf] of [[originOf(x), x.vertex], [x.vertex, originOf(x)]] as const) {
             for (const [yn, yf] of [[originOf(y), y.vertex], [y.vertex, originOf(y)]] as const) {
                 const d = xn.position.distanceTo(yn.position);
