@@ -55,7 +55,8 @@ export class WorkStopped extends Error {
     /** Milliseconds from the start of the step to the stop. */
     readonly elapsed: number;
     constructor(reason: WorkStopReason, elapsed: number, timeLimit?: number) {
-        super(reason === 'canceled' ? 'The work was canceled.' : `The work ran past its time limit of ${timeLimit} ms.`);
+        // Internal text only: the runner writes the refusal's sentence from the catalog.
+        super(reason);
         this.name = 'WorkStopped';
         this.reason = reason;
         this.timeLimit = timeLimit;
