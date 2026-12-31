@@ -722,6 +722,18 @@ export const STL_EDGE_OFF_REL = decades(RESOLUTION_REL, 5); // 1e-4
 export const STL_CHORD_SAG_MAX = 0.2;
 
 /**
+ * The most a triangle's side may stand off the STL surface its region is grown on, at its midpoint, as a share of its length (`stlSegment`): the sag of a chord spanning the most two facets may turn and still be read as one curve (`STL_SMOOTH_COS`, 30°). A flat strip spanning more beside short chords, a bend of half their sum, passes the smooth test; read as round, it would bulge past the file (Thingi10K 44901: a 43 mm flat between 4° steps, 3.5 mm proud). Basis: a chord of angle θ sags `tan(θ/4) / 2` of its length.
+ * @internal
+ */
+export const STL_FACET_SAG_MAX = libm.tan(Math.PI / 24) / 2;
+
+/**
+ * How many times the narrowest step round a tube the widest may be, among bands turned about one axis with a step wider than a facet turns (`STL_SMOOTH_COS`), for the bands to be read as one coarsely drawn torus or sphere (`stlSegment`): a tessellation divides a turn evenly, where a straight wall between two chamfers stands several steps wide among theirs (Thingi10K 122550: 68° between 22° and 22°). Basis: twice, so a tessellation whose last step is a remainder of half a step or more still passes.
+ * @internal
+ */
+export const STL_STEP_SPREAD = 2;
+
+/**
  * How near two fitted STL surfaces' axes must lie to be tried as one surface turned about one axis (`stlSegment`): the sine of the angle between them, and their offset as a share of the model's size. A screen only: the union is accepted by its fit to the tolerance. Basis: a cone fitted to one band of a torus drawn in rings tilts its axis by its few rows' rounding, well under a hundredth.
  * @internal
  */
