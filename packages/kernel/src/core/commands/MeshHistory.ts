@@ -88,6 +88,12 @@ export class MeshHistory implements CommandExecutor {
     private undoStack: Command[] = [];
     private redoStack: Command[] = [];
     private refusal: CommandRefusal | null = null;
+    /**
+     * The redo steps the last {@link execute} that found any cleared, and
+     * the undo depth it ran at: {@link withdraw} puts them back when it
+     * takes that step back. Undo and redo forget it.
+     */
+    private cleared: { readonly depth: number; readonly redo: Command[] } | null = null;
     /** What became of the model's ids in each step a verb committed. */
     private readonly stepBecame = new WeakMap<Command, VerbBecame>();
     /** The public verbs' edits in each step, when a verb ran it. */
@@ -151,11 +157,33 @@ export class MeshHistory implements CommandExecutor {
                 record.droppedEdits = null;
             }
         }
+        if (this.redoStack.length > 0) this.cleared = { depth: this.undoStack.length, redo: this.redoStack };
         this.undoStack.push(command);
         this.redoStack = [];
         this.settle();
         if (this.undoStack.length > this.maxStackSize) this.dropOldest();
         this.devChecks(command, 'execute');
+        return true;
+    }
+
+    /**
+     * Take back `command`, the newest step, as though it had never run: it
+     * is undone and kept on neither stack, and the redo steps its commit
+     * cleared come back. `false`, changing nothing, when `command` is not
+     * the newest step. A step the history dropped to stay within
+     * {@link maxStackSize} when `command` ran is not restored.
+     * @internal
+     */
+    withdraw(command: Command): boolean {
+        if (this.lastStep() !== command) return false;
+        // All or nothing (`MeshCommands.ts`): a throw leaves the model and the step where they were.
+        command.undo();
+        this.undoStack.pop();
+        const cleared = this.cleared;
+        this.cleared = null;
+        if (cleared && cleared.depth === this.undoStack.length && this.redoStack.length === 0) this.redoStack = cleared.redo;
+        this.settle();
+        this.reanchor(command, 'undo');
         return true;
     }
 
@@ -350,6 +378,7 @@ export class MeshHistory implements CommandExecutor {
     undo(): boolean {
         const command = this.undoStack.pop();
         if (!command) return false;
+        this.cleared = null;
         try {
             command.undo();
         } catch (e) {
@@ -367,6 +396,7 @@ export class MeshHistory implements CommandExecutor {
     redo(): boolean {
         const command = this.redoStack.pop();
         if (!command) return false;
+        this.cleared = null;
         try {
             command.execute();
         } catch (e) {

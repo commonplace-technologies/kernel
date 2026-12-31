@@ -17,8 +17,8 @@
 import { loadOffsetCircle } from '../half-edge/OffsetCircleCore';
 import { Vector3 } from '../math/linear';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { lastStepOf, type Command } from '../commands/Command';
-import { runCommitImprint } from '../commands/CommitImprintStep';
+import type { Command } from '../commands/Command';
+import { imprintOrTakeBack } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
@@ -163,13 +163,16 @@ function verbEnv(ctx: MeshVerbContext, mesh: HalfEdgeMesh, notify: VerbNoticeSin
         // A loss the committed step states is the verb's warning.
         warn: (n) => notify({ level: 'warning', code: n.code, message: n.detail ?? n.message }),
         formatDistance,
+        // The step and its imprint land together or not at all: an imprint the
+        // history refuses takes the step back and refuses it, the refusal kept
+        // as the history's last; one that throws takes it back and throws.
         execute: (command: Command) => {
-            const landed = ctx.commandManager.execute(command);
-            const impl = commitImprintImplOrNull();
-            if (landed && impl && lastStepOf(ctx.commandManager) === command) {
-                runCommitImprint(impl, ctx.commandManager, mesh, command, { name: command.name ?? sentences(say('step.offset')) }, { notify, formatDistance });
-            }
-            return landed;
+            const cm = ctx.commandManager;
+            if (!cm.execute(command)) return false;
+            const refusal = imprintOrTakeBack(commitImprintImplOrNull(), cm, mesh, command, { name: command.name ?? sentences(say('step.offset')) }, { notify, formatDistance });
+            if (!refusal) return true;
+            if (refusal.kind === 'threw') throw refusal.error;
+            return false;
         },
     };
     return env;

@@ -25,7 +25,7 @@ import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import type { SurfaceEval } from '../math/CurveSurfaceSolve';
 import { projectToSurface } from '../math/SurfaceProjection';
-import { toVector3, type Vec3Like } from '../math/Vec3Like';
+import { toVector3, type Vector3Like } from '../math/Vec3Like';
 import type { Point3 } from '../half-edge/KernelQuery';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -308,7 +308,7 @@ export interface FaceBendOptions {
      * projected into the face's tangent plane. Not given (or normal to the
      * face there): the stricter of the stock's two radii.
      */
-    readonly grain?: Vec3Like;
+    readonly grain?: Vector3Like;
 }
 
 /**
@@ -456,7 +456,7 @@ export function checkCourseBend(
     mesh: HalfEdgeMesh,
     faces: readonly Face[],
     stock: SheetStock,
-    grainOf: (face: Face) => Vec3Like | undefined,
+    grainOf: (face: Face) => Vector3Like | undefined,
 ): CourseBendCheck {
     const pieces = faces.map((f) => {
         const grain = grainOf(f);

@@ -13,7 +13,7 @@ import { lastStepOf, type Command, type CommandExecutor, type CommandRefusal } f
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { getMeshPostconditionStatus, isMeshPostconditionQuiet } from '../commands/MeshPostconditionGate';
 import {
-    runCommitImprint,
+    imprintOrTakeBack,
     type CommitImprintOptions,
 } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull, loadCommitImprint } from '../half-edge/CommitImprintCore';
@@ -619,15 +619,13 @@ function runVerbBody<T, C extends string, P>(
     }
     // `outcome.imprint` replaces the spec's; a body may not imprint when
     // its spec does not, since the code would load after the commit.
-    const imprint = spec.imprint ? outcome.imprint ?? spec.imprint : undefined;
-    if (outcome.imprint && !spec.imprint) {
-        notify(imprintNotRun(spec.name, 'imprint.undeclared'));
-    }
+    const imprint = spec.imprint ? outcome.imprint ?? spec.imprint : outcome.imprint;
     const mesh = spec.mesh;
     const committed: Command | null = mesh ? stepOrNull(ctx.commandManager) : null;
     // Only a step this verb pushed: a body that commits nothing new leaves
     // the last one another edit's.
-    if (committed && committed !== previous) step.delta = deltaOf(committed);
+    const own = committed && committed !== previous ? committed : null;
+    if (own) step.delta = deltaOf(own);
     const done = (): VerbResult<T, C | GeneralRefusalCode> => {
         if (mesh) noteUncheckedCommit(mesh, notify);
         const changes = diff(before, mesh);
@@ -635,28 +633,37 @@ function runVerbBody<T, C extends string, P>(
         if (after) notify(after);
         return { ok: true, value: outcome.value, notices, ...changes, became: becameNothing() };
     };
-    if (!imprint || !mesh) return done();
+    if (!imprint || !mesh || !own) return done();
     // The step has committed: from here on nothing may load, and nothing
     // may throw out of the runner. The imprint is a step of its own,
-    // merged into the verb's undo entry only when it commits; when it
-    // cannot run, the verb's own (validated) step stands and the notice
-    // says the crossings were not cut.
-    const impl = commitImprintImplOrNull();
-    if (!impl) {
-        notify(imprintNotRun(spec.name, 'imprint.not-loaded'));
-        return done();
+    // merged into the verb's undo entry when it commits. The edit and its
+    // imprint are one step: when the imprint cannot run, or the check
+    // after it refuses it, the verb's own step is taken back and the verb
+    // refuses, the model as it was.
+    // A body that names an imprint its spec does not declare never loaded
+    // its code: that is a fault of the verb, and the step goes back.
+    const impl = spec.imprint ? commitImprintImplOrNull() : null;
+    const refusal = spec.imprint
+        ? imprintOrTakeBack(impl, ctx.commandManager, mesh, own, { ...imprint, name: spec.name }, {
+            notify,
+            formatDistance: ctx.formatDistance ?? ((n) => String(n)),
+        })
+        : undeclaredImprint(ctx, own, spec.name, notify);
+    if (!refusal) return done();
+    if (refusal.kind === 'threw') return fail(errorOfThrow(refusal.error, rendering(ctx)));
+    return fail({ ...errorOfRefusal(spec.name, refusal, rendering(ctx)), cause: 'imprint' });
+}
+
+/** A body's imprint its spec did not declare: the verb's step `own` goes back, as an imprint that could not run. */
+function undeclaredImprint(ctx: VerbHost, own: Command, name: string, notify: (n: VerbNotice) => void): CommandRefusal | null {
+    const cm = ctx.commandManager;
+    try {
+        if (cm.withdraw?.(own)) return { kind: 'threw', error: new Error(`${name} imprinted without declaring it`) };
+    } catch {
+        // It could not be undone: it stands, as the notice says.
     }
-    if (committed) {
-        try {
-            runCommitImprint(impl, ctx.commandManager, mesh, committed, { ...imprint, name: spec.name }, {
-                notify,
-                formatDistance: ctx.formatDistance ?? ((n) => String(n)),
-            });
-        } catch {
-            notify(imprintNotRun(spec.name, 'imprint.failed'));
-        }
-    }
-    return done();
+    notify({ level: 'error', code: 'imprint.failed', message: sentences(say('imprint.not-run', { verb: name })) });
+    return null;
 }
 
 /** The newest step, or `null` from an executor that cannot say. */
@@ -667,11 +674,6 @@ function stepOrNull(executor: CommandExecutor): Command | null {
 /** A step's change to the model's saved form, when it keeps one (`SnapshotCommand`, `StateChangeCommand`). */
 function deltaOf(command: Command): MeshDelta | null {
     return (command as { readonly resolvedDelta?: MeshDelta | null }).resolvedDelta ?? null;
-}
-
-/** The notice for an imprint that did not run; its code says why (`imprint.failed`, …). */
-function imprintNotRun(name: string, code: string): VerbNotice {
-    return { level: 'error', code, message: sentences(say('imprint.not-run', { verb: name })) };
 }
 
 /**

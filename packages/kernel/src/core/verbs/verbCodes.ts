@@ -81,7 +81,8 @@ export const CIRCLE_CODES = ['radius-too-small', ...PLACEMENT, 'unsupported-host
 export const ELLIPSE_CODES = ['radius-too-small', 'host-kind-unsupported', ...PLACEMENT, ...NON_MANIFOLD] as const;
 
 /**
- * `draw.arc`, `draw.arcTwoPoint`, `draw.arcCenterRadius`.
+ * `draw.arc` (either shape), and its earlier names `draw.arcTwoPoint`,
+ * `draw.arcCenterRadius`.
  * @internal
  */
 export const ARC_CODES = [
@@ -188,6 +189,12 @@ export const ANNOTATE_CODES = ['unknown-face'] as const;
  * @internal
  */
 export const MOVE_CODES = ['not-rigid'] as const;
+
+/**
+ * `mirror`: a plane with no normal, an unknown body, an edge of three or more faces, a curve the reflection cannot carry.
+ * @internal
+ */
+export const MIRROR_CODES = ['zero-normal', 'unknown-body', 'shared-edge', 'would-stretch'] as const;
 
 /**
  * `insert`: the model itself, or a matrix that is not a rotation and a translation.

@@ -88,6 +88,7 @@ reason and tries another way. It cannot leave a broken model behind.
 | Make sheets that bend from flat stock | `develop` |
 | Unite, subtract and intersect two models, and delete a model | `unite`, `subtract`, `intersect`, `delete_model` |
 | Move, turn, copy and scale | `transform_model`, `transform_entities` |
+| Mirror bodies, or add their mirror images | `mirror` |
 | Round edges, fill openings, erase | `fillet`, `patch`, `erase` |
 | Mark creases and fold | `mark_crease`, `fold` |
 | Find faces and edges, measure, check | `list_faces`, `list_edges`, `describe`, `pick`, `measure`, `scene_summary` |

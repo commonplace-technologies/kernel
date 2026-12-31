@@ -22,6 +22,7 @@
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { halfEdgesOfEdge } from './RadialRingCore';
 import type { ArcCurve } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
 import { pointInLoopDropAxis } from './PointInLoop2D';
@@ -92,7 +93,9 @@ function planeMeets(outline: readonly Vector3[], p: Vector3, n: Vector3, band: n
  * plane through `p` with unit normal `n`, held to it by `band`)? A point
  * within `margin` of the loop's outline is on it, not inside. With `only`,
  * those faces alone are read, each stretch of a line between the outline's
- * crossings by itself.
+ * crossings by itself. A face that passes through the plane, not lying in
+ * it, and that `apart` holds, is not read: it is cut along the crossing
+ * when the drawing is committed.
  * @internal
  */
 export function faceMeetsSheetInside(
@@ -103,6 +106,7 @@ export function faceMeetsSheetInside(
     band: number,
     margin: number,
     only?: Iterable<Face>,
+    apart?: (f: Face) => boolean,
 ): boolean {
     const lo = new Vector3(Infinity, Infinity, Infinity);
     const hi = new Vector3(-Infinity, -Infinity, -Infinity);
@@ -114,6 +118,7 @@ export function faceMeetsSheetInside(
         const outline = loopPolygon(mesh.getFaceHalfEdges(f, 'outer'));
         if (outline.length < 3) continue;
         const meets = planeMeets(outline, p, n, band);
+        if (apart && meets.length < outline.length && apart(f)) continue;
         if (meets.some((q) => strictlyInside(poly, n, q, margin))) return true;
         if (twistedFaceMeets(mesh, f, poly, p, n, band, margin)) return true;
         for (let i = 0; i < meets.length; i++) {
@@ -193,4 +198,24 @@ function nearBox(mesh: HalfEdgeMesh, f: Face, lo: Vector3, hi: Vector3): boolean
     // arc face outside the box by its bulge only is read too.)
     const pad = a.distanceTo(b) * 0.5;
     return a.x - pad <= hi.x && b.x + pad >= lo.x && a.y - pad <= hi.y && b.y + pad >= lo.y && a.z - pad <= hi.z && b.z + pad >= lo.z;
+}
+
+/**
+ * Whether a face lies apart from every face on an edge of `loop`: no chain
+ * of faces joined edge to edge reaches it from them. A face of a solid the
+ * loop runs along (a section through it) is not apart; a sheet standing
+ * across the loop's plane on its own is.
+ * @internal
+ */
+export function apartFromLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): (f: Face) => boolean {
+    let reached: Set<Face> | null = null;
+    return (f) => {
+        if (!reached) {
+            reached = new Set(loop.flatMap((h) => halfEdgesOfEdge(h).flatMap((x) => (x.face ? [x.face] : []))));
+            for (const g of reached) {
+                for (const h of mesh.getFaceHalfEdges(g, 'all')) for (const x of halfEdgesOfEdge(h)) if (x.face) reached.add(x.face);
+            }
+        }
+        return !reached.has(f);
+    };
 }
