@@ -465,6 +465,15 @@ export function loadMesh(doc: unknown, options: LoadOptions = {}): MeshLoadResul
     // The same for a stored number that is not finite, and a sweep of many turns.
     const written = writtenGeometryProblem(payload as unknown as Record<string, unknown>);
     if (written) return refuse('unreadable', written);
+    // And a vertex past any model's reach: reading the records around one
+    // (binding curves to their faces) can take without end.
+    for (const v of payload.vertices as Array<Record<string, unknown>>) {
+        const at = v.position as Record<string, unknown> | unknown[] | undefined;
+        const [x, y, z] = (Array.isArray(at) ? at : [at?.x, at?.y, at?.z]).map(Number);
+        if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > MAX_COORDINATE) {
+            return refuse('unreadable', sentences(say('unreadable#too-far', { vertex: String(v.id), x, y, z, limit: MAX_COORDINATE })));
+        }
+    }
     const mesh = new HalfEdgeMesh();
     try {
         mesh.fromJSON(payload);
@@ -518,9 +527,7 @@ export function loadMesh(doc: unknown, options: LoadOptions = {}): MeshLoadResul
         if (!(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z))) {
             return refuse('unreadable', sentences(say('unreadable#not-finite', { vertex: v.id, x: String(p.x), y: String(p.y), z: String(p.z) })));
         }
-        if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > MAX_COORDINATE) {
-            return refuse('unreadable', sentences(say('unreadable#too-far', { vertex: v.id, x: p.x, y: p.y, z: p.z, limit: MAX_COORDINATE })));
-        }
+
     }
     // The numbers of stored curves and surfaces are copied as written, and
     // drawing or measuring them takes work that grows with the number, not
