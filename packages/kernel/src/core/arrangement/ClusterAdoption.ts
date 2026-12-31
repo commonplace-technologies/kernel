@@ -16,7 +16,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
-import { Arrangement2D, interiorPoint, type FragmentRec, type SegmentId } from './Arrangement2D';
+import { Arrangement2D, interiorPoint, type DartRec, type FragmentRec, type SegmentId } from './Arrangement2D';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { curveTo2D, SKETCH_FRAME } from './CurveFrame';
 import { curvedArrangementReady, curvePoint, isClosedCurve } from './Curve2D';
@@ -330,6 +330,13 @@ export function adoptSketchPlane(
     if (!curvedStructureOk(arr, beforeStructure)) return null;
     const cellFace = new Map<string, Face | null>();
     const claimed = new Set<string>();
+    const own = new Map<string, Face>();
+    for (const rec of beforeStructure.cells) {
+        // (Its outer loop: not a hole's, whose halves have the face too.)
+        const cyc = beforeStructure.cycles[rec.outerCycle];
+        const face = outlineFace(cyc, fragToHe);
+        if (face && planeFaceIds.has(face.id) && cyc.some((d) => dartHalfEdge(fragToHe, d) === face.outerLoop)) own.set(rec.cell.id, face);
+    }
     for (const rec of beforeStructure.cells) {
         let matched: Face | null = null;
         // Fast path: unanimous `he.face` over the non-slit outer darts
@@ -355,9 +362,13 @@ export function adoptSketchPlane(
         // Containment fallback (legacy faces wound the other way).
         if (!matched) {
             const rep = interiorPoint(rec.cell);
+            const loose = cyc.every((d) => keys.has(reverseDartKey(d)) || !dartHalfEdge(fragToHe, d).face);
             if (rep) {
                 for (const fid of planeFaceIds) {
-                    if (claimed.has(fid)) continue;
+                    // (Not for an outline of lines, a face another cell has on
+                    // its outline: a point inside the face may lie in an
+                    // island it does not hold.)
+                    if (claimed.has(fid) || (loose && [...own].some(([cell, f]) => f.id === fid && cell !== rec.cell.id))) continue;
                     const face = mesh.faces.get(fid);
                     if (face && (frame === SKETCH_FRAME ? faceContainsXY(mesh, face, rep) : faceContainsInFrame(mesh, face, frame, rep))) {
                         matched = face;
@@ -489,6 +500,19 @@ function ingestCurvedEdge(
 }
 
 /** The half of a self-loop edge on the circle's inside: the one whose face is not holed by it. */
+/** The face every non-slit dart of `cycle` has on its half, if one face. */
+function outlineFace(cycle: readonly DartRec[], fragToHe: Map<number, HalfEdge>): Face | null {
+    const keys = new Set(cycle.map(dartKey));
+    let face: Face | null | undefined;
+    for (const d of cycle) {
+        if (keys.has(reverseDartKey(d))) continue;
+        const f = dartHalfEdge(fragToHe, d).face;
+        if (face === undefined) face = f;
+        else if (face !== f) return null;
+    }
+    return face ?? null;
+}
+
 function selfLoopInsideHalf(he: HalfEdge): HalfEdge {
     const twin = he.twin!;
     const isHole = (h: HalfEdge) => h.face !== null && h.face.innerLoops.includes(h);
