@@ -7,7 +7,7 @@ the guides in `docs/kernel/`, and why
 the package exists is in [ADR-132](decisions/132-kernel-first-release.md).
 The decisions behind the design are in [`docs/decisions/`](decisions/README.md).
 
-## Twelve packages, one folder each
+## Thirteen packages, one folder each
 
 The kernel is developed in this repository. Each package is a folder under
 `packages/`: its sources in `src/`, its manifest `package.json`. A member
@@ -57,7 +57,7 @@ is internal, whatever it exports.
 | `packages/kernel/src/core/analysis` | Developability, curvature, ruling classification, unfolding and flat patterns |
 | `packages/kernel/src/core/verbs` | One file per verb: the edit as a function of a context and parameters |
 | `packages/kernel/src/core/commands` | The edit step: commands, the passes that follow one, the postcondition gate, and `MeshHistory` |
-| `packages/kernel/src/core/controller`, `packages/kernel/src/core/scene` (a few files each) | The bodies of the draw, erase, merge and Offset verbs, which predate the verbs and keep their older homes |
+| `packages/kernel/src/core/controller`, `packages/kernel/src/core/scene` | The bodies of the draw, erase, merge and Offset verbs, which predate the verbs and keep their older homes |
 
 Not in the kernel package: a host's scene graph and component hierarchy,
 its tools, snapping, rendering and storage, and every file format, each of
