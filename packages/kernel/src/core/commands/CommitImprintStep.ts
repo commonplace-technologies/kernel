@@ -197,7 +197,8 @@ function notifySelf(
  * or `command` is taken back with them (`CommandExecutor.withdraw`) and
  * the model is as it was before it. Returns `null` when the imprint
  * landed, there was nothing to cut, or the check after the cut refused
- * it (then `command` stands without it); otherwise why the imprint could
+ * it (then `command` stands without it, and `out` hears the warning
+ * `imprint.not-cut`); otherwise why the imprint could
  * not run (it threw, or `impl` is `null`: its code is not loaded),
  * `command` taken back. A history that
  * cannot take a step back keeps it, and hears through `out` that the
@@ -222,11 +223,14 @@ export function imprintOrTakeBack(
             // No step runs after `command` but the imprint's: a refusal now is the imprint's.
             refusal = cm.lastRefusal();
             // A cut the check after it refuses (it would have left the model
-            // invalid) is no answer, and `command` stands without it, as it
-            // always has: a solid pushed beside a sheet joined to it keeps the
-            // sheet where it was (`OffsetSheetsAside.test.ts`). Whether such
-            // an edit should refuse instead is the owner's call.
-            if (refusal?.kind === 'postcondition') refusal = null;
+            // invalid) is no answer, and `command` stands without it, with a
+            // warning that says so (owner's ruling, 2026-12-31): a solid pushed
+            // beside a sheet joined to it keeps the sheet where it was
+            // (`OffsetSheetsAside.test.ts`).
+            if (refusal?.kind === 'postcondition') {
+                out.notify({ level: 'warning', code: 'imprint.not-cut', message: sentences(say('imprint.not-run', { verb: opts.name })) });
+                refusal = null;
+            }
         } catch (error) {
             refusal = { kind: 'threw', error: error instanceof Error ? error : new Error(String(error)) };
         }
