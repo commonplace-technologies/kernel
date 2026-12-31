@@ -903,3 +903,19 @@ export const SHARED_RIM_TANGENT_SIN = RENDER_DEVIATION_REL; // 1e-3
  * @internal
  */
 export const REVOLVED_OFFSET_FIT_REL = APPROXIMATION_REL; // 1e-6
+
+/**
+ * The smallest rational weight a stored curve or surface may hold
+ * (`StoredGeometryCheck`); its inverse is the largest. Past either, an
+ * evaluation divides to nothing or overflows.
+ * @internal
+ */
+export const STORED_WEIGHT_MIN = APPROXIMATION_REL;
+
+/**
+ * The smallest a stored number may be without being zero
+ * (`StoredGeometryCheck`): below it a weight or a radius divides to
+ * infinity.
+ * @internal
+ */
+export const STORED_NUMBER_FLOOR = decades(APPROXIMATION_REL, -144); // 1e-150

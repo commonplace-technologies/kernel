@@ -647,19 +647,19 @@ describe('kernel-dxf — what blocks place is bounded', () => {
         const many = Array.from({ length: 200_000 }, (_, i) => line(i)).flat();
         const once = await readDxf(drawing([['MANY', many]], insert('MANY')));
         expect(once.ok && once.drawing.entities.length).toBe(200_000);
-        const grid = await readDxf(drawing([['ONE', line(0)]], insert('ONE', 400, 400)));
-        expect(grid.ok && grid.drawing.entities.length).toBe(160_000);
+        const grid = await readDxf(drawing([['ONE', line(0)]], insert('ONE', 300, 500)));
+        expect(grid.ok && grid.drawing.entities.length).toBe(150_000);
     }, 60_000);
 
     it('refuses a drawing whose blocks would place more than two million copies and entities', async () => {
         const refusal = "The drawing's blocks place more than 2,000,000 copies and entities, repeated or nested.";
-        const array = await readDxf(drawing([['ONE', line(0)]], insert('ONE', 1_000_000, 1_000_000)));
+        const array = await readDxf(drawing([['ONE', line(0)]], insert('ONE', 3_000, 3_000)));
         expect(array.ok === false && array.error.code).toBe('unreadable');
         expect(array.ok === false && array.error.message).toBe(refusal);
-        // Six levels of ten copies each: a million lines, 3.2 million placed in all.
+        // Five levels of twenty copies each: 3.2 million lines.
         const levels: [string, (string | number)[]][] = [['L0', line(0)]];
-        for (let i = 1; i <= 6; i++) levels.push([`L${i}`, Array.from({ length: 10 }, () => insert(`L${i - 1}`)).flat()]);
-        const nested = await readDxf(drawing(levels, insert('L6')));
+        for (let i = 1; i <= 5; i++) levels.push([`L${i}`, Array.from({ length: 20 }, () => insert(`L${i - 1}`)).flat()]);
+        const nested = await readDxf(drawing(levels, insert('L5')));
         expect(nested.ok === false && nested.error.message).toBe(refusal);
         // The count is of what blocks place: the same many entities outside a block read.
         const loose = await readDxf(drawing([], Array.from({ length: 50_000 }, (_, i) => line(i)).flat()));
