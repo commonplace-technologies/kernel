@@ -744,7 +744,7 @@ export function buildTools(session: Session): ToolDefinition[] {
         defineTool({
             name: 'mirror',
             title: 'Mirror',
-            description: 'Turn bodies over in a plane, as a mirror shows them: a left hand becomes a right hand. With `copy`, the '
+            description: 'Reflect bodies across a plane, as a mirror shows them: a left hand becomes a right hand. With `copy`, the '
                 + 'bodies stay and their mirror images are added (draw one half of a symmetric part, then mirror a copy). The '
                 + 'model summary lists the bodies.',
             input: z.object({

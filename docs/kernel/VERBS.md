@@ -272,12 +272,12 @@ and `planTransform` previews it: [Move, rotate and scale](TRANSFORM.md).
 
 ## Mirror
 
-`mirror` turns bodies over in a plane, as a mirror shows them: a
-left-hand bracket becomes a right-hand one. The plane is a point on it,
-`origin`, and its `normal`. `bodyIds` names the bodies to mirror, from
-`query(model).bodies()`; left out, the whole model is mirrored. With
-`copy: true` the bodies stay where they are and their mirror images are
-added, so you can draw one half of a symmetric part and mirror a copy.
+`mirror` reflects bodies across a plane, as a mirror shows them: a left
+hand becomes a right hand. With `copy: true`, the bodies stay and their
+mirror images are added (draw one half of a symmetric part, then mirror a
+copy). The plane is a point on it, `origin`, and its `normal`. `bodyIds`
+names the bodies to mirror, from `query(model).bodies()`; left out, the
+whole model is mirrored.
 
 ```ts
 import { mirror } from '@commonplace-technologies/kernel';
@@ -294,7 +294,7 @@ await mirror(model, { plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, bodyIds: 
 `value.bodyIds` names the mirrored bodies: the same ones when mirrored in
 place, the new ones for a copy. In place, every face, edge and corner
 keeps its id; a copy's are new, and `became` says which face each one
-came from. Curved faces, arcs and folds turn over with the body: a valley
+came from. Curved faces, arcs and folds are reflected with the body: a valley
 fold stays a valley, and a sheet with a curved crease still folds back
 flat, to the mirror image of its flat pattern. A revolved or swept solid
 still follows its profile when you edit it after the mirror. A copy is a
