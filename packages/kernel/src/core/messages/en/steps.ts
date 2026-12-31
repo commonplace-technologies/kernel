@@ -41,6 +41,7 @@ export const STEPS_EN = {
     'step.erase': { message: 'Erase' },
     'step.annotate': { message: 'Annotate' },
     'step.move': { message: 'Move' },
+    'step.mirror': { message: 'Mirror' },
     'step.insert': { message: 'Insert' },
     'step.rotate': { message: 'Rotate' },
     'step.scale': { message: 'Scale' },

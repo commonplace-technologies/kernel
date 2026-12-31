@@ -4,6 +4,7 @@
  * Moved out of `CurveSurfaceSolve` (which re-exports it) for its size.
  * @module
  */
+import { checkWork } from '../WorkLimits';
 import { Box3, type Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import { TOLERANCES } from './KernelTolerances';
@@ -23,6 +24,7 @@ export function projectToSurface(
     p: Vector3,
     seed?: { u: number; v: number },
 ): { u: number; v: number; dist: number } {
+    checkWork();
     if (seed) {
         // A seed is kept when it lands on the surface. Where the surface is
         // singular (a tangent developable's edge of regression, `S_u ∥ S_v`),

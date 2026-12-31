@@ -16,7 +16,7 @@
 import { z } from 'zod';
 import type { KernelVerbName } from './kernelCanRun';
 import { meshOrNull } from './half-edge/ModelTable';
-import { drawArcParams, drawCenterRadiusArcParams, drawTwoPointArcParams } from './verbs/arcVerb';
+import { drawArcEitherParams, drawCenterRadiusArcParams, drawTwoPointArcParams } from './verbs/arcVerb';
 import { bicubicPatchParams } from './verbs/bicubicPatchVerb';
 import { drawCircleParams, drawEllipseParams } from './verbs/circleVerb';
 import { cuboidParams } from './verbs/cuboidVerb';
@@ -57,7 +57,7 @@ export interface OperandFault {
 /** A `Model`, or the `HalfEdgeMesh` it hides (read by its tag, so a second copy of the package's class still passes). */
 const mesh = z.custom<import('./Model').Model | import('./half-edge/HalfEdgeMesh').HalfEdgeMesh>((v) => meshOrNull(v) !== null, { message: 'mesh' });
 
-/** A `Mat4Like`: an object whose `elements` are the matrix's 16 numbers (an array or a typed array). */
+/** A `Matrix4Like`: an object whose `elements` are the matrix's 16 numbers (an array or a typed array). */
 const mat4 = z.object({
     elements: z.custom<ArrayLike<number>>(
         (v) => (Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView)))
@@ -66,6 +66,9 @@ const mat4 = z.object({
         { message: 'matrix' },
     ),
 });
+
+/** A point or direction: three finite numbers. */
+const point3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 
 const bodyIds = z.array(z.string()).min(1);
 const combineParams = z.object({ other: mesh.optional(), bodyIds: bodyIds.optional(), exactOnly: z.boolean().optional() });
@@ -94,7 +97,7 @@ export const VERB_OPERANDS = {
     'draw.points': drawPointsOperands,
     'draw.circle': drawCircleParams,
     'draw.ellipse': drawEllipseParams,
-    'draw.arc': drawArcParams,
+    'draw.arc': drawArcEitherParams,
     'draw.arcTwoPoint': drawTwoPointArcParams,
     'draw.arcCenterRadius': drawCenterRadiusArcParams,
     'draw.curve': drawCurveParams,
@@ -112,6 +115,11 @@ export const VERB_OPERANDS = {
     intersect: combineParams,
     move: z.object({ matrix: mat4 }),
     insert: z.object({ other: mesh, matrix: mat4.optional() }),
+    mirror: z.object({
+        plane: z.object({ origin: point3, normal: point3 }),
+        bodyIds: z.array(z.string()).optional(),
+        copy: z.boolean().optional(),
+    }),
     transformEntities: transformEntitiesParams,
     offset: offsetParams,
     develop: z.union([makeDevelopableParams, tangentDevelopableParams]),
@@ -159,6 +167,19 @@ export function operandFault(verb: KernelVerbName, params: unknown, options: { c
     }
     const extra = extraField(params, parsed.data, 'operands');
     return extra ? { said: say('invalid-operands#extra', { field: extra, verb }), more: 0 } : null;
+}
+
+/**
+ * Why `subject`, the first argument a caller gave `verb`, is neither a
+ * model nor an edit context, or `null`. Without this a verb handed `null`
+ * failed on its first read of the context and was refused as `threw`.
+ * @internal
+ */
+export function subjectFault(verb: KernelVerbName, subject: unknown): OperandFault | null {
+    if (meshOrNull(subject)) return null;
+    const host = typeof subject === 'object' && subject !== null ? (subject as { commandManager?: unknown }).commandManager : null;
+    if (typeof host === 'object' && host !== null) return null;
+    return { said: say('invalid-operands#subject', { verb, ...described(subject) }), more: 0 };
 }
 
 /**

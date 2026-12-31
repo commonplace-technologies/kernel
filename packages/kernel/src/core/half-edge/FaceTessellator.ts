@@ -18,7 +18,7 @@ import { isConic } from './EdgeCurve';
 import { conicFrameOf } from '../math/EllipseMath';
 import { tessellateFaceBoundaryAllLoops } from './EdgeTessellation';
 import { edgeDeviation, type ChordDeviation } from './RenderDeviation';
-import { loopChordCaps } from './LoopChordClearance';
+import { loopChordCaps, mayRunClose } from './LoopChordClearance';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './FaceDetection';
 
 /**
@@ -44,8 +44,8 @@ export function flatFill(mesh: HalfEdgeMesh, face: Face, deviation: ChordDeviati
     // Straight-only faces: one point per topological vertex; curved edges are
     // sampled so the triangulation tracks the analytic boundary (digons and
     // full-circle monogons included). ADR-006 H5: inner loops are cut out.
-    // A hole closer to another loop than their chords' sag: those edges finer (`LoopChordClearance`).
-    const caps = face.innerLoops.length > 0 ? loopChordCaps(mesh, [face], (he) => edgeDeviation(deviation, he)) : undefined;
+    // Loops closer to each other, or to themselves, than their chords' sag: those edges finer (`LoopChordClearance`).
+    const caps = mayRunClose(mesh, face) ? loopChordCaps(mesh, [face], (he) => edgeDeviation(deviation, he)) : undefined;
     const allLoops = tessellateFaceBoundaryAllLoops(mesh, face, deviation, caps);
     if (allLoops.outer.points.length < 3) return null;
     const validInnerLoops = allLoops.innerLoops.filter((inner) => inner.points.length >= 3);

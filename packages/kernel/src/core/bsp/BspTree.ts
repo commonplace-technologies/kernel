@@ -47,6 +47,7 @@
  * @see ADR-036
  */
 
+import { checkWork } from '../WorkLimits';
 import type { RailPairValue } from '../math/RailPairSurface';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { Vector3 } from '../math/linear';
@@ -225,6 +226,7 @@ export function buildBspTree(polygons: readonly BspPolygon[]): BspNode | null {
     const root = partitionNode(toRunList(polygons));
     const work: Array<{ node: BspNode; front: RunList; back: RunList }> = [root];
     while (work.length > 0) {
+        checkWork();
         const { node, front, back } = work.pop()!;
         if (front.polys.length > 0) {
             const child = partitionNode(front);

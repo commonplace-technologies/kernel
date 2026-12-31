@@ -13,7 +13,7 @@
  * refuses a verb whose operands or value have no exported name.
  */
 import type { Point3 } from './half-edge/KernelQuery';
-import type { Mat4Like, Vec3Like } from './math/Vec3Like';
+import type { Matrix4Like, Vector3Like } from './math/Vec3Like';
 import type { CombineParams as CombineParamsImpl, CombineValue as CombineValueImpl } from './verbs/combineVerb';
 import type { TransformParams } from './verbs/transformEntitiesVerb';
 
@@ -166,23 +166,33 @@ export interface DrawEllipseParams {
 export type DrawEllipseValue = DrawCircleValue;
 
 /**
- * The operands of `draw.arc`: an arc through three points.
+ * The operands of `draw.arc`, in one of two shapes: an arc through three
+ * points (`start`, `through`, `end`), or an arc about a center (`center`,
+ * `start`, `sweepDegrees`, and `normal` if not +Z). Give one shape's
+ * fields only.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DrawArcParams {
-    /** Where the arc starts. */
+    /** Where the arc starts. About a center, its distance from `center` is the radius, and it lies in the plane square to `normal`. */
     readonly start: Point3;
-    /** A point the arc passes through between its ends. */
-    readonly through: Point3;
-    /** Where the arc ends. */
-    readonly end: Point3;
+    /** Through three points: a point the arc passes through between its ends. */
+    readonly through?: Point3;
+    /** Through three points: where the arc ends. */
+    readonly end?: Point3;
+    /** About a center: the arc's center. */
+    readonly center?: Point3;
+    /** About a center: the arc plane's normal (need not be unit length). Default +Z. */
+    readonly normal?: Point3;
+    /** About a center: the sweep from `start`, in degrees, signed about `normal` (right hand); 0 < |sweepDegrees| < 360. */
+    readonly sweepDegrees?: number;
 }
 
 /**
- * What `draw.arc`, `draw.arcTwoPoint` and `draw.arcCenterRadius` drew.
+ * What `draw.arc` drew (and its earlier names `draw.arcTwoPoint` and
+ * `draw.arcCenterRadius`).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -196,8 +206,8 @@ export interface DrawArcValue {
 }
 
 /**
- * The operands of `draw.arcTwoPoint`: an arc from its chord's two ends and
- * a bulge point.
+ * The operands of `draw.arcTwoPoint`, an earlier name of `draw.arc`: an
+ * arc from its chord's two ends and a bulge point.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -213,8 +223,8 @@ export interface DrawArcTwoPointParams {
 }
 
 /**
- * The operands of `draw.arcCenterRadius`: an arc from its center, a start
- * and a signed sweep.
+ * The operands of `draw.arcCenterRadius`, an earlier name of `draw.arc`
+ * about a center: an arc from its center, a start and a signed sweep.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -487,7 +497,40 @@ export interface MergeValue {
  */
 export interface MoveParams {
     /** A rigid map; a scale, a mirror or a projective row is refused (`not-rigid`). */
-    readonly matrix: Mat4Like;
+    readonly matrix: Matrix4Like;
+}
+
+/**
+ * The operands of `mirror`: the plane, and which bodies.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MirrorParams {
+    /** The plane to mirror in. */
+    readonly plane: {
+        /** A point on the plane. */
+        readonly origin: Point3;
+        /** The plane's normal. Any length but zero. */
+        readonly normal: Point3;
+    };
+    /** The bodies to mirror (ids from `query(model).bodies()`). Left out, the whole model. */
+    readonly bodyIds?: readonly string[];
+    /** Leave the bodies where they are and add their mirror images. Default `false`. */
+    readonly copy?: boolean;
+}
+
+/**
+ * What `mirror` made.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MirrorValue {
+    /** The mirrored bodies: the same bodies when mirrored in place, the new ones for a copy. */
+    readonly bodyIds: readonly string[];
 }
 
 /**
@@ -501,7 +544,7 @@ export interface InsertParams {
     /** The model to insert: its solids, sheets, loose edges and points. It is read, never changed. */
     readonly other: import('./Model').Model;
     /** A rotation and a translation that place it; a scale or a mirror is refused (`not-rigid`). Left out, it comes in where it is. */
-    readonly matrix?: Mat4Like;
+    readonly matrix?: Matrix4Like;
 }
 
 /**
@@ -797,9 +840,9 @@ export interface FilletCornerParams {
     /** The radius; its tangent points fall on both edges. */
     readonly radius: number;
     /** A point on the first line on the side the fillet keeps. Default: the end of the first edge farther from the second line. */
-    readonly firstSide?: Vec3Like;
+    readonly firstSide?: Vector3Like;
     /** A point on the second line on the side the fillet keeps. Default: the end farther from the first line. */
-    readonly secondSide?: Vec3Like;
+    readonly secondSide?: Vector3Like;
 }
 
 /**

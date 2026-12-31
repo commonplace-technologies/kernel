@@ -13,7 +13,7 @@ import type { Mutable } from './kernelDryRun';
 import type { VERB_OPERANDS } from './kernelOperands';
 import type * as Pub from './verbTypes';
 import type { offsetParams } from './verbs/offsetVerb';
-import type { DrawArcParams, DrawArcValue, DrawCenterRadiusArcInput, DrawTwoPointArcParams } from './verbs/arcVerb';
+import type { DrawArcEitherParams, DrawArcValue, DrawCenterRadiusArcInput, DrawTwoPointArcParams } from './verbs/arcVerb';
 import type { BicubicPatchParams } from './verbs/bicubicPatchVerb';
 import type { DrawCircleParams, DrawCircleValue, DrawEllipseParams } from './verbs/circleVerb';
 import type { CuboidParams } from './verbs/cuboidVerb';
@@ -45,7 +45,7 @@ describe('kernel API operand types', () => {
         expectTypeOf<Mutable<Pub.DrawPointsParams>>().toEqualTypeOf<DrawPointsOperands>();
         expectTypeOf<Mutable<Pub.DrawCircleParams>>().toEqualTypeOf<DrawCircleParams>();
         expectTypeOf<Mutable<Pub.DrawEllipseParams>>().toEqualTypeOf<DrawEllipseParams>();
-        expectTypeOf<Mutable<Pub.DrawArcParams>>().toEqualTypeOf<DrawArcParams>();
+        expectTypeOf<Mutable<Pub.DrawArcParams>>().toEqualTypeOf<DrawArcEitherParams>();
         expectTypeOf<Mutable<Pub.DrawArcTwoPointParams>>().toEqualTypeOf<DrawTwoPointArcParams>();
         expectTypeOf<Mutable<Pub.DrawArcCenterRadiusParams>>().toEqualTypeOf<DrawCenterRadiusArcInput>();
         expectTypeOf<Mutable<Pub.DrawCurveParams>>().toEqualTypeOf<DrawCurveParams>();
@@ -83,5 +83,21 @@ describe('the operand parse (kernelOperands.ts)', () => {
         // the parse at the wrapper never refuses a call that type-checks.
         type Fits = { [V in KernelVerbName]: Mutable<VerbParamsMap[V]> extends z.input<(typeof VERB_OPERANDS)[V]> ? true : V };
         expectTypeOf<Fits[KernelVerbName]>().toEqualTypeOf<true>();
+    });
+});
+
+describe('a verb result narrows on ok', () => {
+    it('`if (r.ok)` proves the value; `if (!r.ok)` proves the error', () => {
+        type R = import('./kernelApi').VerbResult<Pub.DrawLineValue, 'too-short'>;
+        const narrow = (r: R) => {
+            if (r.ok) {
+                expectTypeOf(r.value).toEqualTypeOf<Pub.DrawLineValue>();
+                expectTypeOf(r.error).toEqualTypeOf<undefined>();
+            } else {
+                expectTypeOf(r.error.code).toEqualTypeOf<'too-short'>();
+                expectTypeOf(r.value).toEqualTypeOf<undefined>();
+            }
+        };
+        expectTypeOf(narrow).toBeFunction();
     });
 });

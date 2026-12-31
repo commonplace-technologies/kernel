@@ -103,11 +103,36 @@ export const MESSAGES_EN = {
         message: 'The kernel failed in a way it does not yet explain. Nothing was changed.',
         note: 'An internal failure no refusal names. The internal text goes to bug reports, never to this sentence.',
     },
+    'canceled': {
+        message: '{$verb} was canceled before it finished. Nothing was changed.',
+        note: 'The caller stopped the verb with its signal (the option `signal`). verb: the verb\'s name, such as Unite.',
+        params: { verb: 'text' },
+    },
+    'timed-out': {
+        message: '{$verb} did not finish within its time limit of {$seconds} seconds. Nothing was changed.',
+        note: 'The caller gave the verb a time limit (the option `timeLimit`, in milliseconds) and the verb ran past it. verb: the verb\'s name; seconds: the limit in seconds.',
+        params: { verb: 'text', seconds: 'number' },
+    },
+    'model-changed': {
+        message: '{$verb} finished after the model had changed, so its result was not kept. Nothing was changed.',
+        note: 'The verb ran on a worker (the option `workers`) and the host changed the model meanwhile; keeping the result would take that change back. verb: the verb\'s name, such as Unite.',
+        params: { verb: 'text' },
+    },
     // Operand refusals.
     'in-operands/invalid-operands': {
         message: '{$verb}: give {$word} in the options, the third argument, not in the operands.',
         note: 'A how-word (such as contact or imprint) was given as an operand; since 0.2.0 it is an option only. verb: the verb\'s name; word: the option name, as written in code.',
         params: { verb: 'text', word: 'text' },
+    },
+    'time-limit/invalid-operands': {
+        message: '{$verb}: the time limit must be a number of milliseconds above zero.',
+        note: 'The option timeLimit was zero, negative or not a number. verb: the verb\'s name, as written in code.',
+        params: { verb: 'text' },
+    },
+    'workers/invalid-operands': {
+        message: '{$verb}: {$operand} is a function, and a function cannot be sent to a worker. Run it without workers.',
+        note: 'The option workers runs the verb on a worker, and every operand and option must be copied there. verb: the verb\'s name, as written in code; operand: where the function is, such as operands.where.',
+        params: { verb: 'text', operand: 'text' },
     },
     // Boolean refusals.
     'coincidence-contradicts': {
@@ -118,7 +143,7 @@ export const MESSAGES_EN = {
     // Notices.
     'imprint.not-run': {
         message: '{$verb} kept its change, but did not cut it where it crosses the model.',
-        note: 'A notice. verb: the verb\'s name, such as Loft.',
+        note: 'A notice (codes imprint.failed and imprint.not-cut). verb: the verb\'s name, such as Loft.',
         params: { verb: 'text' },
     },
     'postcondition-skipped': {

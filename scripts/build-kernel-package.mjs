@@ -70,10 +70,10 @@ for (const abs of declarations(join(OUT, 'types'))) {
 // The points the kernel gives out are its own `Vector3`s at run time
 // (packages/kernel/src/core/math/linear, ADR-132 §4); the host reads them as such through
 // the `Vec3Out` alias, and a consumer of the package reads them as the
-// structural `Vec3Like` a `Vector3` is (plan 132 W3, packages/kernel/src/core/math/Vec3Like.ts).
+// structural `Vector3Like` a `Vector3` is (plan 132 W3, packages/kernel/src/core/math/Vec3Like.ts).
 const vec3 = join(OUT, 'types/core/math/Vec3Like.d.ts');
 const vec3Text = readFileSync(vec3, 'utf8');
-const vec3Out = vec3Text.replace(/export type Vec3Out = Vector3;/, 'export type Vec3Out = Vec3Like;');
+const vec3Out = vec3Text.replace(/export type Vec3Out = Vector3;/, 'export type Vec3Out = Vector3Like;');
 if (vec3Out === vec3Text) throw new Error('build-kernel-package: Vec3Like.d.ts no longer declares `export type Vec3Out = Vector3;`');
 writeFileSync(vec3, vec3Out);
 // A vertex's position is the kernel's to move (verbs and history own it); a

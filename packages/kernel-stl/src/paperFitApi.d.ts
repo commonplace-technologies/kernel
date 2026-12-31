@@ -2,7 +2,7 @@ import { type SimplifyMeshOptions } from './simplifyMeshApi';
 import type { Model } from '@commonplace-technologies/kernel/internal';
 import type { Refusal } from '@commonplace-technologies/kernel/internal';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
-import type { Vec3Like } from '@commonplace-technologies/kernel/internal';
+import type { Vector3Like } from '@commonplace-technologies/kernel/internal';
 /**
  * How `paperFit` fits: `gap`, the largest distance a piece may stand from
  * the mesh, in the points' unit; `kinds`, the surfaces a piece may be (all
@@ -94,7 +94,7 @@ export interface PaperFitLeftOffPiece {
     /** The input triangles the piece stands for. */
     readonly triangles: readonly number[];
     /** Its outline loops on the mesh, the largest first. */
-    readonly outline: readonly (readonly Vec3Like[])[];
+    readonly outline: readonly (readonly Vector3Like[])[];
     /** Whether leaving it off opens a hole the mesh does not have. */
     readonly opensHole: boolean;
 }

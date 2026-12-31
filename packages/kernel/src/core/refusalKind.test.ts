@@ -11,7 +11,7 @@ import { CivilRefusal } from './civil/refusal';
 
 describe('refusal kinds', () => {
     it('reads each kind from the outside in', () => {
-        expect(REFUSAL_KINDS).toEqual(['operands', 'reference', 'geometry', 'loading', 'internal']);
+        expect(REFUSAL_KINDS).toEqual(['operands', 'reference', 'geometry', 'loading', 'internal', 'stopped']);
         expect(refusalKind('invalid-operands')).toBe('operands');
         expect(refusalKind('read-only-context')).toBe('operands');
         expect(refusalKind('unknown-kind')).toBe('operands');

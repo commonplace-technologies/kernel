@@ -105,12 +105,15 @@ export interface Refusal<C extends string = string> {
  *   shapes they name have no answer the kernel can give.
  * - `loading`: a part of the kernel the call needs did not load.
  * - `internal`: the kernel failed; the call may be fine.
+ * - `stopped`: the call did not finish: the caller stopped it (its
+ *   `signal` or its `timeLimit`), or, on a worker, the model changed
+ *   meanwhile.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type RefusalKind = 'operands' | 'reference' | 'geometry' | 'loading' | 'internal';
+export type RefusalKind = 'operands' | 'reference' | 'geometry' | 'loading' | 'internal' | 'stopped';
 
 /**
  * Every {@link RefusalKind}, in order from the outside in.
@@ -119,12 +122,13 @@ export type RefusalKind = 'operands' | 'reference' | 'geometry' | 'loading' | 'i
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const REFUSAL_KINDS: readonly RefusalKind[] = ['operands', 'reference', 'geometry', 'loading', 'internal'];
+export const REFUSAL_KINDS: readonly RefusalKind[] = ['operands', 'reference', 'geometry', 'loading', 'internal', 'stopped'];
 
 const OPERAND_CODES: ReadonlySet<string> = new Set(['invalid-operands', 'invalid-solid', 'read-only-context', 'not-committed', 'unknown-kind']);
 const REFERENCE_CODES: ReadonlySet<string> = new Set(['face-not-in-mesh', 'not-in-operand', 'no-such-step', 'same-operand', 'same-face', 'same-edge']);
 const INTERNAL_CODES: ReadonlySet<string> = new Set(['threw', 'failed', 'postcondition-refused']);
 const LOADING_CODES: ReadonlySet<string> = new Set(['load-failed', 'not-loaded', 'loading']);
+const STOPPED_CODES: ReadonlySet<string> = new Set(['canceled', 'timed-out', 'model-changed']);
 
 /**
  * The {@link RefusalKind} of a refusal code. Every code has one; a code
@@ -139,6 +143,7 @@ export function refusalKind(code: string): RefusalKind {
     if (REFERENCE_CODES.has(code) || code.startsWith('unknown-')) return 'reference';
     if (INTERNAL_CODES.has(code)) return 'internal';
     if (LOADING_CODES.has(code) || code.endsWith('-loading')) return 'loading';
+    if (STOPPED_CODES.has(code)) return 'stopped';
     return 'geometry';
 }
 

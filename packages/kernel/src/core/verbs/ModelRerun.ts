@@ -28,7 +28,7 @@
  * @internal
  */
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { loadMesh, saveMesh, type MeshDocument, type MeshEdit } from '../half-edge/MeshDocument';
+import { loadMesh, saveMesh, type ModelDocument, type MeshEdit } from '../half-edge/MeshDocument';
 import { drawEntityIdsAs, entityIdMark, entityIdOf, entityIdParts, entityIdTag } from '../half-edge/EntityId';
 import { carrierBand } from '../half-edge/CarrierSync';
 import { meshVerbContext } from '../commands/ModelHistory';
@@ -132,7 +132,7 @@ function isPoint(x: unknown): x is Point {
     return Array.isArray(x) && x.length === 3 && x.every((c) => typeof c === 'number' && Number.isFinite(c));
 }
 
-function loaded(doc: MeshDocument | Form): HalfEdgeMesh | null {
+function loaded(doc: ModelDocument | Form): HalfEdgeMesh | null {
     const result = loadMesh(doc, { tolerances: 'keep' });
     return result.ok ? result.mesh : null;
 }
@@ -166,7 +166,7 @@ function firstIdOf(edit: MeshEdit): { tag: string; counter: number } | null {
  * run.
  * @internal
  */
-export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, yours: MeshDocument): Promise<ModelRerun> {
+export async function rerunSavedModels(base: ModelDocument, mine: ModelDocument, yours: ModelDocument): Promise<ModelRerun> {
     const fail = (failure: ModelRerunFailure, extra: Partial<ModelRerun> = {}): ModelRerun => ({ mesh: null, ran: [], failure, conflicts: [], ...extra });
     const edits = yours.since && yours.since.version === base.version ? yours.since.edits : undefined;
     if (!edits) return fail('no-edits');
