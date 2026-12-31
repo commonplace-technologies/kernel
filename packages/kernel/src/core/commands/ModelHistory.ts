@@ -2,6 +2,7 @@
 // M3): the verb host a model makes for each verb, and `undo` and `redo` as
 // verbs whose subject is the model.
 import type { Model } from '../Model';
+import { withModelTolerances } from '../ModelTolerances';
 import { isModel, meshOf, storedHistory, storeHistory } from '../half-edge/ModelTable';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { MeshVerbContext } from '../verbs/VerbCore';
@@ -58,7 +59,8 @@ export function verbHost(subject: MeshVerbContext | Model, cameraId?: string): M
  * @experimental — stable-by target: 2027-Q2
  */
 export function undo(model: Model): boolean {
-    return historyOf(meshOf(model)).undo();
+    const mesh = meshOf(model);
+    return withModelTolerances(mesh, () => historyOf(mesh).undo());
 }
 
 /**
@@ -70,7 +72,8 @@ export function undo(model: Model): boolean {
  * @experimental — stable-by target: 2027-Q2
  */
 export function redo(model: Model): boolean {
-    return historyOf(meshOf(model)).redo();
+    const mesh = meshOf(model);
+    return withModelTolerances(mesh, () => historyOf(mesh).redo());
 }
 
 /**
