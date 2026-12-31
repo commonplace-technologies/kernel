@@ -17,6 +17,7 @@ describe('docs/kernel/VERBS.md', () => {
             'Offset',
             'Solids and surfaces from profiles',
             'Round, fill, cut and join',
+            'Mirror',
             'Color, tags and copies',
         ]);
     });

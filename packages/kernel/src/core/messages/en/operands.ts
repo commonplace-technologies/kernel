@@ -52,8 +52,13 @@ export const OPERANDS_EN = {
         params: { field: 'id' },
     },
     'invalid-operands#mesh': {
-        message: '{$field} must be a HalfEdgeMesh.',
+        message: '{$field} must be a model.',
         params: { field: 'id' },
+    },
+    'invalid-operands#subject': {
+        message: 'The first argument of {$verb} must be a model, not {$got :term}.',
+        note: 'verb: the verb\'s name in code (draw.circle); never translated.',
+        params: { verb: 'id', got: 'term', ...VALUE_PARAMS },
     },
     'invalid-operands#too-small': {
         message: '.input {$what :string} .input {$limit :number} .match $what $limit array one {{{$field} needs at least {$limit} item.}} array * {{{$field} needs at least {$limit} items.}} * * {{{$field} must be at least {$limit}.}}',

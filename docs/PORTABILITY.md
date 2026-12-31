@@ -114,7 +114,7 @@ generation; there, allocating less is the only lever.
   per-session tag. A port gives entities integer slots and keeps the
   persistent ids in a side table.
 - **Value types.** Kernel values are `three` `Vector3`s at run time; the
-  published API takes a structural, read-only `Vec3Like`. A port maps
+  published API takes a structural, read-only `Vector3Like`. A port maps
   both to three doubles.
 - **Threads.** The kernel runs on one thread. Work that would split
   (face-pair intersection in a Boolean, per-face tessellation, per-body

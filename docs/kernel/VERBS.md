@@ -62,13 +62,15 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   way ([Save and load](SAVE_AND_LOAD.md#since-a-version)).
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
-  `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
+  `Degrees` (`sweepDegrees` of `draw.arc` about a center and a `sector`
   base).
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
   sentence in `error.message`, and the model unchanged
-  ([Refusals](REFUSALS.md)). The snippets below skip the `ok` checks to
-  stay short; a host should not.
+  ([Refusals](REFUSALS.md)). Testing `ok` tells TypeScript which: after
+  `if (r.ok)`, `r.value` is there, and after `if (!r.ok)`, `r.error` is.
+  The snippets below test `ok` only where they read `value`, to stay
+  short; a host should test every result.
 
 ## Draw
 
@@ -79,14 +81,16 @@ await draw.rectangle(model, { corners: [[3, 0, 0], [5, 0, 0], [5, 1, 0], [3, 1, 
 await draw.circle(model, { center: [7, 0, 0], radius: 0.5 });                      // in the plane square to +Z
 await draw.ellipse(model, { center: [9, 0, 0], axis: [0.8, 0, 0], secondRadius: 0.4 });
 await draw.arc(model, { start: [0, 5, 0], through: [1, 6, 0], end: [2, 5, 0] });
-await draw.arcCenterRadius(model, { center: [4, 5, 0], start: [5, 5, 0], sweepDegrees: 90 });
+await draw.arc(model, { center: [4, 5, 0], start: [5, 5, 0], sweepDegrees: 90 }); // about a center
 await draw.curve(model, { controls: [[6, 5, 0], [7, 6, 0], [8, 4, 0], [9, 5, 0]] }); // a cubic Bézier
 await draw.points(model, { points: [[0, 8, 0], [1, 8, 0]] });
 ```
 
 A point that lands on an existing vertex welds to it, and a point on an
-edge splits it, so lines drawn across a face divide it. `draw.arcTwoPoint`
-takes the chord's ends and a bulge point.
+edge splits it, so lines drawn across a face divide it. `draw.arc` takes
+two shapes: through three points, or about a center from `start` by
+`sweepDegrees`. `draw.arcTwoPoint` and `draw.arcCenterRadius` are its
+earlier names, kept until 0.5.0.
 
 `draw.cuboid` raises a base by a signed height: a `rectangle` base makes a
 box, a `sector` base a cylinder (`sweepDegrees: 360`) or a wedge of one.
@@ -157,10 +161,10 @@ const sheet = await draw.rectangle(model, { corners: [[4, 0, 0], [7, 0, 0], [7, 
 await offset(model, { mode: 'wall', faceIds: sheet.created.faces, distance: 0.1 }); // a 0.1 slab
 
 const path = await draw.line(model, { points: [[0, 5, 0], [2, 5, 0], [2, 6, 0]] });
-await offset(model, { mode: 'chain', edgeIds: path.value!.halfEdgeIds, distance: 0.2 }); // a strip beside it
+if (path.ok) await offset(model, { mode: 'chain', edgeIds: path.value.halfEdgeIds, distance: 0.2 }); // a strip beside it
 
 const rung = await draw.line(model, { points: [[4, 5, 0], [6, 5, 0]] });
-await offset(model, { mode: 'ladder', edgeIds: [rung.value!.halfEdgeIds[0]], vector: [0, 0, 1] }); // a fin
+if (rung.ok) await offset(model, { mode: 'ladder', edgeIds: [rung.value.halfEdgeIds[0]], vector: [0, 0, 1] }); // a fin
 ```
 
 ## Solids and surfaces from profiles
@@ -178,7 +182,7 @@ await loft(model, { sourceFaceId: base.created.faces[0], targetFaceIds: [head.cr
 // Sweep a profile along a path of loose edges.
 const ring = await draw.circle(model, { center: [0, 10, 0], radius: 0.2, normal: [1, 0, 0] });
 const rail = await draw.line(model, { points: [[0, 10, 0], [3, 10, 0], [3, 13, 0]] });
-await sweep(model, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value!.halfEdgeIds });
+if (rail.ok) await sweep(model, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value.halfEdgeIds });
 
 // Skin: the ruled face between two edges.
 const a = await draw.curve(model, { controls: [[6, 10, 0], [7, 10, 1], [8, 10, 1], [9, 10, 0]] });
@@ -204,7 +208,7 @@ along it.
 const outline = await draw.line(model, { points: [[0, 30, 3], [12, 30, 3], [12, 38, 3], [0, 38, 3]], closed: true });
 await erase(model, { entityIds: outline.created.faces }); // keep the loop's edges
 const section = await draw.line(model, { points: [[5, 29.8, 3], [5, 28.8, 3], [5, 28.8, 4], [5, 29.8, 4]], closed: true });
-await sweep(model, { profileFaceId: section.created.faces[0], pathEdgeIds: outline.value!.halfEdgeIds }, { position: 'keep' });
+if (outline.ok) await sweep(model, { profileFaceId: section.created.faces[0], pathEdgeIds: outline.value.halfEdgeIds }, { position: 'keep' });
 ```
 
 ## Round, fill, cut and join
@@ -239,7 +243,7 @@ await draw.cuboid(tower, {
     height: 3,
 });
 const joined = await unite(model, { other: tower });
-joined.value!.engine; // 'exact', or 'bsp' where the exact engine refused
+if (joined.ok) joined.value.engine; // 'exact', or 'bsp' where the exact engine refused
 
 // Refuse instead of taking the BSP engine's answer:
 const strict = await subtract(model, { other: tower }, { exactOnly: true });
@@ -294,6 +298,44 @@ await unite(model, { bodyIds: [bodyOf(slab), bodyOf(post2)] });
 `transformEntities` moves, rotates or scales corners, edges and faces,
 and `planTransform` previews it: [Move, rotate and scale](TRANSFORM.md).
 `move` moves the whole model by a matrix.
+
+## Mirror
+
+`mirror` reflects bodies across a plane, as a mirror shows them: a left
+hand becomes a right hand. With `copy: true`, the bodies stay and their
+mirror images are added (draw one half of a symmetric part, then mirror a
+copy). The plane is a point on it, `origin`, and its `normal`. `bodyIds`
+names the bodies to mirror, from `query(model).bodies()`; left out, the
+whole model is mirrored.
+
+```ts
+import { mirror } from '@commonplace-technologies/kernel';
+
+const bracket = await draw.cuboid(model, {
+    base: { kind: 'rectangle', corners: [[1, 50, 0], [3, 50, 0], [3, 51, 0], [1, 51, 0]] },
+    height: 2,
+});
+const body = q.bodyOf(bracket.created.faces[0])!.id;
+// Its mirror image across the plane x = 0, beside it.
+await mirror(model, { plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, bodyIds: [body], copy: true });
+```
+
+`value.bodyIds` names the mirrored bodies: the same ones when mirrored in
+place, the new ones for a copy. In place, every face, edge and corner
+keeps its id; a copy's are new, and `became` says which face each one
+came from. Curved faces, arcs and folds are reflected with the body: a valley
+fold stays a valley, and a sheet with a curved crease still folds back
+flat, to the mirror image of its flat pattern. A revolved or swept solid
+still follows its profile when you edit it after the mirror. A copy is a
+body of its own, even where it meets the original face to face.
+
+`mirror` refuses with `zero-normal` when the normal has no length,
+`unknown-body` when an id in `bodyIds` is not a body of the model,
+`shared-edge` when an edge of the bodies is shared by three or more
+faces, and `would-stretch` when a curve cannot be carried exactly. The
+kernel has no instances of a shared definition: an application that has
+them mirrors an instance by its placement, and its definition stays as it
+is.
 
 ## Color, tags and copies
 

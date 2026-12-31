@@ -11,6 +11,15 @@ import type { MessageCatalog } from '../say';
  * @internal
  */
 export const BOOLEANS_EN = {
+    // A Boolean's warning when the other model was made to coarser
+    // tolerances than the edited one (John, 2026-12-31: the edited model
+    // governs; warn when the incoming model is coarser).
+    'other-coarser': {
+        message: '.input {$why :string} .match $why flatness {{The other model lets a face lie {$theirs :distance} off flat; this model allows {$ours :distance}. The result follows this model.}} * {{The other model joins points {$theirs :distance} apart; this model joins them only within {$ours :distance}. The result follows this model.}}',
+        detail: 'A gap or step in the other model smaller than its tolerance may come through as a gap or step.',
+        note: 'why: weld (points joined) or flatness (faces flat). theirs: the other model\'s tolerance; ours: the edited model\'s, both at the other model\'s size.',
+        params: { why: 'text', theirs: 'distance', ours: 'distance' },
+    },
     // Why a face was left uncut by an imprint (IMPRINT_SKIP_MESSAGES).
     'face-not-in-mesh': { message: 'That face is not part of this model any more.' },
     'face-kind-unsupported': {
