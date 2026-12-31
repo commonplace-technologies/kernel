@@ -16,7 +16,10 @@
  * Mountain or valley, seen from the sheet's front (the side its faces'
  * normals point to): a valley closes the two front sides towards each
  * other, a mountain opens them.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type CreaseKind = 'mountain' | 'valley';
 

@@ -212,6 +212,7 @@ export type { ViewPens, ViewWobble } from '../core/analysis/ViewStyles';
 export type { MeshHistoryEditGuard } from '../core/commands/MeshHistory';
 export type { SheetSide } from '../core/folding/BendAllowance';
 export type { GlobalFlatFold } from '../core/folding/FoldChecks';
+export type { CreaseKind } from '../core/folding/CreaseMark';
 export type { FoldSheetRefusal } from '../core/folding/FoldSheet';
 export type { FoldDriveOutcome } from '../core/folding/RigidFoldSolver';
 export type { MinFoldRadius, PlainSheetMaterial } from '../core/folding/SheetPlate';

@@ -221,6 +221,7 @@
     "packages/kernel/src/kernel/experimental.ts Command": "experimental packages/kernel/src/core/kernelApi.ts",
     "packages/kernel/src/kernel/experimental.ts CommandExecutor": "experimental packages/kernel/src/core/kernelApi.ts",
     "packages/kernel/src/kernel/experimental.ts CommandRefusal": "experimental packages/kernel/src/core/kernelApi.ts",
+    "packages/kernel/src/kernel/experimental.ts CreaseKind": "experimental packages/kernel/src/core/folding/CreaseMark.ts",
     "packages/kernel/src/kernel/experimental.ts CuboidRectangleBase": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts CuboidSectorBase": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts CurveDef": "experimental packages/kernel/src/core/half-edge/KernelQueryGeometry.ts",

@@ -7,7 +7,6 @@
  * undo stack runs them and re-exports both names.
  * @internal
  */
-import type { TagSet } from '../tags/TagSet';
 import type { VerbBecame } from '../verbs/VerbBecame';
 import type { MeshEdit } from '../half-edge/MeshDocument';
 import type { MeshPostconditionRefusal } from './MeshPostconditionGate';
@@ -91,7 +90,7 @@ export interface Command {
      * itself (see the command manager). `carried` holds
      * the ids made as copies, which keep their own tags. Optional.
      */
-    applyCreationTags?(tags: TagSet, carried: ReadonlySet<string>): number;
+    applyCreationTags?(tags: readonly string[], carried: ReadonlySet<string>): number;
 }
 
 /**
