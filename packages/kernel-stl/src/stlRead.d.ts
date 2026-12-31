@@ -1,8 +1,8 @@
-import { type ReadControl } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { type StepBody, type StepBodyPlacement, type StepReadControl } from '@commonplace-technologies/kernel/step-support';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { type ReadControl } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { type StepBody, type StepBodyPlacement, type StepReadControl } from '@commonplace-technologies/kernel/internal';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import type { Refusal } from '@commonplace-technologies/kernel/internal';
 /** @internal */
 export interface StlReadOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */

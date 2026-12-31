@@ -2,7 +2,7 @@
  * The members of rhino3dm the `.3dm` reader uses, Rhino's units, and the small geometry the reader's parts share.
  * @internal
  */
-import type { ImportLayer, ImportLengthUnit, Vec3 } from '@commonplace-technologies/kernel/step-support';
+import type { ImportLayer, ImportLengthUnit, Vec3 } from '@commonplace-technologies/kernel/internal';
 
 // ── the members of rhino3dm this reader uses ────────────────────────────
 

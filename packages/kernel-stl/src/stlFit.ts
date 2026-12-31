@@ -28,10 +28,10 @@
  */
 import { add, cross, dot, eigenVector3, fitCircle2, len, nearestToLines, perpendicular, reject, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
-import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
+import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
 

@@ -2,15 +2,15 @@
  * Kernel bodies written as STL: every face's triangles, curved faces
  * within a chord tolerance of their surfaces, in the unit asked for.
  */
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
-import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import { placedMesh } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { stlWriteLedger } from '@commonplace-technologies/kernel/step-support';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/internal';
+import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/internal';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
+import { placedMesh } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { stlWriteLedger } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface StlWriteOptions {

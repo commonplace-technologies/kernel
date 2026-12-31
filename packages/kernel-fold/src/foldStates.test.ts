@@ -9,12 +9,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
-import { validateMesh } from '@commonplace-technologies/kernel/step-support';
-import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
+import { kernelQuery } from '@commonplace-technologies/kernel/internal';
+import { validateMesh } from '@commonplace-technologies/kernel/internal';
+import { meshVerbContext } from '@commonplace-technologies/kernel/internal';
 import { fold } from '../../kernel/src/core/verbs/foldVerb';
-import { placeStep, storedFoldSteps } from '@commonplace-technologies/kernel/step-support';
-import { largestPanel } from '@commonplace-technologies/kernel/step-support';
+import { placeStep, storedFoldSteps } from '@commonplace-technologies/kernel/internal';
+import { largestPanel } from '@commonplace-technologies/kernel/internal';
 import { readFold, writeFold } from './foldApi';
 import type { FoldDocument } from './FoldFile';
 import { anglesFromCoords, developFaces, keepsFaceShapes, splitCrossings } from './foldStates';

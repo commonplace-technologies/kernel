@@ -14,15 +14,15 @@
  * is refused: it would turn the faces inside out, or make circles ellipses.
  * @internal
  */
-import type { ImportShell } from '@commonplace-technologies/kernel/step-support';
-import { StepUnsupported, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { readBrepShells } from '@commonplace-technologies/kernel/step-support';
-import type { StepEntity, StepFile, StepValue } from '@commonplace-technologies/kernel/step-support';
+import type { ImportShell } from '@commonplace-technologies/kernel/internal';
+import { StepUnsupported, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { readBrepShells } from '@commonplace-technologies/kernel/internal';
+import type { StepEntity, StepFile, StepValue } from '@commonplace-technologies/kernel/internal';
 import { ifcClassName } from './ifcClasses';
 import { apply, applyDir, cross, det3, IfcUnsupported, len, type Mat4, type V3 } from './ifcModel';
 import { arcThrough3 } from './ifcSweptDisk';
 import { similarityScale } from './ifcSolids';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** IFC entities that are STEP ones with the same parameters after STEP's name. */
 const AS_STEP: Readonly<Record<string, string>> = {

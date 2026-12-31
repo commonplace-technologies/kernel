@@ -21,15 +21,15 @@
  * segment's (or the curve's end point's) in step with it.
  * @internal
  */
-import { CivilRefusal, headingRadians, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { makeSegment, type Measure, type Segment } from '@commonplace-technologies/kernel/step-support';
-import { makeParent, type ParentSpec, type Placement2 } from '@commonplace-technologies/kernel/step-support';
-import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
-import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
+import { CivilRefusal, headingRadians, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { makeSegment, type Measure, type Segment } from '@commonplace-technologies/kernel/internal';
+import { makeParent, type ParentSpec, type Placement2 } from '@commonplace-technologies/kernel/internal';
+import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/internal';
 import { cross, IfcUnsupported, len, listOf, num, unit, type IfcModel, type V3 } from './ifcModel';
 import type { PathPiece3 } from './ifcSweptDisk';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * A frame on an alignment curve: the point, the unit tangent (with the

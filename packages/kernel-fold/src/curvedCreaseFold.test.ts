@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import type { BezierCurve } from '../../kernel/src/core/half-edge/EdgeCurve';
 import { arcFromThreePoints } from '../../kernel/src/core/math/ArcMath';
 import { railPoint } from '../../kernel/src/core/math/RailPairEval';
@@ -15,7 +15,7 @@ import { CURVED_FOLD_PATTERN_REL } from '../../kernel/src/core/math/tolerances/f
 import { buildFold } from './foldIO';
 import type { FoldDocument } from './FoldFile';
 import { foldTextFor } from './foldIO';
-import { curvedSheetPattern } from '@commonplace-technologies/kernel/step-support';
+import { curvedSheetPattern } from '@commonplace-technologies/kernel/internal';
 
 const S = [[0, 0], [0.7, 0.45], [1.3, -0.45], [2, 0]];
 

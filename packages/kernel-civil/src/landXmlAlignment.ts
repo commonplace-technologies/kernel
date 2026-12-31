@@ -13,7 +13,7 @@
 // end. What is left (the stated end against the computed one) is the
 // segment's miss, reported.
 
-import { alignmentFromDesign, hypot2, libm, type Alignment, type HorizontalKind, type HorizontalSegment, type StationEquation, type VerticalSegment } from '@commonplace-technologies/kernel/step-support';
+import { alignmentFromDesign, hypot2, libm, type Alignment, type HorizontalKind, type HorizontalSegment, type StationEquation, type VerticalSegment } from '@commonplace-technologies/kernel/internal';
 import { decimalToNumber, parseDecimal, type Decimal } from './landXmlDecimal';
 import type { LandXmlFrame } from './landXmlFrame';
 import { readPoint, readTuples } from './landXmlFrame';

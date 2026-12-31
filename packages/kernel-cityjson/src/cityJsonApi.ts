@@ -6,11 +6,11 @@
  * about a map point the file states. The host's own import does not load
  * this file.
  */
-import type { AdapterLedgerEntry, BuiltDefinition, HalfEdgeMesh, ImportIR, LedgerEntry, LengthUnit, Model, PlacedModel, Refusal } from '@commonplace-technologies/kernel/step-support';
+import type { AdapterLedgerEntry, BuiltDefinition, HalfEdgeMesh, ImportIR, LedgerEntry, LengthUnit, Model, PlacedModel, Refusal } from '@commonplace-technologies/kernel/internal';
 import {
     buildDefinitions, buildLedger, faceFillTriangles, hypot3, loadKernel, modelOf, ReadTicker, refusalFields, runOracle, say, sentences,
     type ReadProgress, type ReadSignal,
-} from '@commonplace-technologies/kernel/step-support';
+} from '@commonplace-technologies/kernel/internal';
 import { CityJsonReadError, readCityJsonFile, type ReadCityJson, type SurfaceType } from './cityJsonFile';
 import { definitionTolerance, flatFaces, type FlatFaceCounts } from './cityJsonFaces';
 

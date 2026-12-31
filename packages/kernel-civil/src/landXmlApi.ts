@@ -4,8 +4,8 @@
  * kernel bodies for its terrain surfaces, kernel-civil alignments for its
  * roads and rails, and its named points.
  */
-import type { Alignment, LedgerEntry, Model, PlacedModel, ReadProgress, ReadSignal, Refusal } from '@commonplace-technologies/kernel/step-support';
-import { loadKernel, ReadTicker, refusalFields, say, sentences } from '@commonplace-technologies/kernel/step-support';
+import type { Alignment, LedgerEntry, Model, PlacedModel, ReadProgress, ReadSignal, Refusal } from '@commonplace-technologies/kernel/internal';
+import { loadKernel, ReadTicker, refusalFields, say, sentences } from '@commonplace-technologies/kernel/internal';
 import type { AlignmentProblem, AlignmentRead } from './landXmlAlignment';
 import { buildSurfaces } from './landXmlBuild';
 import { drawPlan, planCenter, type PlanProblem } from './landXmlPlan';

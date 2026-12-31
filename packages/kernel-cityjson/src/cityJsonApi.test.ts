@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import { kernelQuery, loadMassProperties } from '../../kernel/src/core/half-edge/KernelQuery';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { readCityJson, type CityJsonBody, type CityJsonReadResult } from './index';

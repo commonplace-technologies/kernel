@@ -3,8 +3,8 @@
  * the sheet folded and written back, and the refusals said in sentences.
  */
 import { describe, expect, it } from 'vitest';
-import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
-import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import { kernelQuery } from '@commonplace-technologies/kernel/internal';
+import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import { readFold, writeFold } from './foldApi';
 import type { FoldDocument } from './FoldFile';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';

@@ -23,8 +23,8 @@
  * farther than the widest crack.
  * @internal
  */
-import { closeSeams, hypot3, IMPORT_SEAM_REL, libm, MESH_REPAIR_REL, PLANARITY_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { closeSeams, hypot3, IMPORT_SEAM_REL, libm, MESH_REPAIR_REL, PLANARITY_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/internal';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import type { StlMesh } from './stlMesh';
 
 type V3 = [number, number, number];

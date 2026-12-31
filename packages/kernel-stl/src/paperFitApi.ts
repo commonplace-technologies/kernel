@@ -9,13 +9,13 @@ import { simplifyTriMesh, type SimplifyRun } from './paper/meshSimplify';
 import { checkSimplifyOptions, type SimplifyMeshOptions } from './simplifyMeshApi';
 import type { Developable } from './paper/paperSurface';
 import { cross, len, perpendicular, scale, type V3 } from './stlMath';
-import type { Model } from '@commonplace-technologies/kernel/step-support';
-import { modelOf, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import type { Refusal } from '@commonplace-technologies/kernel/step-support';
-import { toDegrees } from '@commonplace-technologies/kernel/step-support';
+import type { Model } from '@commonplace-technologies/kernel/internal';
+import { modelOf, say, sentences } from '@commonplace-technologies/kernel/internal';
+import type { Refusal } from '@commonplace-technologies/kernel/internal';
+import { toDegrees } from '@commonplace-technologies/kernel/internal';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
-import type { Vector3Like } from '@commonplace-technologies/kernel/step-support';
-import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
+import type { Vector3Like } from '@commonplace-technologies/kernel/internal';
+import { markFaceSources } from '@commonplace-technologies/kernel/internal';
 
 /**
  * How `paperFit` fits: `gap`, the largest distance a piece may stand from

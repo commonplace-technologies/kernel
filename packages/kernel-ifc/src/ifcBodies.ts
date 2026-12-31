@@ -6,30 +6,30 @@
  * is reported, with the Boolean's reason; nothing is approximated.
  * @internal
  */
-import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '@commonplace-technologies/kernel/step-support';
-import { emptyRefitReport } from '@commonplace-technologies/kernel/step-support';
-import { findSolidShells, meshUnionOfParts, shellsHaveAnyOverlap, solidShellsKeepingIds } from '@commonplace-technologies/kernel/step-support';
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '@commonplace-technologies/kernel/internal';
+import { emptyRefitReport } from '@commonplace-technologies/kernel/internal';
+import { findSolidShells, meshUnionOfParts, shellsHaveAnyOverlap, solidShellsKeepingIds } from '@commonplace-technologies/kernel/internal';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import type { CurveSet } from './ifcSweptDisk';
 import type { SweptDiskMemo } from './ifcSweptDiskBuild';
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
-import type { ReadShare } from '@commonplace-technologies/kernel/step-support';
-import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from '@commonplace-technologies/kernel/step-support';
-import type { BuiltDefinition } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { readStepFile } from '@commonplace-technologies/kernel/step-support';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '@commonplace-technologies/kernel/internal';
+import type { ReadShare } from '@commonplace-technologies/kernel/internal';
+import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from '@commonplace-technologies/kernel/internal';
+import type { BuiltDefinition } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { readStepFile } from '@commonplace-technologies/kernel/internal';
 import { IfcDocument } from './ifcDocument';
 import { checkElements } from './ifcElementChecks';
 import { readIfcFile, type IfcStats } from './ifcReader';
 import type { IfcSelect } from './ifcSelect';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import { modelOf } from '@commonplace-technologies/kernel/step-support';
-import type { Refusal } from '@commonplace-technologies/kernel/step-support';
-import { refusalFields } from '@commonplace-technologies/kernel/step-support';
-import type { Writable } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
+import { modelOf } from '@commonplace-technologies/kernel/internal';
+import type { Refusal } from '@commonplace-technologies/kernel/internal';
+import { refusalFields } from '@commonplace-technologies/kernel/internal';
+import type { Writable } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
 
 /**
  * How to read: `document: false` reads the bodies alone; `select` builds

@@ -6,27 +6,27 @@
  * @internal
  */
 
-import type { IGeometryKernel } from '@commonplace-technologies/kernel/step-support';
-import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
-import { storedFoldSteps } from '@commonplace-technologies/kernel/step-support';
-import type { FoldSheet } from '@commonplace-technologies/kernel/step-support';
-import { FOLD_REFUSALS, largestPanel } from '@commonplace-technologies/kernel/step-support';
-import { checkFoldSheet } from '@commonplace-technologies/kernel/step-support';
+import type { IGeometryKernel } from '@commonplace-technologies/kernel/internal';
+import { kernelQuery } from '@commonplace-technologies/kernel/internal';
+import { storedFoldSteps } from '@commonplace-technologies/kernel/internal';
+import type { FoldSheet } from '@commonplace-technologies/kernel/internal';
+import { FOLD_REFUSALS, largestPanel } from '@commonplace-technologies/kernel/internal';
+import { checkFoldSheet } from '@commonplace-technologies/kernel/internal';
 import { settleFoldSteps } from './settleFoldSteps';
-import { curvedSheetPattern, foldedCreaseAmong } from '@commonplace-technologies/kernel/step-support';
-import { buildDefinitions } from '@commonplace-technologies/kernel/step-support';
-import { buildLedger } from '@commonplace-technologies/kernel/step-support';
-import type { ImportIR } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { runOracle } from '@commonplace-technologies/kernel/step-support';
+import { curvedSheetPattern, foldedCreaseAmong } from '@commonplace-technologies/kernel/internal';
+import { buildDefinitions } from '@commonplace-technologies/kernel/internal';
+import { buildLedger } from '@commonplace-technologies/kernel/internal';
+import type { ImportIR } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { runOracle } from '@commonplace-technologies/kernel/internal';
 import { FoldReadError, readFoldFile, sheetToFold, type FoldDocument, type FoldFrame, type FoldUnits } from './FoldFile';
-import type { KernelQuery } from '@commonplace-technologies/kernel/step-support';
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT, type Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { FOLD_FILE_PLACE_REL } from '@commonplace-technologies/kernel/step-support';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { refusedTerm } from '@commonplace-technologies/kernel/step-support';
+import type { KernelQuery } from '@commonplace-technologies/kernel/internal';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_UNIT, type Vec3 } from '@commonplace-technologies/kernel/internal';
+import { FOLD_FILE_PLACE_REL } from '@commonplace-technologies/kernel/internal';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
+import { refusedTerm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * Faces that may fail a per-face check (bent, crossed) before the file is

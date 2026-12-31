@@ -8,10 +8,10 @@
  * exact surfaces they are.
  * @internal
  */
-import type { ImportFace, ImportShell, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
+import type { ImportFace, ImportShell, Vec3 } from '@commonplace-technologies/kernel/internal';
+import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/internal';
 import { segEnd, type Loop2, type Profile2 } from './ifcProfile';
-import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity } from '@commonplace-technologies/kernel/internal';
 import { apply, applyDir, det3, IfcUnsupported, mul, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import { boxFaces, extrusionShell, outward, similarityScale } from './ifcSolids';
 import type { PathPiece3 } from './ifcSweptDisk';

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel/src/core/kernel';
 import { computeMassProperties } from '../../kernel/src/core/half-edge/MassProperties';
-import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import { readIfcBodies } from './ifcBodies';
 import { readIfc } from './ifcReader';
 import { IFC_RULES, type IfcRuleCode } from './ifcRules';

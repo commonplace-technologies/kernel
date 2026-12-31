@@ -38,8 +38,8 @@ import { heNext, triCentroid, triNormal, vertexAt, type StlMesh } from './stlMes
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, reject, scale, sub, type V3 } from './stlMath';
 import { fitSurface, type FitSample } from './stlFit';
 import { sameSurface, signedDistance, surfaceNormal, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_FACET_SAG_MAX, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS, STL_STEP_SPREAD } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_FACET_SAG_MAX, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS, STL_STEP_SPREAD } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
 

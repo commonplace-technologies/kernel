@@ -5,7 +5,7 @@
  * plan feature stays wires; a parcel's closed outline makes a flat face.
  * @internal
  */
-import { arcInRadians, drawCenterRadiusArc, drawPolyline, eraseEntities, HalfEdgeMesh, hypot2, libm, meshVerbContext, modelOf, type Model, type Vec3 } from '@commonplace-technologies/kernel/step-support';
+import { arcInRadians, drawCenterRadiusArc, drawPolyline, eraseEntities, HalfEdgeMesh, hypot2, libm, meshVerbContext, modelOf, type Model, type Vec3 } from '@commonplace-technologies/kernel/internal';
 import { readPoint, readTuples, type LandXmlFrame } from './landXmlFrame';
 import type { XmlElement } from './landXmlParse';
 

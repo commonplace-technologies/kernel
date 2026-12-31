@@ -16,7 +16,7 @@ import {
     modelOf, placementsOf, ReadTicker, refusalFields, say, sentences,
     type BuiltDefinition, type LedgerEntry, type LengthUnit, type ReadControl, type Refusal,
     type StepBody, type StepBodyPlacement,
-} from '@commonplace-technologies/kernel/step-support';
+} from '@commonplace-technologies/kernel/internal';
 import { readThreeDm, type ThreeDmCounts, type ThreeDmRead } from './rhino3dmReader';
 
 /**

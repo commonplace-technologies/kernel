@@ -5,7 +5,7 @@
  * bodies are the kernel package's `HalfEdgeMesh`. The host's own import
  * and export do not load this file.
  */
-import { Matrix4 } from '@commonplace-technologies/kernel/step-support';
+import { Matrix4 } from '@commonplace-technologies/kernel/internal';
 import {
     readStepBodies,
     type StepBodiesResult as StepBodiesResultImpl,
@@ -13,14 +13,14 @@ import {
     type StepBodyPlacement as StepBodyPlacementImpl,
     type StepSheet as StepSheetImpl,
     type StepReadControl,
-} from '@commonplace-technologies/kernel/step-support';
-import type { ReadProgress as ReadProgressImpl } from '@commonplace-technologies/kernel/step-support';
-import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
-import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
+} from '@commonplace-technologies/kernel/internal';
+import type { ReadProgress as ReadProgressImpl } from '@commonplace-technologies/kernel/internal';
+import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/internal';
+import type { WorkerScope } from '@commonplace-technologies/kernel/internal';
 import { exportPlacements, type StepSchema } from './StepExporter';
-import type { LengthUnit, PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import { placedMesh } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit, PlacedModel } from '@commonplace-technologies/kernel/internal';
+import { placedMesh } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
 import { stepWriteLedger } from './stepWriteLedger';
 
 /**

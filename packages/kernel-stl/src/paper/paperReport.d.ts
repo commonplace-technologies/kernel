@@ -1,4 +1,4 @@
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { type MeshTopology } from './paperMesh';
 import type { PaperPiece } from './paperParts';
 import type { V3 } from '../stlMath';

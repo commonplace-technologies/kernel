@@ -19,8 +19,8 @@
  * was, for `paperStraighten` to cut straight.
  * @internal
  */
-import { ANGULAR_RESOLUTION, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION, RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
 import { normalAt, projectTo, type Developable } from './paperSurface';
 import { developChart } from './paperDevelop';
 import { topology, vtx, type MeshTopology, type TriMesh } from './paperMesh';

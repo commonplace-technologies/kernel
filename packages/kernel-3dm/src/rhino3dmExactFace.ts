@@ -2,10 +2,10 @@
  * A curved Rhino face whose trim follows its surface's own edges, held exactly: its surface as a clamped NURBS, checked against Rhino's own on a grid.
  * @internal
  */
-import { nurbsDomain, nurbsSurfacePoint, nurbsSurfaceProblem, MAX_IMPORT_DEGREE, toClampedExact, transposeNurbsSurface } from '@commonplace-technologies/kernel/step-support';
+import { nurbsDomain, nurbsSurfacePoint, nurbsSurfaceProblem, MAX_IMPORT_DEGREE, toClampedExact, transposeNurbsSurface } from '@commonplace-technologies/kernel/internal';
 import { type OnBrepTrimTable } from './openNurbsBrepTrims';
 import { axisMapOf, isoTrimChain, trimChain, type AxisMap, type TrimChain } from './rhino3dmTrimTable';
-import type { ImportNurbsSurface, ImportSurfaceFace, Vec3 } from '@commonplace-technologies/kernel/step-support';
+import type { ImportNurbsSurface, ImportSurfaceFace, Vec3 } from '@commonplace-technologies/kernel/internal';
 import { deleteQuietly, dist, listOf, v3 } from './rhino3dmTypes';
 import type { List, RBrep, RFace, RNurbsSurface, RSurface } from './rhino3dmTypes';
 import type { ExactRefusal } from './rhino3dmReader';

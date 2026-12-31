@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { indexStl, readStlCorners } from './stlMesh';
-import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/step-support';
+import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/internal';
 
 /** A tetrahedron's four outward triangles, nine numbers each. */
 function tetra(nudge = 0): Float64Array {

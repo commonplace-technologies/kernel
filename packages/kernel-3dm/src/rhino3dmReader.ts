@@ -44,17 +44,17 @@
  */
 
 
-import type { UvPoint } from '@commonplace-technologies/kernel/step-support';
-import type { AdapterLedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences, weldPoints } from '@commonplace-technologies/kernel/step-support';
-import { type ImportNurbsCurve } from '@commonplace-technologies/kernel/step-support';
-import { assembleShell, type ShellEdgeCurve } from '@commonplace-technologies/kernel/step-support';
+import type { UvPoint } from '@commonplace-technologies/kernel/internal';
+import type { AdapterLedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { say, sentences, weldPoints } from '@commonplace-technologies/kernel/internal';
+import { type ImportNurbsCurve } from '@commonplace-technologies/kernel/internal';
+import { assembleShell, type ShellEdgeCurve } from '@commonplace-technologies/kernel/internal';
 import { loadRhino3dm } from './rhino3dmLoad';
 import { modernModule } from './rhino3dmModern';
 import { readOnBrepTrimTable, type OnBrepTrimTable } from './openNurbsBrepTrims';
-import type { ImportDefinition, ImportShell, ImportSurfaceFace, ImportFace, ImportInstance, ImportIR, ImportLengthUnit, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { APPROXIMATION_REL, PARAM_RESOLUTION } from '@commonplace-technologies/kernel/step-support';
-import { IO_LENGTH_FLOOR, RHINO_DEFAULT_ABSOLUTE_TOLERANCE, RHINO_RENDER_MESH_ON_EDGE_REL } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, ImportShell, ImportSurfaceFace, ImportFace, ImportInstance, ImportIR, ImportLengthUnit, Vec3 } from '@commonplace-technologies/kernel/internal';
+import { APPROXIMATION_REL, PARAM_RESOLUTION } from '@commonplace-technologies/kernel/internal';
+import { IO_LENGTH_FLOOR, RHINO_DEFAULT_ABSOLUTE_TOLERANCE, RHINO_RENDER_MESH_ON_EDGE_REL } from '@commonplace-technologies/kernel/internal';
 import { UNITS, deleteQuietly, dist, dot, listOf, norm, readLayers, segmentDistance, sub, v3 } from './rhino3dmTypes';
 import type { FaceLoop, LoopPoint, RAttributes, RBrep, RCurve, RGeometry, RInstanceDefinition, RMesh, RNurbsCurve, RSurface, Rhino3dmModule, RhinoFile3dm } from './rhino3dmTypes';
 import { exactFace, freeSurface } from './rhino3dmExactFace';

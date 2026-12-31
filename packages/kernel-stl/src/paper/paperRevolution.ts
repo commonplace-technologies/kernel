@@ -33,14 +33,14 @@
  * surfaces meet by `paperCrossing`.
  * @internal
  */
-import { APPROXIMATION_REL, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { APPROXIMATION_REL, RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
 import type { Charts } from './paperCharts';
 import { distanceTo, type Developable } from './paperSurface';
 import { convexHull } from './paperMeasure';
 import { vtx, type MeshTopology } from './paperMesh';
 import { cross, dot, solveDense, sub, symmetricEigen, unit, type V3 } from '../stlMath';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 type P2 = [number, number];
 

@@ -12,11 +12,11 @@
  * the steps that do still fold the sheet.
  * @module
  */
-import type { HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
-import { readFoldSheet } from '@commonplace-technologies/kernel/step-support';
-import { RigidFoldSolver } from '@commonplace-technologies/kernel/step-support';
-import { FOLD_FILE_SETTLE_DEGREES, FOLD_STEP_ANGLE } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
+import { kernelQuery } from '@commonplace-technologies/kernel/internal';
+import { readFoldSheet } from '@commonplace-technologies/kernel/internal';
+import { RigidFoldSolver } from '@commonplace-technologies/kernel/internal';
+import { FOLD_FILE_SETTLE_DEGREES, FOLD_STEP_ANGLE } from '@commonplace-technologies/kernel/internal';
 
 /**
  * What settling did: the steps it moved and by how much at most (degrees),

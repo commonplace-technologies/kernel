@@ -61,14 +61,14 @@ while (todo.length > 0) {
     const path = todo.pop();
     const key = keyOf(path);
     if (key in files) continue;
-    // The packages beside the kernel import its `./step-support` entry by name (plan 132 W6):
+    // The packages beside the kernel import its `./internal` entry by name (plan 132 W6):
     // point those imports at the entry's declarations, as the package build does.
     const raw = readFileSync(path, 'utf8');
-    if (raw.includes('@commonplace-technologies/kernel/step-support')) todo.push(join(TMP, 'packages/kernel/src/kernel/step-support.d.ts'));
+    if (raw.includes('@commonplace-technologies/kernel/internal')) todo.push(join(TMP, 'packages/kernel/src/kernel/internal.d.ts'));
     const text = raw
-        .replace(/(['"])@commonplace-technologies\/kernel\/step-support\1/g, `$1${specFrom(key, 'kernel/step-support.d.ts')}$1`)
+        .replace(/(['"])@commonplace-technologies\/kernel\/(?:internal|step-support)\1/g, `$1${specFrom(key, 'kernel/internal.d.ts')}$1`)
         .replace(IMPORT, (whole, spec) => {
-            if (!spec.startsWith('.') || spec.startsWith(specFrom(key, 'kernel/step-support.d.ts'))) return whole;
+            if (!spec.startsWith('.') || spec.startsWith(specFrom(key, 'kernel/internal.d.ts'))) return whole;
             const next = resolve(path, spec);
             if (!next) return whole;
             todo.push(next);

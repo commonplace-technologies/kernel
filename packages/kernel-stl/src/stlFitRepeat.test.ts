@@ -29,8 +29,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../kernel/src/core/kernel';
-import { Vector3 } from '@commonplace-technologies/kernel/step-support';
-import { loadKernel } from '@commonplace-technologies/kernel/step-support';
+import { Vector3 } from '@commonplace-technologies/kernel/internal';
+import { loadKernel } from '@commonplace-technologies/kernel/internal';
 import type { Model } from '../../kernel/src/core/Model';
 import type { HalfEdgeMesh } from '../../kernel/src/core/half-edge/HalfEdgeMesh';
 

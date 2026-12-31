@@ -67,9 +67,13 @@
       "types": "./types/kernel/core.d.ts",
       "import": "./core.js"
     },
+    "./internal": {
+      "types": "./types/kernel/internal.d.ts",
+      "import": "./internal.js"
+    },
     "./step-support": {
-      "types": "./types/kernel/step-support.d.ts",
-      "import": "./step-support.js"
+      "types": "./types/kernel/internal.d.ts",
+      "import": "./internal.js"
     },
     "./math": {
       "types": "./types/kernel/math.d.ts",

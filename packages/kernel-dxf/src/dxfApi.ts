@@ -6,9 +6,9 @@
  * drawing, which it can draw into a kernel model. The host's own import
  * and export do not load this file.
  */
-import type { PaperModel } from '@commonplace-technologies/kernel/step-support';
-import type { MeshVerbContext, Model } from '@commonplace-technologies/kernel/step-support';
-import { verbHost } from '@commonplace-technologies/kernel/step-support';
+import type { PaperModel } from '@commonplace-technologies/kernel/internal';
+import type { MeshVerbContext, Model } from '@commonplace-technologies/kernel/internal';
+import { verbHost } from '@commonplace-technologies/kernel/internal';
 import type {
     DxfDrawing as DxfDrawingImpl,
     DxfEntity as DxfEntityImpl,
@@ -21,11 +21,11 @@ import { readDxfText } from './dxfRead';
 import { binaryDxfToText, isBinaryDxf } from './dxfBinary';
 import { PAGE_DXF_TEXT_BY_KIND as PAGE_DXF_TEXT_BY_KIND_IMPL, paperPageDrawing, type PageDxfLayers as PageDxfLayersImpl } from './paperDxf';
 import { drawDxfDrawing, type DxfDrawOutcome } from './dxfDraw';
-import type { Refusal } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { ReadTicker, type ReadProgress, type ReadSignal } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { refusalFields } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { ReadTicker, type ReadProgress, type ReadSignal } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
+import { refusalFields } from '@commonplace-technologies/kernel/internal';
 
 /**
  * A point of a drawing, `[x, y]`, in the drawing's unit.
