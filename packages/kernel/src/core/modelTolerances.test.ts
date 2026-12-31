@@ -1,0 +1,100 @@
+// Each model keeps its own tolerances (deep-dive item S7, first slice;
+// John, 2026-12-31: "tolerance should sit at the model, not the
+// application"). Before, a load put a document's tolerances in force for
+// the whole process, so the last model loaded set the weld for every model.
+import { afterEach, describe, expect, it } from 'vitest';
+import { Model, draw, loadKernel, loadModel, query, saveModel, toleranceContext, undo, redo, configureTolerances, KERNEL_TOLERANCES } from '../kernel/index';
+import type { MeshTolerances, ModelDocument } from '../kernel/index';
+
+afterEach(() => {
+    toleranceContext.resetLinear();
+    configureTolerances(KERNEL_TOLERANCES);
+});
+
+/** An empty model saved under `tolerances`, loaded back. */
+function modelUnder(tolerances: MeshTolerances): Model {
+    const doc = saveModel(new Model()) as ModelDocument & { tolerances: MeshTolerances };
+    const loaded = loadModel(JSON.parse(JSON.stringify({ ...doc, tolerances })));
+    if (!loaded.ok) throw new Error(loaded.error.message);
+    return loaded.model;
+}
+
+const coarse: MeshTolerances = { weld: 1e-3, linearRatio: 1e-3, planarityRatio: 1e-3 };
+const fine: MeshTolerances = { weld: 1e-7, linearRatio: 1e-6, planarityRatio: 1e-6 };
+
+/** Draw an L whose second leg starts `gap` from where the first ends. */
+async function drawL(model: Model, gap: number, leg: 1 | 2): Promise<void> {
+    const r = leg === 1
+        ? await draw.line(model, { points: [[0, 0, 0], [1, 0, 0]] })
+        : await draw.line(model, { points: [[1 + gap, 0, 0], [1 + gap, 1, 0]] });
+    expect(r.ok).toBe(true);
+}
+
+describe('each model keeps its own tolerances', () => {
+    it('two models with different welds, edited in turn, each weld at their own', async () => {
+        await loadKernel();
+        const a = modelUnder(coarse);
+        const b = modelUnder(fine);
+        // Interleaved: a, b, a, b. A 0.1 mm gap is inside a's 1 mm weld
+        // and far outside b's 0.1 µm one.
+        await drawL(a, 1e-4, 1);
+        await drawL(b, 1e-4, 1);
+        await drawL(a, 1e-4, 2);
+        await drawL(b, 1e-4, 2);
+        expect(query(a).counts().vertexCount).toBe(3);
+        expect(query(b).counts().vertexCount).toBe(4);
+        // Each save records its own model's tolerances, whichever loaded last.
+        expect(saveModel(a).tolerances).toEqual(coarse);
+        expect(saveModel(b).tolerances).toEqual(fine);
+    });
+
+    it('undo and redo on one model leave the other model\'s tolerances alone', async () => {
+        await loadKernel();
+        const a = modelUnder(coarse);
+        const b = modelUnder(fine);
+        await drawL(a, 1e-4, 1);
+        expect(undo(a)).toBe(true);
+        expect(redo(a)).toBe(true);
+        await drawL(b, 1e-4, 1);
+        await drawL(b, 1e-4, 2);
+        await drawL(a, 1e-4, 2);
+        expect(query(a).counts().vertexCount).toBe(3);
+        expect(query(b).counts().vertexCount).toBe(4);
+    });
+
+    it('a model used alone sees what was in force, and a call puts back what it found', async () => {
+        await loadKernel();
+        const a = modelUnder(coarse);
+        // The load put a's tolerances in force, as before.
+        expect(toleranceContext.hostLinear).toBe(1e-3);
+        const b = modelUnder(fine);
+        expect(toleranceContext.hostLinear).toBe(1e-7);
+        await drawL(a, 1e-4, 1);
+        // Editing a ran under a's weld, then put b's (in force) back.
+        expect(toleranceContext.hostLinear).toBe(1e-7);
+        expect(saveModel(b).tolerances).toEqual(fine);
+        const copy = a.clone();
+        await drawL(copy, 1e-4, 2);
+        expect(query(copy).counts().vertexCount).toBe(3);
+    });
+
+    it('a weld the host sets afterwards holds for every model, as before', async () => {
+        await loadKernel();
+        const a = modelUnder(coarse);
+        const b = modelUnder(fine);
+        toleranceContext.update({ linearTolerance: 1e-7 });
+        configureTolerances({ linearRatio: 1e-6, planarityRatio: 1e-6 });
+        await drawL(a, 1e-4, 1);
+        await drawL(a, 1e-4, 2);
+        expect(query(a).counts().vertexCount).toBe(4);
+        expect(saveModel(a).tolerances).toEqual(fine);
+        expect(saveModel(b).tolerances).toEqual(fine);
+    });
+
+    it('a new model reads whatever is in force', async () => {
+        await loadKernel();
+        modelUnder(coarse);
+        const fresh = new Model();
+        expect(saveModel(fresh).tolerances).toEqual(coarse);
+    });
+});

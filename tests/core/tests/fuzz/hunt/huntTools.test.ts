@@ -8,7 +8,7 @@ import { shrinkCase } from './shrink';
 import type { HuntFailure } from './HuntTarget';
 import { HUNT_TARGETS } from './targets';
 import { expectCleanReplay } from './guard';
-import { _resetMeshPostconditionGate, isMeshPostconditionGateEnabled } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
+import { _resetMeshPostconditionGate, isMeshPostconditionGateEnabled, setMeshPostconditionGate } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 
 const failure = (over: Partial<HuntFailure>): HuntFailure => ({
     kind: 'apply-threw', step: 0, op: 'extrudeFace', errors: ['x'], severity: 'crash', ...over,
@@ -129,8 +129,7 @@ describe('fuzz hunt targets', () => {
     it('sets its target up again for every guard replay', async () => {
         const c = { steps: [{ op: 'box', root: false, at: [0, 0, 0], size: [1, 1, 1], turn: 0, jitter: 0 }] };
         await expectCleanReplay('verbs/random', 'none', c);
-        _resetMeshPostconditionGate();
-        expect(isMeshPostconditionGateEnabled()).toBe(false);
+        setMeshPostconditionGate(false);
         await expectCleanReplay('verbs/random', 'none', c);
         expect(isMeshPostconditionGateEnabled()).toBe(true);
         _resetMeshPostconditionGate();

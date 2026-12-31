@@ -22,7 +22,7 @@
  * mesh from a snapshot first, which every gizmo command does: its
  * baseline holds arc values, not curve objects.
  */
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
@@ -31,6 +31,7 @@ import { perpendicular } from '../half-edge/DevelopedArcTrim.testutil';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { arcFromThreePoints, arcLength, pointOnArc } from '../math/ArcMath';
 import { MeshHistory } from './MeshHistory';
+import { _resetMeshPostconditionGate, setMeshPostconditionGate } from './MeshPostconditionGate';
 import { SnapshotCommand } from './MeshCommands';
 import { rewriteEdgeCurve } from '../half-edge/EdgeCurveCopy';
 import {
@@ -54,6 +55,13 @@ function drawnLength(he: Parameters<typeof tessellateHalfEdge>[0]) {
     for (let i = 1; i < pts.length; i++) total += pts[i].distanceTo(pts[i - 1]);
     return total;
 }
+
+// These commands edit the mesh by hand, and some leave what the
+// postcondition gate refuses (an arc's ends brought together, an arc
+// rewritten off its ends). The file reads the reconciler, not the gate, so
+// the gate is off here whatever the suite's settings.
+beforeAll(() => { setMeshPostconditionGate(false); });
+afterAll(() => { _resetMeshPostconditionGate(); });
 
 describe('moving a vertex reconciles its curve', () => {
     it('a circle whose rim is dragged out RE-FITS to the new radius', () => {

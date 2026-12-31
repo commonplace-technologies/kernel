@@ -12,6 +12,9 @@ type UnfoldingModule = typeof import('./Unfolding');
 
 let loaded: UnfoldingModule | null = null;
 
+/** The part behind {@link loadUnfolding}. */
+const unfoldingPart = kernelPart('unfolding', () => import('./Unfolding').then((m) => (loaded = m)));
+
 /**
  * Load (once) the unfold module: until it has loaded, `kernelQuery(mesh)`'s
  * `develop` and `unfold` read `null` (and start the load). `loadKernel()`
@@ -21,7 +24,9 @@ let loaded: UnfoldingModule | null = null;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const loadUnfolding = kernelPart('unfolding', () => import('./Unfolding').then((m) => (loaded = m)));
+export function loadUnfolding(): Promise<void> {
+    return unfoldingPart().then(() => undefined);
+}
 
 /**
  * The unfold module, or `null` while it is still loading: the load is started.

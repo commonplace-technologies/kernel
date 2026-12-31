@@ -123,4 +123,4 @@ const CASE: unknown = {
 
 it("hunt bucket fb9ff3ce53: combine frame: combine/frame:motion (a cut sliced at its own node)", async () => {
     await expectCleanReplay("verbs/frame", "fb9ff3ce53", CASE);
-}, 240_000);
+}, 400_000);

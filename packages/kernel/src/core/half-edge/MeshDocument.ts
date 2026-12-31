@@ -20,7 +20,8 @@ import { meshOf } from './ModelTable';
 import type { VerbBecame } from '../verbs/VerbBecame';
 import { meshToJSON } from './HalfEdgeMeshIO';
 import { toleranceContext } from '../ToleranceContext';
-import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './useExactTopology';
+import { getLinearRel, getPlanarityRel, putRels } from './useExactTopology';
+import { withModelTolerances } from '../ModelTolerances';
 
 /**
  * What a saved model's `format` says.
@@ -100,7 +101,7 @@ export interface ModelDocument {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MeshSince {
-    /** The version ({@link MeshDocument.version}) the model was copied from. */
+    /** The version ({@link ModelDocument.version}) the model was copied from. */
     readonly version: string;
     /** What became of that version's faces, edges and bodies, as one edit's `became` says it. */
     readonly became: VerbBecame;
@@ -114,7 +115,7 @@ export interface MeshSince {
 }
 
 /**
- * How a merge made a model, kept in its saves ({@link MeshDocument.merged}):
+ * How a merge made a model, kept in its saves ({@link ModelDocument.merged}):
  * the three versions it read, who merged and when, every conflict a pick
  * settled with the version not taken, and the edits run again.
  *
@@ -244,7 +245,7 @@ export interface MeshTolerances {
 export interface LoadOptions {
     /**
      * The tolerances to load under. Left out, the document's own
-     * ({@link MeshDocument.tolerances}) are put in force. A value given
+     * ({@link ModelDocument.tolerances}) are put in force. A value given
      * here wins over the document's, one setting at a time. `'keep'`
      * leaves every tolerance as it is, whatever the document says (a copy
      * or an undo inside one session).
@@ -304,7 +305,7 @@ export type MeshLoadResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveMesh(model: Model | HalfEdgeMesh): ModelDocument {
-    return { format: MODEL_DOCUMENT_FORMAT, formatVersion: MODEL_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: ownCarriers(meshToJSON(meshOf(model))) };
+    return { format: MODEL_DOCUMENT_FORMAT, formatVersion: MODEL_FORMAT_VERSION, tolerances: withModelTolerances(meshOf(model), tolerancesInForce), mesh: ownCarriers(meshToJSON(meshOf(model))) };
 }
 
 /**
@@ -344,9 +345,11 @@ function applyTolerances(saved: unknown, override: LoadOptions['tolerances']): v
     const o: Record<string, unknown> = override ?? {};
     const pick = (key: keyof MeshTolerances) => positive(o[key]) ?? positive(s[key]);
     const weld = pick('weld'), linearRatio = pick('linearRatio'), planarityRatio = pick('planarityRatio');
-    if (linearRatio !== undefined) setLinearRel(linearRatio);
-    if (planarityRatio !== undefined) setPlanarityRel(planarityRatio);
-    if (weld !== undefined) toleranceContext.update({ linearTolerance: weld });
+    // Put in force without counting a host write: a load sets this
+    // model's tolerances, not every model's (`ModelTolerances.ts`), so
+    // another model's own stay its own.
+    putRels(linearRatio ?? getLinearRel(), planarityRatio ?? getPlanarityRel());
+    if (weld !== undefined) toleranceContext.putWeldSettings({ weld, set: true, operandRatio: null });
 }
 
 function isPayload(x: unknown): x is ModelDocument['mesh'] {
