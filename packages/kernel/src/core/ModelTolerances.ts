@@ -105,3 +105,35 @@ export function scopedToModel<T extends object>(mesh: HalfEdgeMesh, target: T): 
         },
     });
 }
+
+/**
+ * The tolerances `mesh` is edited under: its own while they hold, else
+ * those in force. Read outside a verb, those in force are the host's;
+ * inside one, the subject model's.
+ * @internal
+ */
+export function tolerancesOf(mesh: HalfEdgeMesh): { readonly weld: number | null; readonly linearRatio: number; readonly planarityRatio: number } {
+    const t = own.get(mesh);
+    const held = t && t.writes === hostToleranceWrites() ? t : { ...inForce(), writes: 0 };
+    return { weld: held.weld.set ? held.weld.weld : null, linearRatio: held.linearRel, planarityRatio: held.planarityRel };
+}
+
+/**
+ * How `other` is coarser than the subject model of the verb running now
+ * (whose tolerances are in force), for a Boolean's warning: its weld (in
+ * model units, read at `extent`, the other's size, where either weld is
+ * unset) is larger, or it lets a face be flat farther off its plane.
+ * `null` when it is not coarser in either.
+ * @internal
+ */
+export function coarserThanInForce(other: HalfEdgeMesh, extent: number): { readonly why: 'weld' | 'flatness'; readonly theirs: number; readonly ours: number } | null {
+    const ours = inForce();
+    const theirs = tolerancesOf(other);
+    // An unset weld is the ratio times the operand's size (operand first):
+    // both read at the other's size, so equal ratios give equal welds.
+    const ourWeld = ours.weld.set ? ours.weld.weld : ours.linearRel * extent;
+    const theirWeld = theirs.weld ?? theirs.linearRatio * extent;
+    if (theirWeld > ourWeld) return { why: 'weld', theirs: theirWeld, ours: ourWeld };
+    if (theirs.planarityRatio > ours.planarityRel) return { why: 'flatness', theirs: theirs.planarityRatio * extent, ours: ours.planarityRel * extent };
+    return null;
+}

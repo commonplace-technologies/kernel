@@ -19,6 +19,8 @@ import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransfor
 import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
 import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
 import { say, sentences } from '../messages/say';
+import { coarserThanInForce } from '../ModelTolerances';
+import { operandExtentOf } from '../ToleranceContext';
 
 /**
  * A Boolean edit's operand.
@@ -102,7 +104,15 @@ function combine(
         check: () => {
             if (other === mesh) throw new VerbOperandError(say('same-operand'));
         },
-        mutate: (target): CombineValue => {
+        mutate: (target, _checked, notify): CombineValue => {
+            // The model edited governs (John, 2026-12-31): the Boolean runs
+            // under its tolerances, never the other's, and says so when the
+            // other was made to coarser ones (`ModelTolerances.ts`).
+            const coarser = coarserThanInForce(other, operandExtentOf(Array.from(other.vertices.values(), (v) => v.position)));
+            if (coarser) {
+                const said = say('other-coarser', coarser);
+                notify({ level: 'warning', code: said.code, message: sentences(said) });
+            }
             // The exact engine first; where it refuses, the BSP engine with each
             // cut curved wall put back on its own surface (ADR-026 §G), as Bake asks.
             const refitReport = emptyRefitReport();
@@ -227,3 +237,4 @@ export function move(ctx: MeshVerbContext, params: { matrix: Matrix4 }, run?: Ve
         },
     }, run);
 }
+
