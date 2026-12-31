@@ -22,6 +22,6 @@ export { Ray } from './Ray';
 export { clamp } from './scalar';
 export { isVector3 } from './brand';
 export type {
-    BufferAttributeLike, CameraLike, ColorLike, CylindricalLike, EulerLike, EulerOrder, Matrix3Tuple, Matrix4Elements,
+    BufferAttributeLike, CameraLike, ColorLike, CylindricalLike, EulerLike, EulerOrder, Matrix3Tuple, Matrix4Like,
     Matrix4Tuple, QuaternionLike, QuaternionTarget, SphericalLike, TriangleLike, Vector2Like, Vector3Like,
 } from './likeTypes';

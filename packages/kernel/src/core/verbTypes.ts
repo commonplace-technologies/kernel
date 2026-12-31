@@ -13,7 +13,7 @@
  * refuses a verb whose operands or value have no exported name.
  */
 import type { Point3 } from './half-edge/KernelQuery';
-import type { Mat4Like, Vec3Like } from './math/Vec3Like';
+import type { Matrix4Like, Vector3Like } from './math/Vec3Like';
 import type { CombineParams as CombineParamsImpl, CombineValue as CombineValueImpl } from './verbs/combineVerb';
 import type { TransformParams } from './verbs/transformEntitiesVerb';
 
@@ -487,7 +487,7 @@ export interface MergeValue {
  */
 export interface MoveParams {
     /** A rigid map; a scale, a mirror or a projective row is refused (`not-rigid`). */
-    readonly matrix: Mat4Like;
+    readonly matrix: Matrix4Like;
 }
 
 /**
@@ -501,7 +501,7 @@ export interface InsertParams {
     /** The model to insert: its solids, sheets, loose edges and points. It is read, never changed. */
     readonly other: import('./Model').Model;
     /** A rotation and a translation that place it; a scale or a mirror is refused (`not-rigid`). Left out, it comes in where it is. */
-    readonly matrix?: Mat4Like;
+    readonly matrix?: Matrix4Like;
 }
 
 /**
@@ -796,9 +796,9 @@ export interface FilletCornerParams {
     /** The radius; its tangent points fall on both edges. */
     readonly radius: number;
     /** A point on the first line on the side the fillet keeps. Default: the end of the first edge farther from the second line. */
-    readonly firstSide?: Vec3Like;
+    readonly firstSide?: Vector3Like;
     /** A point on the second line on the side the fillet keeps. Default: the end farther from the first line. */
-    readonly secondSide?: Vec3Like;
+    readonly secondSide?: Vector3Like;
 }
 
 /**

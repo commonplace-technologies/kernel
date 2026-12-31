@@ -40,7 +40,7 @@ import { eraseEntities, eraseEntitiesParams, type EraseParams, type EraseValue }
 import { annotateFaces, annotateParams, type AnnotateParams } from './verbs/annotateVerb';
 import { loft as loftImpl } from './verbs/loftVerb';
 import { offsetCheckParams, offsetVerb, type OffsetOutcome } from './verbs/offsetVerb';
-import { toMatrix4, type Mat4Like } from './math/Vec3Like';
+import { toMatrix4, type Matrix4Like } from './math/Vec3Like';
 import { mergeTriangles } from './verbs/mergeTrianglesVerb';
 import { insertModel } from './verbs/insertVerb';
 import { patchFill, type PatchFillParams } from './verbs/patchFillVerb';
@@ -190,7 +190,7 @@ const VERB_CHECKS = {
     unite: uniteImpl,
     subtract: subtractImpl,
     intersect: intersectImpl,
-    move: (ctx: MeshVerbContextImpl, params: { matrix: Mat4Like }, run?: VerbRunOptions) => moveImpl(ctx, { matrix: toMatrix4(params.matrix) }, run),
+    move: (ctx: MeshVerbContextImpl, params: { matrix: Matrix4Like }, run?: VerbRunOptions) => moveImpl(ctx, { matrix: toMatrix4(params.matrix) }, run),
     insert: (ctx: MeshVerbContextImpl, params: InsertParams, run?: VerbRunOptions) => insertModel(ctx, params, run),
     transformEntities: (ctx: MeshVerbContextImpl, params: TransformParams, run?: VerbRunOptions) => transformEntitiesImpl(ctx, params, run),
     offset: (ctx: MeshVerbContextImpl, params: OffsetParams, run?: VerbRunOptions) => {

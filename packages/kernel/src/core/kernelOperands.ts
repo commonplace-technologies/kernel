@@ -57,7 +57,7 @@ export interface OperandFault {
 /** A `Model`, or the `HalfEdgeMesh` it hides (read by its tag, so a second copy of the package's class still passes). */
 const mesh = z.custom<import('./Model').Model | import('./half-edge/HalfEdgeMesh').HalfEdgeMesh>((v) => meshOrNull(v) !== null, { message: 'mesh' });
 
-/** A `Mat4Like`: an object whose `elements` are the matrix's 16 numbers (an array or a typed array). */
+/** A `Matrix4Like`: an object whose `elements` are the matrix's 16 numbers (an array or a typed array). */
 const mat4 = z.object({
     elements: z.custom<ArrayLike<number>>(
         (v) => (Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView)))
