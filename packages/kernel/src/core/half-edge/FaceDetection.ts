@@ -1099,18 +1099,13 @@ function findHoleRoutingHost(
 }
 
 /**
- * Whether the arc `e`, its ends in a face's plane, bows out of that plane by
- * more than its own planarity band, measured from its end (fuzz hunt bucket
- * d56b198dba: a short arc of a steep circle, both ends on a wall, is a
- * sheet of its own plane, not a hole in the wall; measured from the wall's
- * far corner, the band of `arcLeavesPlane` held its bow).
+ * Whether the arc `e` bows off a face's plane by more than the band of its
+ * own length, read from its end (fuzz hunt bucket d56b198dba: a short steep
+ * arc with both ends on a wall is a sheet of its own plane, not a hole).
  */
 function arcBowsOffPlane(e: HalfEdge, normalOf: () => Vector3 | null): boolean {
-    if (e.curve.type !== 'arc') return false;
-    const n = normalOf();
-    if (!n) return false;
-    const length = Math.min(2 * e.curve.radius, Math.abs(e.curve.sweepAngle) * e.curve.radius);
-    return Math.abs(pointOnArc(e.curve, 0.5).sub(e.vertex.position).dot(n)) > planarityBand(length, getPlanarityRel());
+    const c = e.curve, n = c.type === 'arc' ? normalOf() : null;
+    return !!n && c.type === 'arc' && Math.abs(pointOnArc(c, 0.5).sub(e.vertex.position).dot(n)) > planarityBand(Math.min(2 * c.radius, Math.abs(c.sweepAngle) * c.radius), getPlanarityRel());
 }
 
 /** Whether any of `vertices` is a vertex of `face`'s outer loop. */
