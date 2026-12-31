@@ -14,8 +14,9 @@ import { PINCHED_LOOPS_IMPL } from './PinchedLoops';
 import { COINCIDENT_FACES_IMPL } from './CoincidentFaces';
 import { pinchedLoopsImplOrNull, registerPinchedLoopsImpl, type PinchedLoopsImpl } from './PinchedLoopsCore';
 import { coincidentFacesImplOrNull, registerCoincidentFacesImpl, type CoincidentFacesImpl } from './CoincidentFacesCore';
-import { meshVerbContext } from '../kernelApi';
+import { meshVerbContext, validate } from '../kernelApi';
 import { draw } from '../../kernel/index';
+import { modelOf } from '../Model';
 
 function box(): HalfEdgeMesh {
     const m = new HalfEdgeMesh();
@@ -48,6 +49,19 @@ describe('validator rules 32 and 36 before they load', () => {
             // A rule the caller turned off is not "not checked".
             expect(notChecked(box(), { checkPinchedLoops: false, checkCoincidentFaces: false })).toEqual([]);
         });
+    });
+
+    it('are listed by the public validate() as unchecked, and it is not ok', async () => {
+        await unloaded(() => {
+            const r = validate(modelOf(box()));
+            expect(r.problems).toEqual([]);
+            expect(r.unchecked).toEqual([
+                'Pinched faces were not checked: that check is still loading.',
+                'Faces lying on each other in one shell were not checked: that check is still loading.',
+            ]);
+            expect(r.ok).toBe(false);
+        });
+        expect(validate(modelOf(box()))).toEqual({ ok: true, problems: [], unchecked: [] });
     });
 
     it('say nothing once loaded', () => {

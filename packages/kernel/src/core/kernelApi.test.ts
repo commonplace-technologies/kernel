@@ -12,7 +12,7 @@ describe('the kernel 0.1 surface (plan 132 step 5)', () => {
     it('draw.cuboid commits a valid closed solid, and validate says so', async () => {
         const mesh = new HalfEdgeMesh();
         expect((await draw.cuboid(meshVerbContext(mesh), BOX)).ok).toBe(true);
-        expect(validate(mesh, { expectClosed: true })).toEqual({ ok: true, problems: [] });
+        expect(validate(mesh, { expectClosed: true })).toEqual({ ok: true, problems: [], unchecked: [] });
     });
 
     it('validate names the entity a problem is on', async () => {
