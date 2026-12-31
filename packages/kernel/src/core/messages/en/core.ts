@@ -127,6 +127,10 @@ export const CORE_EN = {
         note: 'x, y, z: as JavaScript writes them (NaN, Infinity, null).',
         params: { vertex: 'id', x: 'text', y: 'text', z: 'text' },
     },
+    'unreadable#too-far': {
+        message: 'Vertex {$vertex} is at ({$x :number}, {$y :number}, {$z :number}), farther out than {$limit :number} on an axis.',
+        params: { vertex: 'id', x: 'number', y: 'number', z: 'number', limit: 'number' },
+    },
     'unreadable#geometry-not-finite': {
         message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} holds {$value} where it needs a finite number in range.}} face {{The surface of face {$id} holds {$value} where it needs a finite number in range.}} * {{A surface the faces share holds {$value} where it needs a finite number in range.}}",
         note: 'place: edge, face or shared; id: the record\'s id (empty for shared); value: a number as JavaScript writes it (NaN, Infinity, 1e+300), or another value as JSON, cut to 40 characters.',
