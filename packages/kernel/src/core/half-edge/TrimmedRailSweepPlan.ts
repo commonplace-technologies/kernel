@@ -655,6 +655,7 @@ export function planTrimmedRailSweep(
     const across = new Set<Face>();
     /** What stays where the wall's own surface runs on into another face. */
     const stays: SweepRegion[] = [], jambs: SweepRegion[] = [], toward = new Set<Face>();
+    let curvedSeeds = 0;
     for (const h of edgesOf(mesh, face)) {
         const z = new Vector3().subVectors(h.vertex.position, frame.origin).dot(axis);
         zMin = Math.min(zMin, z);
@@ -686,7 +687,7 @@ export function planTrimmedRailSweep(
             // it must protect has no region here.
             const t = curvedTurn(mesh, h, n);
             if (t === null) return { ok: false, reason: 'curved-neighbor' };
-            if (t === wanted && !seeds.has(g)) seeds.set(g, { at: mid, normal: n });
+            if (t === wanted && !seeds.has(g)) { seeds.set(g, { at: mid, normal: n }); curvedSeeds++; }
             continue;
         }
         // A flat neighbor tangent to the wall along a ruling (the side of a
@@ -700,6 +701,10 @@ export function planTrimmedRailSweep(
         if (distance < 0 && h.curve.type === 'line' && turn(h, n) === -wanted) jambs.push(...wedgesBeyond(mesh, face, h, frame).map((w) => ({ planes: [...w.planes, { normal: flat(g)!.normal.clone(), point: flat(g)!.point.clone() }] })));
         across.add(g);
     }
+    // A wall whose surface runs on past one end, with a curved neighbor to protect at another: the curved region is cut
+    // again from the result whole, and beside the run-on surface it took the solid's own material with it (a pull that
+    // lost a fifth of the part: fuzz hunt bucket 6c970ea399, run 112). Left to the direct push, as before the sweep took it.
+    if (toward.size > 0 && curvedSeeds > 0) return { ok: false, reason: 'curved-neighbor' };
     if (stays.length > 0 && !stays.some(isPaneColumn)) stays.push(...jambs);
 
     // ── Protected regions ────────────────────────────────────────────
