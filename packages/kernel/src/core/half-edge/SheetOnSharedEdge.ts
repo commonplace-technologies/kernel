@@ -91,7 +91,7 @@ import { distanceToEdgeCurve } from './SplitPiece';
 import { faceOnWireHalfEdges, faceOnWireLoop } from './WireLoopFace';
 import { seatSheetSidesAtCorners } from './SheetCornerRing';
 import type { ArcCurve } from './EdgeCurve';
-import { faceMeetsSheetInside, loopPolygon } from './SheetCrossesFace';
+import { apartFromLoop, faceMeetsSheetInside, loopPolygon } from './SheetCrossesFace';
 import { verticesAt } from './CoincidentVertices';
 import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, radialEdgeOpsOrNull } from './RadialRingCore';
 import { calculateNewellVector } from './MeshNormals';
@@ -395,10 +395,10 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
             if (insideLoop(poly, pl.n, away) && insideLoop(outline, pl.n, away)) return false;
         }
     }
-    // A face already running through the region the loop would fill (a
-    // wall across a box an earlier wall crosses): the two would cross with
-    // no edge between them (`SheetCrossesFace`).
-    return opts.crossed === true || !faceMeetsSheetInside(mesh, poly, pl.p, pl.n, band, TOLERANCES.sheetInsideProbeRel * scale);
+    // A face already running through the region the loop would fill (a wall
+    // across a box an earlier wall crosses; `SheetCrossesFace`). Not a sheet
+    // apart that passes through: it is cut there at commit (drawing 3680).
+    return opts.crossed === true || !faceMeetsSheetInside(mesh, poly, pl.p, pl.n, band, TOLERANCES.sheetInsideProbeRel * scale, undefined, apartFromLoop(mesh, loop));
 }
 
 /**
