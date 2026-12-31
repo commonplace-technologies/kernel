@@ -297,6 +297,44 @@ await unite(model, { bodyIds: [bodyOf(slab), bodyOf(post2)] });
 and `planTransform` previews it: [Move, rotate and scale](TRANSFORM.md).
 `move` moves the whole model by a matrix.
 
+## Mirror
+
+`mirror` reflects bodies across a plane, as a mirror shows them: a left
+hand becomes a right hand. With `copy: true`, the bodies stay and their
+mirror images are added (draw one half of a symmetric part, then mirror a
+copy). The plane is a point on it, `origin`, and its `normal`. `bodyIds`
+names the bodies to mirror, from `query(model).bodies()`; left out, the
+whole model is mirrored.
+
+```ts
+import { mirror } from '@commonplace-technologies/kernel';
+
+const bracket = await draw.cuboid(model, {
+    base: { kind: 'rectangle', corners: [[1, 50, 0], [3, 50, 0], [3, 51, 0], [1, 51, 0]] },
+    height: 2,
+});
+const body = q.bodyOf(bracket.created.faces[0])!.id;
+// Its mirror image across the plane x = 0, beside it.
+await mirror(model, { plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, bodyIds: [body], copy: true });
+```
+
+`value.bodyIds` names the mirrored bodies: the same ones when mirrored in
+place, the new ones for a copy. In place, every face, edge and corner
+keeps its id; a copy's are new, and `became` says which face each one
+came from. Curved faces, arcs and folds are reflected with the body: a valley
+fold stays a valley, and a sheet with a curved crease still folds back
+flat, to the mirror image of its flat pattern. A revolved or swept solid
+still follows its profile when you edit it after the mirror. A copy is a
+body of its own, even where it meets the original face to face.
+
+`mirror` refuses with `zero-normal` when the normal has no length,
+`unknown-body` when an id in `bodyIds` is not a body of the model,
+`shared-edge` when an edge of the bodies is shared by three or more
+faces, and `would-stretch` when a curve cannot be carried exactly. The
+kernel has no instances of a shared definition: an application that has
+them mirrors an instance by its placement, and its definition stays as it
+is.
+
 ## Color, tags and copies
 
 `annotate` gives faces a color and tags, in one undo step. The kernel

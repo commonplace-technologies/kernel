@@ -501,6 +501,39 @@ export interface MoveParams {
 }
 
 /**
+ * The operands of `mirror`: the plane, and which bodies.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MirrorParams {
+    /** The plane to mirror in. */
+    readonly plane: {
+        /** A point on the plane. */
+        readonly origin: Point3;
+        /** The plane's normal. Any length but zero. */
+        readonly normal: Point3;
+    };
+    /** The bodies to mirror (ids from `query(model).bodies()`). Left out, the whole model. */
+    readonly bodyIds?: readonly string[];
+    /** Leave the bodies where they are and add their mirror images. Default `false`. */
+    readonly copy?: boolean;
+}
+
+/**
+ * What `mirror` made.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MirrorValue {
+    /** The mirrored bodies: the same bodies when mirrored in place, the new ones for a copy. */
+    readonly bodyIds: readonly string[];
+}
+
+/**
  * The operands of `insert`: the model to insert, and where it goes.
  *
  * @since 2026-Q4
