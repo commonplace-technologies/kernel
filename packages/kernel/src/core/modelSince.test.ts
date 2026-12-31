@@ -2,12 +2,12 @@
 // was copied from (`since`), and the `diff` of two saves.
 import { describe, expect, it } from 'vitest';
 import { Model, diff, draw, loadKernel, loadModel, query, saveModel, undo } from '../kernel/experimental';
-import type { MeshDocument } from '../kernel/experimental';
+import type { ModelDocument } from '../kernel/experimental';
 import { meshOf } from './half-edge/ModelTable';
 
 const base = { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] } as const;
-const copy = (d: MeshDocument): MeshDocument => JSON.parse(JSON.stringify(d));
-const load = (d: MeshDocument): Model => {
+const copy = (d: ModelDocument): ModelDocument => JSON.parse(JSON.stringify(d));
+const load = (d: ModelDocument): Model => {
     const loaded = loadModel(copy(d));
     if (!loaded.ok) throw new Error(loaded.error.message);
     return loaded.model;
@@ -17,7 +17,7 @@ const topOf = (model: Model): string => {
     return [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 3) < 1e-9))!.id;
 };
 
-async function box(): Promise<MeshDocument> {
+async function box(): Promise<ModelDocument> {
     await loadKernel();
     const model = new Model();
     await draw.cuboid(model, { base, height: 3 });
@@ -98,7 +98,7 @@ describe('a saved version, and what became of its ids since', () => {
     it('a since that is not a record is read as no since', async () => {
         const v0 = await box();
         const bad = { ...copy(v0), version: 'v-bad', since: { version: v0.version, became: { faces: 'nope' } } };
-        const model = load(bad as unknown as MeshDocument);
+        const model = load(bad as unknown as ModelDocument);
         await draw.line(model, { points: [[1, 0, 3], [1, 1, 3]] });
         expect(saveModel(model).since?.version).toBe('v-bad');
     });

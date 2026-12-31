@@ -2,7 +2,7 @@
 // record by record, with conflicts by region, picks, and the saved record.
 import { describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, loadModel, offset, query, reconcile, saveModel } from '../kernel/experimental';
-import type { MeshDocument } from '../kernel/experimental';
+import type { ModelDocument } from '../kernel/experimental';
 import { meshOf } from './half-edge/ModelTable';
 
 const base = { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] } as const;
@@ -23,12 +23,12 @@ const line = (x: number, z: number): Edit => async (m) => {
 const top: At = (p) => Math.abs(p.z - 3) < 1e-9;
 const sideX: At = (p) => Math.abs(p.x - 2) < 1e-9;
 
-async function copies(a: Edit, b: Edit): Promise<[MeshDocument, MeshDocument, MeshDocument]> {
+async function copies(a: Edit, b: Edit): Promise<[ModelDocument, ModelDocument, ModelDocument]> {
     await loadKernel();
     const box = new Model();
     await draw.cuboid(box, { base, height: 3 });
     const v0 = copy(saveModel(box));
-    const out: MeshDocument[] = [];
+    const out: ModelDocument[] = [];
     for (const edit of [a, b]) {
         const loaded = loadModel(copy(v0));
         if (!loaded.ok) throw new Error(loaded.error.message);

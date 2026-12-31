@@ -20,7 +20,7 @@ else console.log(loaded.error.code, loaded.error.message);
 
 ## The document
 
-`saveModel(model)` returns a `MeshDocument`:
+`saveModel(model)` returns a `ModelDocument`:
 
 ```json
 {
@@ -35,8 +35,8 @@ else console.log(loaded.error.code, loaded.error.message);
 
 | Field | Meaning |
 |---|---|
-| `format` | Always `"commonplace-kernel-mesh"` (`MESH_DOCUMENT_FORMAT`). |
-| `formatVersion` | The shape of `mesh`, an ISO date (`MESH_FORMAT_VERSION`). |
+| `format` | Always `"commonplace-kernel-mesh"` (`MODEL_DOCUMENT_FORMAT`). |
+| `formatVersion` | The shape of `mesh`, an ISO date (`MODEL_FORMAT_VERSION`). |
 | `tolerances` | The tolerances the model was made under (`MeshTolerances`), put back on load. See [Tolerances](#tolerances). |
 | `version` | This save's own stamp, drawn anew at every `saveModel`. |
 | `since` | What became of the faces, edges and bodies of the version this model was copied from (`MeshSince`). See [Since a version](#since-a-version). |
