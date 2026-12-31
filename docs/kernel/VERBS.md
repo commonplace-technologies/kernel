@@ -264,6 +264,31 @@ point or along a line across a face. Solids that overlap, or meet face
 to face, unite into one. An edge you drew two shells onto stays joined
 through a Boolean elsewhere on them.
 
+A model often holds many bodies: a slab and the posts standing in it,
+each its own solid. `bodyIds` names the bodies a Boolean changes, by the
+ids `query(model).bodies()` gives, and every other body is left as it
+was. `subtract` can take its cutter from the same model
+(`cutterBodyIds`), and uses it up unless you pass `keepCutter: true`;
+`unite` and `intersect` join or meet the named bodies with one another.
+
+```ts
+const box = (x: number, y: number, z: number, size: [number, number], height: number) => draw.cuboid(model, {
+    base: { kind: 'rectangle', corners: [[x, y, z], [x + size[0], y, z], [x + size[0], y + size[1], z], [x, y + size[1], z]] },
+    height,
+});
+const slab = await box(0, 50, 0, [6, 4], 0.3);
+const post1 = await box(1, 51, -1, [0.4, 0.4], 3);
+const post2 = await box(4.5, 52.5, -1, [0.4, 0.4], 3);
+const beam = await box(-0.5, 50.8, 1.3, [7, 2.3], 0.35);
+const bodyOf = (made: { created: { faces: readonly string[] } }) =>
+    query(model).bodies().find((b) => b.faceIds.includes(made.created.faces[0] as never))!.id;
+
+// Cut the beam out of post 1 only; post 2 passes through it untouched.
+await subtract(model, { bodyIds: [bodyOf(post1)], cutterBodyIds: [bodyOf(beam)] });
+// Join the slab and post 2; post 1's two pieces stay apart.
+await unite(model, { bodyIds: [bodyOf(slab), bodyOf(post2)] });
+```
+
 ## Move, rotate, scale
 
 `transformEntities` moves, rotates or scales corners, edges and faces,
