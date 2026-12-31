@@ -14,3 +14,22 @@ export { Ray } from '../core/math/linear/Ray';
 export { Sphere } from '../core/math/linear/Sphere';
 export { Vector2 } from '../core/math/linear/Vector2';
 export { Vector3 } from '../core/math/linear/Vector3';
+// The plain-data shapes the classes' methods take and give, so a host can
+// name them (the same shapes three.js objects have).
+export type {
+    BufferAttributeLike,
+    CameraLike,
+    ColorLike,
+    CylindricalLike,
+    EulerLike,
+    EulerOrder,
+    Matrix3Tuple,
+    Matrix4Elements,
+    Matrix4Tuple,
+    QuaternionLike,
+    QuaternionTarget,
+    SphericalLike,
+    TriangleLike,
+    Vector2Like,
+    Vector3Like,
+} from '../core/math/linear/likeTypes';
