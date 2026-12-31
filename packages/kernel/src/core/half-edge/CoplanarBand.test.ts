@@ -61,3 +61,28 @@ for (const s of [1e-3, 1, 100]) {
         });
     });
 }
+
+describe('a flat face with one corner off the plane of its others (ABC-0007 00072680)', () => {
+    // Side x = 1 of a unit box with a fifth corner halfway up one edge; the
+    // corner at the top is 3e-5 out, the plane of the face tilts with it.
+    const tol = 1e-6, out = 3e-5;
+    const host = (): { m: HalfEdgeMesh; f: Face } => {
+        const m = box(new Vector3(0, 0, 0), new Vector3(1, 1, 1));
+        const f = faceAtX(m, 1);
+        const h = m.getFaceHalfEdges(f).find((e) => e.vertex.position.z !== e.next!.vertex.position.z && e.vertex.position.y === 1)!;
+        m.splitEdge(h, new Vector3(1, 1, 0.5));
+        m.getFaceVertices(f).find((v) => v.position.y === 1 && v.position.z === 1)!.position.x += out;
+        return { m, f };
+    };
+    const beside = (x: number): HalfEdgeMesh => box(new Vector3(x, 0.1, 0.1), new Vector3(2, 0.3, 0.3));
+
+    it('a wall laid on the flat part of it is on one plane with it', () => {
+        const { m, f } = host(), b = beside(1);
+        expect(coplanarBands(m, b, new Map([...m.faces, ...b.faces]), tol)(f, faceAtX(b, 1))).not.toBeNull();
+    });
+
+    it('a wall as far from it as that corner is, is not', () => {
+        const { m, f } = host(), x = 1 + out / 2, b = beside(x);
+        expect(coplanarBands(m, b, new Map([...m.faces, ...b.faces]), tol)(f, faceAtX(b, x))).toBeNull();
+    });
+});
