@@ -9,7 +9,7 @@
  * @internal
  */
 import { Matrix4 } from '../math/linear';
-import { toMatrix4, type Mat4Like } from '../math/Vec3Like';
+import { toMatrix4, type Matrix4Like } from '../math/Vec3Like';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { newEntityId } from '../half-edge/EntityId';
 import { unshareCurveGrids } from '../half-edge/CurveGridShare';
@@ -29,7 +29,7 @@ export interface InsertRun {
     /** The model to insert. It is read, never changed. */
     readonly other: Model;
     /** A rotation and a translation that place it; left out, it comes in where it is. */
-    readonly matrix?: Mat4Like;
+    readonly matrix?: Matrix4Like;
 }
 
 type Json = Record<string, unknown>;

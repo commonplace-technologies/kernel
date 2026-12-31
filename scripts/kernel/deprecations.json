@@ -7,6 +7,16 @@
       "since": "0.3.0",
       "removal": "0.5.0",
       "names": [
+        "Vec3Like",
+        "Mat4Like"
+      ],
+      "use": "Use `Vector3Like` and `Matrix4Like`, the same shapes under whole words."
+    },
+    {
+      "entry": "packages/kernel/src/kernel/experimental.ts",
+      "since": "0.3.0",
+      "removal": "0.5.0",
+      "names": [
         "MeshDocument",
         "MeshLoadOptions",
         "MeshLoadRefusal",

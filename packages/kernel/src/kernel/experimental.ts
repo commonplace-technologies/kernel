@@ -55,6 +55,7 @@ export type {
     TessellationFrame,
 } from '../core/half-edge/KernelTessellation';
 export type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
+export type { Matrix4Like, Vector3Like } from '../core/math/linear/likeTypes';
 export {
     MeshHistory,
     ToleranceContext,

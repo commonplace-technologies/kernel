@@ -47,7 +47,7 @@ import { SHEET_THICKNESS_SPREAD } from '../math/tolerances/sheetReading';
 import type { SheetReading } from './SheetReading';
 import * as libm from '../math/fdlibm';
 import type { Pattern, Point2 } from './Unfolding';
-import type { Vec3Like } from '../math/Vec3Like';
+import type { Vector3Like } from '../math/Vec3Like';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 
 type V = { readonly x: number; readonly y: number; readonly z: number };
@@ -87,9 +87,9 @@ export type SheetFeature =
         /** Cut into the side the sheet's faces look toward (`front`) or the plate's other face (`back`). */
         readonly side: 'front' | 'back';
         /** The center of the cone's wide circle, on the panel's plane. */
-        readonly center: Vec3Like;
+        readonly center: Vector3Like;
         /** Unit, from the wide circle into the plate. */
-        readonly axis: Vec3Like;
+        readonly axis: Vector3Like;
         /** The cone's included angle, in degrees (90 for a common countersink). */
         readonly degrees: number;
         /** The wide circle's diameter. */
@@ -103,7 +103,7 @@ export type SheetFeature =
         /** Cut into the side the sheet's faces look toward (`front`) or the plate's other face (`back`). */
         readonly side: 'front' | 'back';
         /** The floor's outline, on the panel's plane. */
-        readonly outline: readonly Vec3Like[];
+        readonly outline: readonly Vector3Like[];
         /** How far the floor lies below the skin it is cut from. */
         readonly depth: number;
     };

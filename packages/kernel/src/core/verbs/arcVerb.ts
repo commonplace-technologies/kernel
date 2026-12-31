@@ -193,6 +193,25 @@ export const drawTwoPointArcParams = z.object({
 export type DrawTwoPointArcParams = z.infer<typeof drawTwoPointArcParams>;
 
 /**
+ * The operands of `draw.arc`, either shape: through three points
+ * (`start`, `through`, `end`) or about a center (`center`, `start`,
+ * `sweepDegrees`, `normal`). Each shape is checked by its own schema
+ * when the verb runs.
+ * @internal
+ */
+export const drawArcEitherParams = z.object({
+    start: point.describe("Where the arc starts, as [x, y, z] in the mesh's local frame. About a center, its distance from `center` is the radius."),
+    through: point.optional().describe("Through three points: a point the arc passes through between its ends, [x, y, z] in the mesh's local frame."),
+    end: point.optional().describe("Through three points: where the arc ends, as [x, y, z] in the mesh's local frame."),
+    center: point.optional().describe("About a center: the arc's center, as [x, y, z] in the mesh's local frame."),
+    normal: vector.optional().describe("About a center: the arc plane's normal, a vector in the mesh's local frame (need not be unit length). Default +Z."),
+    sweepDegrees: z.number().optional().describe('About a center: the sweep from `start`, in degrees, signed about `normal` (right hand); 0 < |sweepDegrees| < 360.'),
+});
+
+/** @internal */
+export type DrawArcEitherParams = z.infer<typeof drawArcEitherParams>;
+
+/**
  * The operands of {@link drawCenterRadiusArc} (`tool.arc.centerRadius`).
  * @internal
  */

@@ -217,7 +217,7 @@ export const RULES = [
             const minority = deg.length >= rad.length ? rad : deg;
             return { items: deg.length + rad.length, violations: minority.map((f) => `${f.owner}.${f.name} (${unit(f)})`), detail: { degrees: deg.length, radians: rad.length } };
         } }),
-    rule({ id: 'H4', layer: 'house', title: 'Points in: Point3 or Vec3Like; out: Point3; one matrix type', sources: ['grammar'], metric: 'shapes',
+    rule({ id: 'H4', layer: 'house', title: 'Points in: Point3 or Vector3Like; out: Point3; one matrix type', sources: ['grammar'], metric: 'shapes',
         check: ({ fields }) => {
             const shape = (t) => (/^(readonly )?\[number, number, number\]$/.test(t) ? (t.startsWith('readonly') ? 'readonly tuple' : 'mutable tuple')
                 : /^Point3$/.test(t) ? 'Point3' : /Vec3Like$/.test(t) ? 'Vec3Like' : /^Vector3$/.test(t) ? 'Vector3' : /^Vec3$/.test(t) ? 'Vec3'
@@ -225,7 +225,7 @@ export const RULES = [
             const pts = fields.map((f) => ({ f, s: shape(f.type) })).filter((x) => x.s);
             const counts = {};
             for (const { s } of pts) counts[s] = (counts[s] ?? 0) + 1;
-            const ok = new Set(['Point3', 'Vec3Like', 'readonly tuple']);
+            const ok = new Set(['Point3', 'Vector3Like', 'Vec3Like', 'readonly tuple']);
             return { items: pts.length, violations: pts.filter((x) => !ok.has(x.s) && !x.s.startsWith('matrix')).map((x) => `${x.f.owner}.${x.f.name}: ${x.s}`), detail: counts };
         } }),
     rule({ id: 'H5', layer: 'house', title: 'Variants are told apart by kind', sources: ['grammar'],

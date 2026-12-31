@@ -33,7 +33,7 @@ import {
 } from './half-edge/MeshValidator';
 import { ToleranceContext as ToleranceContextImpl, toleranceContext as toleranceContextImpl } from './ToleranceContext';
 import type { ToleranceConfig as ToleranceConfigImpl } from './ToleranceContext';
-import { drawArc, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc } from './verbs/arcVerb';
+import { drawTwoPointArc } from './verbs/arcVerb';
 import { intersect as intersectImpl, move as moveImpl, subtract as subtractImpl, unite as uniteImpl } from './verbs/combineVerb';
 import { bicubicPatch } from './verbs/bicubicPatchVerb';
 import { drawCircle, drawEllipse } from './verbs/circleVerb';
@@ -114,15 +114,12 @@ export const draw = {
     circle: namedVerb<DrawCircleParams, DrawCircleValue, RefusalCode<'draw.circle'>>('draw.circle', drawCircle),
     /** An ellipse from its center and two semi-axes; it makes a face, or imprints on the face it is drawn on. */
     ellipse: namedVerb<DrawEllipseParams, DrawEllipseValue, RefusalCode<'draw.ellipse'>>('draw.ellipse', drawEllipse),
-    /** An arc through three points. */
-    arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArc),
-    /** An arc from two ends and a bulge. */
+    /** An arc: through three points (`start`, `through`, `end`), or about a `center` from `start` by `sweepDegrees`. */
+    arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArcEitherShape),
+    /** `draw.arc` with `through` called `bulge`. @deprecated Use `draw.arc` with `through`; this name goes in 0.5.0. */
     arcTwoPoint: namedVerb<DrawArcTwoPointParams, DrawArcValue, RefusalCode<'draw.arcTwoPoint'>>('draw.arcTwoPoint', drawTwoPointArc),
-    /** An arc from its center, a start and a signed sweep in degrees about `normal` (default +Z). */
-    arcCenterRadius: namedVerb<DrawArcCenterRadiusParams, DrawArcValue, RefusalCode<'draw.arcCenterRadius'>>('draw.arcCenterRadius', (ctx, params, run) => {
-        const parsed = drawCenterRadiusArcParams.safeParse(params);
-        return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-    }),
+    /** `draw.arc` about a center. @deprecated Use `draw.arc` with `center`; this name goes in 0.5.0. */
+    arcCenterRadius: namedVerb<DrawArcCenterRadiusParams, DrawArcValue, RefusalCode<'draw.arcCenterRadius'>>('draw.arcCenterRadius', drawArcAboutCenter),
     /** A Bézier or NURBS curve. */
     curve: namedVerb<DrawCurveParams, DrawCurveValue, RefusalCode<'draw.curve'>>('draw.curve', drawCurve),
     /** A prism on a base outline: a box, or any extruded outline. */
@@ -761,7 +758,7 @@ export type VerbError<C extends string = string> = VerbErrorImpl<C>;
 
 // --- Refusals and canRun (`kernelCanRun.ts`) ----------
 
-import { invalidOperands, type RefusalCode } from './kernelCanRun';
+import { drawArcAboutCenter, drawArcEitherShape, invalidOperands, type RefusalCode } from './kernelCanRun';
 export { canRun, refusalCodes, type CanRunOperands, type CanRunResult, type KernelVerbName, type RefusalCode } from './kernelCanRun';
 
 /**
