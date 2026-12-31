@@ -17,6 +17,8 @@ import {
     type CommitImprintOptions,
 } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull, loadCommitImprint } from '../half-edge/CommitImprintCore';
+import { loadCoincidentFaces } from '../half-edge/CoincidentFacesCore';
+import { loadPinchedLoops } from '../half-edge/PinchedLoopsCore';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { entityIdMark, rewindEntityIds } from '../half-edge/EntityId';
 import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
@@ -522,7 +524,10 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         became: becameNothing(),
     });
     try {
-        await Promise.all((spec.load ?? []).map((load) => load()));
+        // The validator's lazily loaded rules (32, 36) too: until they
+        // load they report no problem, and the step's postcondition check
+        // would pass a model they refuse.
+        await Promise.all([...(spec.load ?? []), loadPinchedLoops, loadCoincidentFaces].map((load) => load()));
         // Everything the step can need is loaded before it runs: a load
         // that fails after the commit could not leave the model unchanged.
         // A body may name its own imprint (`outcome.imprint`) only in place

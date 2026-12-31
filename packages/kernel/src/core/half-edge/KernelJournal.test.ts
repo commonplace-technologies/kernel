@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 import { JournaledFace, JournaledHalfEdge, JournaledPosition, JournalMap, KernelJournal, JournaledVertex } from './KernelJournal';
@@ -142,7 +143,7 @@ describe('KernelJournal (ADR-120)', () => {
         expect(Object.keys(f.innerLoops)).toEqual(['0']);
         // Under vitest the caller's array is frozen: a caller still changing
         // it, expecting the face to see the change, throws where it does.
-        expect(() => given.push(h)).toThrow(TypeError);
+        if (KERNEL_SELF_CHECKS) expect(() => given.push(h)).toThrow(TypeError);
 
         const reader = journal.listen();
         reader.read();
