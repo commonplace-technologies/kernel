@@ -3,7 +3,7 @@
 // application"). Before, a load put a document's tolerances in force for
 // the whole process, so the last model loaded set the weld for every model.
 import { afterEach, describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, loadModel, query, saveModel, toleranceContext, undo, redo, configureTolerances, KERNEL_TOLERANCES, unite } from '../kernel/index';
+import { Model, draw, loadKernel, loadModel, query, saveModel, toleranceContext, undo, redo, configureTolerances, KERNEL_TOLERANCES, toleranceSettings, unite } from '../kernel/index';
 import type { MeshDocument, MeshTolerances } from '../kernel/index';
 
 afterEach(() => {
@@ -130,6 +130,41 @@ describe('each model keeps its own tolerances', () => {
         it('two models under the same tolerances: no warning', async () => {
             const { r } = await uniteBoxes(fine, fine, 0);
             expect(r.notices.map((n) => n.code)).not.toContain('other-coarser');
+        });
+    });
+
+    describe('configureTolerances(model, …) and toleranceSettings(model)', () => {
+        it('set one model\'s tolerances; the other keeps its own', async () => {
+            await loadKernel();
+            const a = new Model();
+            const b = new Model();
+            expect(configureTolerances(a, coarse)).toEqual(coarse);
+            expect(configureTolerances(b, fine)).toEqual(fine);
+            expect(toleranceSettings(a)).toEqual(coarse);
+            await drawL(a, 1e-4, 1);
+            await drawL(b, 1e-4, 1);
+            await drawL(a, 1e-4, 2);
+            await drawL(b, 1e-4, 2);
+            expect(query(a).counts().vertexCount).toBe(3);
+            expect(query(b).counts().vertexCount).toBe(4);
+            expect(saveModel(a).tolerances).toEqual(coarse);
+            // Nothing program-wide changed.
+            expect(toleranceSettings()).toEqual({ linearRatio: KERNEL_TOLERANCES.linearRatio, planarityRatio: KERNEL_TOLERANCES.planarityRatio });
+        });
+
+        it('a setting left out stays, a value that is not a finite positive number is ignored', async () => {
+            await loadKernel();
+            const a = modelUnder(coarse);
+            expect(configureTolerances(a, { linearRatio: 2e-3, planarityRatio: Number.NaN })).toEqual({ ...coarse, linearRatio: 2e-3 });
+            expect(configureTolerances(a, KERNEL_TOLERANCES)).toEqual({ weld: 1e-3, linearRatio: KERNEL_TOLERANCES.linearRatio, planarityRatio: KERNEL_TOLERANCES.planarityRatio });
+        });
+
+        it('the program-wide form still sets every model, the weld included', async () => {
+            await loadKernel();
+            const a = new Model();
+            configureTolerances(a, coarse);
+            expect(configureTolerances(fine)).toEqual(fine);
+            expect(toleranceSettings(a)).toEqual(fine);
         });
     });
 });

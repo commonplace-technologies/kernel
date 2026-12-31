@@ -16,7 +16,7 @@
 // next such write. A model made empty (`new Model()`) has none of its own
 // and reads whatever is in force.
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import { toleranceContext, type WeldSettings } from './ToleranceContext';
+import { DEFAULT_TOLERANCES, toleranceContext, type WeldSettings } from './ToleranceContext';
 import { getLinearRel, getPlanarityRel, hostToleranceWrites, putRels } from './half-edge/useExactTopology';
 
 /** A model's own tolerances, and the host write count they were taken at. */
@@ -45,6 +45,27 @@ function put(t: Omit<OwnTolerances, 'writes'>): void {
  */
 export function keepTolerancesInForce(mesh: HalfEdgeMesh): void {
     own.set(mesh, { ...inForce(), writes: hostToleranceWrites() });
+}
+
+/**
+ * Make `t` `mesh`'s own tolerances (`configureTolerances(model, …)`). A
+ * `null` weld is unset: each edit welds at its operand's size.
+ * @internal
+ */
+export function setOwnTolerances(mesh: HalfEdgeMesh, t: { readonly weld: number | null; readonly linearRatio: number; readonly planarityRatio: number }): void {
+    const weld: WeldSettings = t.weld !== null
+        ? { weld: t.weld, set: true, operandRatio: null }
+        : { weld: DEFAULT_TOLERANCES.linearTolerance, set: false, operandRatio: toleranceContext.weldSettings().operandRatio };
+    own.set(mesh, { weld, linearRel: t.linearRatio, planarityRel: t.planarityRatio, writes: hostToleranceWrites() });
+}
+
+/**
+ * The tolerances in force now, as `tolerancesOf` gives a model's.
+ * @internal
+ */
+export function tolerancesInForce(): { readonly weld: number | null; readonly linearRatio: number; readonly planarityRatio: number } {
+    const t = inForce();
+    return { weld: t.weld.set ? t.weld.weld : null, linearRatio: t.linearRel, planarityRatio: t.planarityRel };
 }
 
 /**
