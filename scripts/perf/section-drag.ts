@@ -7,6 +7,8 @@
  *
  *   npm run bench:section
  *   PROF=1 npm run bench:section     # and a CPU profile of the clinic's drag
+ *   PUBLIC=1 npm run bench:section   # through the public `section`
+ *   NOCACHE=1 npm run bench:section  # with nothing kept between cuts
  *
  * A drag is 200 cuts 13 mm apart through a plan at 1 m (duplex) or 1.2 m
  * (clinic) above the file's datum, after one cut that fills the cache; the
@@ -22,6 +24,8 @@ import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 import { loadKernel } from '../../packages/kernel/src/core/kernelLoad';
 import { Matrix4, Vector3 } from '../../packages/kernel/src/core/math/linear';
 import { cutSection, SectionCutCache, type SectionCutBody } from '../../packages/kernel/src/core/analysis/SectionCut';
+import { section } from '../../packages/kernel/src/core/sectionApi';
+import { modelOf } from '../../packages/kernel/src/core/Model';
 
 const CACHE = process.env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-corpus');
 /** Median ms per cut while dragging: one frame at 60 Hz for a house; a tenth of a second for a large building. */
@@ -49,14 +53,18 @@ for (const c of CASES) {
     const at = (z: number) => ({ origin: new Vector3(0, 0, z), x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) });
     const z0 = c.height;
     let t = performance.now();
+    const placed = bodies.map((b) => ({ model: modelOf(b.mesh), matrix: Array.from(b.matrix!.elements) }));
     const first = cutSection(bodies, at(z0), { cache, versions });
+    if (process.env.PUBLIC) section(placed, { origin: [0, 0, z0], normal: [0, 0, 1] });
     const firstMs = performance.now() - t;
     let ss: Session | null = null;
     if (process.env.PROF && c.name === 'clinic') { ss = new Session(); ss.connect(); ss.post('Profiler.enable'); ss.post('Profiler.start'); }
     const xs: number[] = [];
     for (let i = 1; i <= 200; i++) {
         t = performance.now();
-        cutSection(bodies, at(z0 + (i % 31) * 0.013), { cache, versions });
+        const z = z0 + (i % 31) * 0.013;
+        if (process.env.PUBLIC) section(placed, { origin: [0, 0, z], normal: [0, 0, 1] });
+        else cutSection(bodies, at(z), process.env.NOCACHE ? {} : { cache, versions });
         xs.push(performance.now() - t);
     }
     if (ss) ss.post('Profiler.stop', (_e, r) => { writeFileSync('section-drag.cpuprofile', JSON.stringify(r.profile)); console.log('profile: section-drag.cpuprofile'); });

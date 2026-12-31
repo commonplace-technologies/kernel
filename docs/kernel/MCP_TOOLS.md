@@ -6,7 +6,7 @@ title: "MCP server: every tool"
 
 <!-- Written by scripts/kernel/mcp-reference.ts from what the server lists. Do not edit by hand. -->
 
-The kernel's MCP server offers 38 tools, 2 resources and 1 prompt. Started with `--read-only`, it offers the 9 tools marked "read-only too". How the server works, what every reply and refusal carries, and how a host embeds it: [MCP.md](MCP.md).
+The kernel's MCP server offers 39 tools, 2 resources and 1 prompt. Started with `--read-only`, it offers the 10 tools marked "read-only too". How the server works, what every reply and refusal carries, and how a host embeds it: [MCP.md](MCP.md).
 
 In the tables, a field is `required`, `optional`, or shows the value it takes when left out. Coordinates are `[x, y, z]` in scene units with Z up. A field that takes one of several shapes names the shape in `kind`, and each shape's own fields say which shape they belong to.
 
@@ -20,6 +20,7 @@ In the tables, a field is `required`, `optional`, or shows the value it takes wh
 | [`describe`](#describe) | Describe an entity | yes |
 | [`pick`](#pick) | Pick along a ray | yes |
 | [`measure`](#measure) | Measure and check | yes |
+| [`section`](#section) | Cut a section | yes |
 | [`view`](#view) | Look at the scene | yes |
 | [`make_box`](#make_box) | Make a box |  |
 | [`make_cylinder`](#make_cylinder) | Make a cylinder |  |
@@ -120,6 +121,21 @@ Reads only: the scene is the same after it.
 | Field | Type | Given | What it is |
 |---|---|---|---|
 | `model` | string | `main` | The model to work on. Default "main". |
+
+### section
+
+**Cut a section.** Where a plane cuts the models: a plan (normal [0, 0, 1], looking down) or a section, without changing anything. Returns the areas to fill, each an outline and its holes as points in the plane (u across, v up the page, as frame says), its exact area and the faces its outline runs along; and lines where the plane crosses an open sheet. A plane lying on a face gives the area just behind it.
+
+Reads only: the scene is the same after it.
+
+| Field | Type | Given | What it is |
+|---|---|---|---|
+| `origin` | [x, y, z] | required | A point on the plane. |
+| `normal` | [x, y, z] | required | The plane's normal, toward the viewer: [0, 0, 1] for a plan. |
+| `models` | list of string | optional | Only these models. Default all. |
+| `within` | object | optional | Keep only this strip of the plane. |
+| `within.u` | [number, number] | optional | The range of u to keep, lower first. |
+| `within.v` | [number, number] | optional | The range of v to keep, lower first. |
 
 ### view
 
