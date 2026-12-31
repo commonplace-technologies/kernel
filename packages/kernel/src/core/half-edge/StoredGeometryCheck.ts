@@ -103,8 +103,9 @@ function missingIn(c: unknown): string | null {
 /** The refusal for a problem at `place`. */
 function refusal(place: Place, p: { readonly value: string } | { readonly turns: number }): string {
     const where = place.kind === 'shared' ? { place: 'shared', id: '' } : { place: place.kind, id: place.id };
-    return 'turns' in p
-        ? sentences(say('unreadable#many-turns', { ...where, turns: p.turns }))
+    if ('turns' in p) return sentences(say('unreadable#many-turns', { ...where, turns: p.turns }));
+    return p.value === 'undefined'
+        ? sentences(say('unreadable#geometry-missing', where))
         : sentences(say('unreadable#geometry-not-finite', { ...where, value: p.value }));
 }
 

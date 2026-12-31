@@ -141,10 +141,10 @@ describe('loadMesh refuses stored geometry whose numbers would make drawing or m
         expect(message(center.doc)).toBe(`unreadable: The curve of half-edge ${center.edge} holds NaN where a finite number belongs.`);
         for (const field of ['radius', 'sweepAngle', 'startAngle']) {
             const left = withArc({}, field);
-            expect(message(left.doc)).toBe(`unreadable: The curve of half-edge ${left.edge} holds undefined where a finite number belongs.`);
+            expect(message(left.doc)).toBe(`unreadable: The curve of half-edge ${left.edge} leaves out a number it needs.`);
         }
         const controls = withArc({ type: 'bezier-cubic', controls: [[0, 0, 0], [], [1, 1, 0], [1, 0, 0]] });
-        expect(message(controls.doc)).toMatch(/holds undefined where a finite number belongs/);
+        expect(message(controls.doc)).toMatch(/leaves out a number it needs/);
     });
 
     it('refuses the same in a curve a face surface holds, and in the tables faces share', () => {
