@@ -43,6 +43,7 @@ import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuer
 import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 import { modelOf } from '../../packages/kernel/src/core/Model';
 import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
+import { facesMeetImplOrNull, loadFacesMeet } from '../../packages/kernel/src/core/half-edge/FacesMeetCore';
 import { APPROXIMATION_REL } from '../../packages/kernel/src/core/math/tolerances/basis';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
@@ -189,6 +190,17 @@ function bounds(mesh: HalfEdgeMesh): { min: Vec; max: Vec } {
 const volumeOf = (mesh: HalfEdgeMesh) => computeMassProperties(mesh).volume;
 const problemsOf = (mesh: HalfEdgeMesh, closed: boolean) => new Set(validate(mesh, { expectClosed: closed }).problems.map((p) => p.message.split(':')[0]));
 
+/** What a step is recorded as when its edit left two faces passing through each other. */
+const CROSSES = 'validator: faces that share no edge pass through each other (rule 45)';
+
+/**
+ * Whether an edit left two faces of `mesh` passing through each other
+ * that did not in `start`, the mesh it began from (validator rule 45,
+ * which the public `validate` does not run). A file's own crossings, far
+ * from the edit, are not the edit's.
+ */
+const crossesAnew = (mesh: HalfEdgeMesh, start: HalfEdgeMesh): boolean => facesMeetImplOrNull()?.crossesAnew(mesh, () => start) ?? false;
+
 /** The import step: the read model's measures against OpenCASCADE's measures of the same file. */
 function importStep(entry: Entry, model: Model): StepOutcome {
     const all = [...model.solids, ...model.sheets];
@@ -247,6 +259,7 @@ async function subtractBoxStep(model: Model, size: number): Promise<Record<strin
         const problems = [...problemsOf(host, true)];
         const after = volumeOf(host);
         if (problems.length) out[key] = { status: 'wrong', detail: `validator: ${problems[0]}`, engine, faceted };
+        else if (crossesAnew(host, solid)) out[key] = { status: 'wrong', detail: CROSSES, engine, faceted };
         else if (!(after !== null && after > 0 && after < before)) {
             // The volume did not go down: right only where the box missed the material (it fell in a gap, or
             // inside a hole), which the kernel's own intersection of the two says.
@@ -318,6 +331,7 @@ async function pushFacesStep(model: Model, faces: number, distance: number): Pro
                 const lost = facesBefore.curved - facesAfter.curved;
                 const volAfter = closed ? volumeOf(host) : null;
                 if (added.length) out[key] = { status: 'wrong', detail: `validator: ${added[0]}` };
+                else if (crossesAnew(host, mesh)) out[key] = { status: 'wrong', detail: CROSSES };
                 else if (lost > 0 && newPolygons(facesBefore, facesAfter, d / distance) >= FACETS_PER_CURVED_FACE * lost) out[key] = { status: 'wrong', detail: 'faceted' };
                 else if (volBefore !== null && volAfter !== null && sign * (volAfter - volBefore) < -1e-6 * Math.abs(volBefore)) out[key] = { status: 'wrong', detail: 'volume moved the wrong way' };
                 else out[key] = { status: 'ok' };
@@ -333,6 +347,8 @@ const BOOLEANS = { fuse: unite, cut: subtract, tuc: subtract, common: intersect 
 async function booleanStep(model: Model, step: Extract<Suite['steps'][number], { op: 'boolean' }>): Promise<StepOutcome> {
     if (model.solids.length !== 2) return { status: 'read-failed', detail: `${model.solids.length} closed solids read, 2 expected` };
     const [object, tool] = step.kind === 'tuc' ? [model.solids[1], model.solids[0]] : model.solids;
+    // A tool that runs through itself as read hands its crossing to the result: only a clean tool is held to rule 45.
+    const start = (facesMeetImplOrNull()?.checkFacesMeet(tool).length ?? 1) === 0 ? object.clone() : null;
     const r = await BOOLEANS[step.kind](meshVerbContext(object), { other: tool });
     const empty = !r.ok || object.faces.size === 0;
     if (step.expectEmpty) return empty ? { status: 'ok' } : { status: 'wrong', detail: 'a result where OpenCASCADE has none' };
@@ -340,6 +356,7 @@ async function booleanStep(model: Model, step: Extract<Suite['steps'][number], {
     const engine = r.value?.engine, faceted = r.value?.faceted ?? 0;
     const problems = validate(object, { expectClosed: true }).problems;
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0].message}`, engine, faceted };
+    if (start && crossesAnew(object, start)) return { status: 'wrong', detail: CROSSES, engine, faceted };
     if (!step.reference) return { status: 'ok', engine, faceted };
     const { status, misses } = compareReference(computeMassProperties(object), step.reference);
     return misses.length ? { status, detail: misses.join(', '), engine, faceted } : { status, engine, faceted };
@@ -452,6 +469,7 @@ async function main(): Promise<void> {
     if (!process.env.CORPUS_VERBOSE) for (const k of ['log', 'info', 'warn', 'error', 'debug'] as const) console[k] = () => {};
     setMeshPostconditionGate(true);
     await loadKernel();
+    await loadFacesMeet();
     process.stdout.write(`@@corpus ${JSON.stringify({ ready: true, suite })}\n`);
     for await (const line of createInterface({ input: process.stdin })) {
         const id = line.trim();
