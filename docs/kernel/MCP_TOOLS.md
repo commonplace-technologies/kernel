@@ -369,38 +369,43 @@ Changes the scene, and may remove what the agent made (undo brings it back).
 
 ### unite
 
-**Unite.** Join `other` into `model`: `model` becomes the union. `other` stays as it was; delete it with delete_model when it is no longer wanted.
+**Unite.** Join `other` into `model`: `model` becomes the union. `other` stays as it was; delete it with delete_model when it is no longer wanted. Without `other`, join the bodies named in `bodyIds` with one another; with both, `other` joins only those bodies.
 
 Changes the scene; undo takes it back.
 
 | Field | Type | Given | What it is |
 |---|---|---|---|
 | `model` | string | `main` | The model that becomes the result. |
-| `other` | string | required | The other model, left as it was. |
+| `other` | string | optional | The other model, left as it was. |
+| `bodyIds` | list of ids (at least 1) | optional | The bodies of `model` that change, from the model summary; every other body is left as it was. Left out, the whole model. |
 | `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### subtract
 
-**Subtract.** Cut `other` out of `model`: `model` becomes what is left. `other` stays as it was. To cut a hole, make the cutter in its own model (e.g. make_cylinder with model "cutter"), subtract it, then delete it with delete_model.
+**Subtract.** Cut `other` out of `model`: `model` becomes what is left. `other` stays as it was. To cut a hole, make the cutter in its own model (e.g. make_cylinder with model "cutter"), subtract it, then delete it with delete_model. A cutter can also be bodies of `model` itself (`cutterBodyIds`), used up unless `keepCutter` is true; `bodyIds` limits the cut to the bodies named.
 
 Changes the scene, and may remove what the agent made (undo brings it back).
 
 | Field | Type | Given | What it is |
 |---|---|---|---|
 | `model` | string | `main` | The model that becomes the result. |
-| `other` | string | required | The other model, left as it was. |
+| `other` | string | optional | The other model, left as it was. |
+| `bodyIds` | list of ids (at least 1) | optional | The bodies of `model` that change, from the model summary; every other body is left as it was. Left out, the whole model. |
+| `cutterBodyIds` | list of ids (at least 1) | optional | Bodies of `model` that cut the others, in place of `other`. They are used up unless `keepCutter` is true. |
+| `keepCutter` | boolean | optional | Keep the cutter bodies after the cut. Default false. |
 | `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### intersect
 
-**Intersect.** Keep only what `model` and `other` share: `model` becomes the common part. `other` stays as it was.
+**Intersect.** Keep only what `model` and `other` share: `model` becomes the common part. `other` stays as it was. Without `other`, keep what the bodies named in `bodyIds` share with one another.
 
 Changes the scene, and may remove what the agent made (undo brings it back).
 
 | Field | Type | Given | What it is |
 |---|---|---|---|
 | `model` | string | `main` | The model that becomes the result. |
-| `other` | string | required | The other model, left as it was. |
+| `other` | string | optional | The other model, left as it was. |
+| `bodyIds` | list of ids (at least 1) | optional | The bodies of `model` that change, from the model summary; every other body is left as it was. Left out, the whole model. |
 | `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### transform_model
