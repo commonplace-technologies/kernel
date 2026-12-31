@@ -154,6 +154,8 @@ export interface VerbOperandIds {
     readonly faces: ReadonlySet<string>;
     readonly halfEdges: ReadonlySet<string>;
     readonly original?: ReadonlyMap<string, string>;
+    /** The entities came from the model itself (a mirrored copy): `from` names them, and no line has `fromOther`. */
+    readonly sameModel?: true;
 }
 
 /**
@@ -237,8 +239,8 @@ export function readBecame(
     }
     return {
         faces: linesOf(log, (id) => mesh.faces.has(id), created.faces, removed.faces, operands?.faces, operands?.original, reshapedFaces, operands !== null)
-            .map(({ id, kind, from, fromOther }): FaceBecame => (fromOther ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
-        halfEdges: halfEdges.map(({ id, kind, from, fromOther }) => (fromOther ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from })),
+            .map(({ id, kind, from, fromOther }): FaceBecame => (fromOther && !operands?.sameModel ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
+        halfEdges: halfEdges.map(({ id, kind, from, fromOther }) => (fromOther && !operands?.sameModel ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from })),
     };
 }
 

@@ -32,7 +32,8 @@ export interface InsertRun {
     readonly matrix?: Mat4Like;
 }
 
-type Json = Record<string, unknown>;
+/** @internal */
+export type Json = Record<string, unknown>;
 
 /** Every `id` a saved mesh's records hold, at any depth. */
 function idsIn(value: unknown, out: Set<string>): Set<string> {
@@ -58,8 +59,11 @@ function remap(value: unknown, renamed: ReadonlyMap<string, string>): unknown {
     return value;
 }
 
-/** A saved mesh with its edge curves' shared grids put back on each edge. */
-function unshared(json: Json): Json {
+/**
+ * A saved mesh with its edge curves' shared grids put back on each edge.
+ * @internal
+ */
+export function unshared(json: Json): Json {
     const { curveGrids: _shared, ...rest } = json;
     return { ...rest, halfEdges: unshareCurveGrids(json as { halfEdges: Json[]; curveGrids?: unknown }) };
 }
@@ -68,8 +72,9 @@ function unshared(json: Json): Json {
  * `target` and `other` as one saved mesh: each list of records joined,
  * `other`'s ids that `target` holds renamed. `original` maps each new id
  * back to the one it had in `other`.
+ * @internal
  */
-function joined(target: Json, other: Json): { json: Json; original: Map<string, string> } {
+export function joined(target: Json, other: Json): { json: Json; original: Map<string, string> } {
     const held = idsIn(target, new Set());
     const renamed = new Map<string, string>();
     for (const id of idsIn(other, new Set())) if (held.has(id)) renamed.set(id, newEntityId());
