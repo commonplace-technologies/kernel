@@ -48,7 +48,7 @@
  * sphere reaches the plane, as before.
  * @internal
  */
-import { Vector2, Vector3, type Matrix4Elements } from '../math/linear';
+import { Vector2, Vector3, type Matrix4Like } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
 import { halfEdgeToMeshGL } from '../half-edge/MeshGLConverter';
@@ -79,7 +79,7 @@ export { clipRingsToHalfPlane, groupRingsWithHoles, type SectionRegion, type Sec
  */
 export interface SectionCutBody {
     mesh: HalfEdgeMesh;
-    matrix?: Matrix4Elements | null;
+    matrix?: Matrix4Like | null;
 }
 
 /**
@@ -391,7 +391,7 @@ function boundaryOf(mesh: HalfEdgeMesh, face: Face): SectionFaceBoundary | null 
 // ─── One body against one plane ──────────────────────────────────────
 
 /** Column-major identity. */
-const IDENTITY: Matrix4Elements = { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
+const IDENTITY: Matrix4Like = { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
 
 interface ComponentCut {
     refused: boolean;
@@ -604,7 +604,7 @@ export interface SectionFaceTrace {
 export function sectionFaceTraces(
     mesh: HalfEdgeMesh,
     face: Face,
-    matrix: Matrix4Elements | null,
+    matrix: Matrix4Like | null,
     plane: { point: Vector3; normal: Vector3 },
     deviation?: number,
 ): SectionFaceTrace[] | null {

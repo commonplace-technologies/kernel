@@ -7,7 +7,7 @@
  * what it does with one record or one set of records.
  * @internal
  */
-import { Vector3, type Matrix4Elements } from '../math/linear';
+import { Vector3, type Matrix4Like } from '../math/linear';
 import type { PlaneFaceCurve } from '../math/PlaneFaceIntersection';
 import { renderDeviationFor } from '../half-edge/RenderDeviation';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
@@ -84,7 +84,7 @@ export interface SectionLoop {
  * `L·d`: the linear part of `M` applied to a free vector.
  * @internal
  */
-export function linearPart(M: Matrix4Elements, d: Vector3): Vector3 {
+export function linearPart(M: Matrix4Like, d: Vector3): Vector3 {
     const e = M.elements;
     return new Vector3(
         e[0] * d.x + e[4] * d.y + e[8] * d.z,
@@ -98,7 +98,7 @@ export function linearPart(M: Matrix4Elements, d: Vector3): Vector3 {
  * Null when the placement collapses the plane's direction.
  * @internal
  */
-export function localPlaneOf(M: Matrix4Elements, point: Vector3, normal: Vector3): { point: Vector3; normal: Vector3 } | null {
+export function localPlaneOf(M: Matrix4Like, point: Vector3, normal: Vector3): { point: Vector3; normal: Vector3 } | null {
     const e = M.elements;
     const n = normal;
     const nl = new Vector3(
@@ -161,7 +161,7 @@ function recordDerivative(rec: PlaneFaceCurve, s: number): Vector3 {
 }
 
 /** The record's exact conic, world space, in the loop's direction; null if it is not one. */
-function worldConic(rec: PlaneFaceCurve, reversed: boolean, M: Matrix4Elements): SectionConic | null {
+function worldConic(rec: PlaneFaceCurve, reversed: boolean, M: Matrix4Like): SectionConic | null {
     if (rec.kind !== 'ellipse' && rec.kind !== 'circle') return null;
     return {
         center: rec.center.clone().applyMatrix4(M),
@@ -176,7 +176,7 @@ function worldConic(rec: PlaneFaceCurve, reversed: boolean, M: Matrix4Elements):
  * A record placed by `M` and run in the loop's direction.
  * @internal
  */
-export function sectionCurve(faceId: string, rec: PlaneFaceCurve, reversed: boolean, M: Matrix4Elements): SectionCurve {
+export function sectionCurve(faceId: string, rec: PlaneFaceCurve, reversed: boolean, M: Matrix4Like): SectionCurve {
     const at = (s: number) => (reversed ? 1 - s : s);
     return {
         faceId, record: rec, reversed,
@@ -221,7 +221,7 @@ export function minSegmentsOf(rec: PlaneFaceCurve): number {
  * `M`; `undefined` for any other record.
  * @internal
  */
-export function conicSizeOf(rec: PlaneFaceCurve, M: Matrix4Elements): number | undefined {
+export function conicSizeOf(rec: PlaneFaceCurve, M: Matrix4Like): number | undefined {
     if (rec.kind !== 'circle' && rec.kind !== 'ellipse') return undefined;
     const c = rec.center.clone().applyMatrix4(M);
     const u = rec.center.clone().add(rec.axisU).applyMatrix4(M).sub(c).length();
