@@ -67,8 +67,10 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
   sentence in `error.message`, and the model unchanged
-  ([Refusals](REFUSALS.md)). The snippets below skip the `ok` checks to
-  stay short; a host should not.
+  ([Refusals](REFUSALS.md)). Testing `ok` tells TypeScript which: after
+  `if (r.ok)`, `r.value` is there, and after `if (!r.ok)`, `r.error` is.
+  The snippets below test `ok` only where they read `value`, to stay
+  short; a host should test every result.
 
 ## Draw
 
@@ -159,10 +161,10 @@ const sheet = await draw.rectangle(model, { corners: [[4, 0, 0], [7, 0, 0], [7, 
 await offset(model, { mode: 'wall', faceIds: sheet.created.faces, distance: 0.1 }); // a 0.1 slab
 
 const path = await draw.line(model, { points: [[0, 5, 0], [2, 5, 0], [2, 6, 0]] });
-await offset(model, { mode: 'chain', edgeIds: path.value!.halfEdgeIds, distance: 0.2 }); // a strip beside it
+if (path.ok) await offset(model, { mode: 'chain', edgeIds: path.value.halfEdgeIds, distance: 0.2 }); // a strip beside it
 
 const rung = await draw.line(model, { points: [[4, 5, 0], [6, 5, 0]] });
-await offset(model, { mode: 'ladder', edgeIds: [rung.value!.halfEdgeIds[0]], vector: [0, 0, 1] }); // a fin
+if (rung.ok) await offset(model, { mode: 'ladder', edgeIds: [rung.value.halfEdgeIds[0]], vector: [0, 0, 1] }); // a fin
 ```
 
 ## Solids and surfaces from profiles
@@ -180,7 +182,7 @@ await loft(model, { sourceFaceId: base.created.faces[0], targetFaceIds: [head.cr
 // Sweep a profile along a path of loose edges.
 const ring = await draw.circle(model, { center: [0, 10, 0], radius: 0.2, normal: [1, 0, 0] });
 const rail = await draw.line(model, { points: [[0, 10, 0], [3, 10, 0], [3, 13, 0]] });
-await sweep(model, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value!.halfEdgeIds });
+if (rail.ok) await sweep(model, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value.halfEdgeIds });
 
 // Skin: the ruled face between two edges.
 const a = await draw.curve(model, { controls: [[6, 10, 0], [7, 10, 1], [8, 10, 1], [9, 10, 0]] });
@@ -206,7 +208,7 @@ along it.
 const outline = await draw.line(model, { points: [[0, 30, 3], [12, 30, 3], [12, 38, 3], [0, 38, 3]], closed: true });
 await erase(model, { entityIds: outline.created.faces }); // keep the loop's edges
 const section = await draw.line(model, { points: [[5, 29.8, 3], [5, 28.8, 3], [5, 28.8, 4], [5, 29.8, 4]], closed: true });
-await sweep(model, { profileFaceId: section.created.faces[0], pathEdgeIds: outline.value!.halfEdgeIds }, { position: 'keep' });
+if (outline.ok) await sweep(model, { profileFaceId: section.created.faces[0], pathEdgeIds: outline.value.halfEdgeIds }, { position: 'keep' });
 ```
 
 ## Round, fill, cut and join
@@ -241,7 +243,7 @@ await draw.cuboid(tower, {
     height: 3,
 });
 const joined = await unite(model, { other: tower });
-joined.value!.engine; // 'exact', or 'bsp' where the exact engine refused
+if (joined.ok) joined.value.engine; // 'exact', or 'bsp' where the exact engine refused
 
 // Refuse instead of taking the BSP engine's answer:
 const strict = await subtract(model, { other: tower }, { exactOnly: true });

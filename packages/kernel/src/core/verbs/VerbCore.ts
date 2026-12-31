@@ -234,26 +234,47 @@ export interface VerbEntityIds {
 }
 
 /**
- * What a verb did. `created` / `removed` compare the edited mesh's ids
- * before and after the whole undo step (the imprint included).
+ * What a verb did: done (`ok` true, with its `value`) or refused (`ok`
+ * false, with its `error`). Testing `ok` tells TypeScript which: after
+ * `if (r.ok)`, `r.value` is there; after `if (!r.ok)`, `r.error` is.
+ * `created` / `removed` compare the edited mesh's ids before and after
+ * the whole undo step (the imprint included); a refusal created and
+ * removed nothing.
  * @internal
  */
-export interface VerbResult<T = undefined, C extends string = string> {
-    /** Whether the verb changed the model. */
-    readonly ok: boolean;
-    /** The verb's own answer (e.g. counts), when it committed. */
-    readonly value?: T;
-    /** Why the verb did not change the model, when `ok` is `false`. */
-    readonly error?: VerbError<C>;
-    /** What the verb has to say about what it did, in order. */
-    readonly notices: readonly VerbNotice[];
-    /** The ids the change made. */
-    readonly created: VerbEntityIds;
-    /** The ids the change removed. */
-    readonly removed: VerbEntityIds;
-    /** What became of each face the change cut, merged, made or removed. */
-    readonly became: VerbBecame;
-}
+export type VerbResult<T = undefined, C extends string = string> =
+    | {
+        /** The verb changed the model. */
+        readonly ok: true;
+        /** The verb's own answer (e.g. counts). */
+        readonly value: T;
+        /** Never set when the verb changed the model. */
+        readonly error?: undefined;
+        /** What the verb has to say about what it did, in order. */
+        readonly notices: readonly VerbNotice[];
+        /** The ids the change made. */
+        readonly created: VerbEntityIds;
+        /** The ids the change removed. */
+        readonly removed: VerbEntityIds;
+        /** What became of each face the change cut, merged, made or removed. */
+        readonly became: VerbBecame;
+    }
+    | {
+        /** The verb did not change the model. */
+        readonly ok: false;
+        /** Never set when the verb did not change the model. */
+        readonly value?: undefined;
+        /** Why the verb did not change the model. */
+        readonly error: VerbError<C>;
+        /** What the verb has to say about what it did, in order. */
+        readonly notices: readonly VerbNotice[];
+        /** The ids the change made. */
+        readonly created: VerbEntityIds;
+        /** The ids the change removed. */
+        readonly removed: VerbEntityIds;
+        /** What became of each face the change cut, merged, made or removed. */
+        readonly became: VerbBecame;
+    };
 
 /**
  * A verb's refusal of its operands, before anything runs.
@@ -554,7 +575,8 @@ export async function runVerb<T, C extends string = string, P = undefined>(
             } finally {
                 rewindEntityIds(mark);
             }
-            return { ok: true, notices, created: none(), removed: none(), became: becameNothing() };
+            // A check has no value: `canRun` reads only `ok` and `error`.
+            return { ok: true, value: undefined as T, notices, created: none(), removed: none(), became: becameNothing() };
         }
         run.sandbox?.enter();
         // The body index catches up with any write since the last edit, so it
@@ -631,7 +653,9 @@ function runVerbBody<T, C extends string, P>(
         const changes = diff(before, mesh);
         const after = spec.notice?.(changes.created);
         if (after) notify(after);
-        return { ok: true, value: outcome.value, notices, ...changes, became: becameNothing() };
+        // A committed body gives its value (every verb's body does; typing
+        // `VerbBody` to say so is the follow-up that removes this cast).
+        return { ok: true, value: outcome.value as T, notices, ...changes, became: becameNothing() };
     };
     if (!imprint || !mesh || !own) return done();
     // The step has committed: from here on nothing may load, and nothing

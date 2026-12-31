@@ -102,7 +102,7 @@ const sheet = await develop(panel, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
-if (!sheet.ok || !sheet.value) throw new Error(`${sheet.error?.code}: ${sheet.error?.message}`);
+if (!sheet.ok) throw new Error(`${sheet.error.code}: ${sheet.error.message}`);
 
 // Give it a thickness: the far side is the sheet's exact offset.
 await offset(panel, { mode: 'push', faceIds: [sheet.value.faceId], distance: 0.05 });
