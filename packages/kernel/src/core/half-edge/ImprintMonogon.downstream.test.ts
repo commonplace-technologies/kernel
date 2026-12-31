@@ -15,7 +15,7 @@
  */
 import { beforeAll, describe, it, expect } from 'vitest';
 import { Ray, Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';

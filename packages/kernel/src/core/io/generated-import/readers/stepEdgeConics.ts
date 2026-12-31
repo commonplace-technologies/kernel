@@ -22,6 +22,7 @@ import { ANGULAR_RESOLUTION, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { hypot2, hypot3 } from '../../../math/hypot';
 import { say, sentences } from '../../../messages/say';
 import * as libm from '../../../math/fdlibm';
+import { pushAll } from '../../../lists';
 
 const TWO_PI = 2 * Math.PI;
 /** Most of a hyperbola's parameter one rational quadratic piece spans (its middle weight `cosh` of half of it). */
@@ -171,7 +172,7 @@ export function hyperbolaRun(f: Frame, a: number, b: number, pa: Vec3, pb: Vec3,
         // Where the tangents at the piece's ends meet, as a circle's arc has its middle control at R(m)/cos h.
         controls.push(at(f, (a * libm.cosh(m)) / libm.cosh(h), (b * libm.sinh(m)) / libm.cosh(h)), i === n - 1 ? pb : P(t));
         weights.push(libm.cosh(h), 1);
-        knots.push(...(i === n - 1 ? [i + 1, i + 1, i + 1] : [i + 1, i + 1]));
+        pushAll(knots, (i === n - 1 ? [i + 1, i + 1, i + 1] : [i + 1, i + 1]));
     }
     return { nurbs: { degree: 2, knots, controls, weights } };
 }

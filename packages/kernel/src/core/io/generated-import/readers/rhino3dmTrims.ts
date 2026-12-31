@@ -19,6 +19,7 @@ import type { ImportNurbsSurface, ImportShellTrim, Vec3 } from '../ImportIR';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { SHELL_CURVE_SEEDS } from '../../../math/tolerances/io';
 import { hypot3 } from '../../../math/hypot';
+import { maxOf } from '../../../lists';
 
 const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -159,7 +160,7 @@ function oneWay(from: ((t: number) => Vec3)[], to: ((t: number) => Vec3)[], n: n
     // a point than its nearest sample less that step, so a piece whose nearest sample is farther than that from
     // the best found is passed by. Searched from the piece the last sample of `from` was nearest.
     const samples = to.map((f) => Array.from({ length: N + 1 }, (_, j) => f(j / N)));
-    const step = samples.map((q) => Math.max(...q.slice(1).map((x, j) => dist(x, q[j]))));
+    const step = samples.map((q) => maxOf(q.slice(1).map((x, j) => dist(x, q[j]))));
     const ds = new Float64Array(N + 1);
     let worst = 0, last = 0;
     for (const g of from) for (let i = 0; i <= n; i++) {

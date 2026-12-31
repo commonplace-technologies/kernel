@@ -30,6 +30,7 @@ import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/int
 import { cross, IfcUnsupported, len, listOf, num, unit, type IfcModel, type V3 } from './ifcModel';
 import type { PathPiece3 } from './ifcSweptDisk';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { maxOf, minOf } from '@commonplace-technologies/kernel/internal';
 
 /**
  * A frame on an alignment curve: the point, the unit tangent (with the
@@ -381,7 +382,7 @@ function flatCurve(what: string, plan: PlanPiece[]): AlignmentCurve {
  */
 function withProfile(what: string, plan: AlignmentCurve, profile: ProfilePiece[], cant: ProfilePiece[] | null): AlignmentCurve {
     // The span the pieces cover (a closing segment of no length may be placed anywhere, as some exporters write it).
-    const covers = (pieces: ProfilePiece[]) => [Math.min(...pieces.map((p) => p.from)), Math.max(...pieces.map((p) => p.from + p.span))];
+    const covers = (pieces: ProfilePiece[]) => [minOf(pieces.map((p) => p.from)), maxOf(pieces.map((p) => p.from + p.span))];
     const [p0, p1] = covers(profile);
     const [c0, c1] = cant ? covers(cant) : [-Infinity, Infinity];
     const start = Math.max(plan.start, p0, c0), end = Math.min(plan.end, p1, c1);

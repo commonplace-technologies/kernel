@@ -18,6 +18,7 @@ import { RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
 import { say, sentences } from '@commonplace-technologies/kernel/internal';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /** A group: its code and its value as written. */
 interface Group { code: number; value: string }
@@ -157,7 +158,7 @@ function placedPolyline(m: Placement, layer: string, points: DxfPoint[], bulges:
         const p = points[i], q = points[(i + 1) % points.length], b = bulges[i] ?? 0;
         if (b === 0) { out.push({ kind: 'line', layer, from: apply(m, p), to: apply(m, q) }); continue; }
         const arc = bulgeArc(p, q, b);
-        out.push(...placedArc(m, layer, arc.center, arc.radius, arc.start, arc.sweep));
+        pushAll(out, placedArc(m, layer, arc.center, arc.radius, arc.start, arc.sweep));
     }
     return out;
 }

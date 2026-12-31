@@ -19,6 +19,7 @@ import type { Curve2, OnBrepTrimTable } from './openNurbsBrepTrims';
 import type { TrimChain } from '@commonplace-technologies/kernel/internal';
 export type { TrimChain };
 import { RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * An affine map of each direction: `u' = a·u + b`, `v' = c·v + d`.
@@ -70,7 +71,7 @@ function curveBeziers(c: Curve2, a: number, b: number): ImportBezier[] | null {
         };
         const z = nurbsCurveBeziers(nc, map(lo), map(hi));
         if (!z) return null;
-        out.push(...z);
+        pushAll(out, z);
     }
     return out.length ? out : null;
 }

@@ -1,0 +1,7 @@
+{
+    "$comment": "Calls that spread a list into their arguments, counted by node scripts/kernel/ratchets/spread-calls.mjs, which only go down. `--check` fails when one moves; `--write` lowers them.",
+    "numbers": {
+        "readers": 0,
+        "total": 446
+    }
+}

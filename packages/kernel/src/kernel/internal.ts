@@ -105,6 +105,7 @@ export { foldWriteLedger, gltfWriteLedger, objWriteLedger, stlWriteLedger, three
 export { loadKernel } from '../core/kernelLoad';
 export { METERS_PER_LENGTH_UNIT, placedMesh, refusalFields } from '../core/kernelShapes';
 export type { LengthUnit, PlacedModel, Refusal } from '../core/kernelShapes';
+export { maxOf, minOf, pushAll } from '../core/lists';
 export { toDegrees } from '../core/math/Degrees';
 export { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../core/math/EllipseMath';
 export { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from '../core/math/GridRegionTrim';

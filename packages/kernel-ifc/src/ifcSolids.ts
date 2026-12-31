@@ -16,6 +16,7 @@ import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
 import { triangulateRings } from '@commonplace-technologies/kernel/internal';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { maxOf, pushAll } from '@commonplace-technologies/kernel/internal';
 
 /** Most points one item may hold: a guard against a file that names one point a billion times. */
 const MAX_ITEM_POINTS = 2_000_000;
@@ -27,7 +28,7 @@ const MAX_ITEM_POINTS = 2_000_000;
 export function similarityScale(m: Mat4): number | null {
     const cols = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
     const s = cols.map(len);
-    const tol = RESOLUTION_REL * Math.max(...s);
+    const tol = RESOLUTION_REL * maxOf(s);
     if (Math.abs(s[0] - s[1]) > tol || Math.abs(s[0] - s[2]) > tol) return null;
     if (Math.abs(dot(cols[0], cols[1])) > tol * s[0] || Math.abs(dot(cols[0], cols[2])) > tol * s[0] || Math.abs(dot(cols[1], cols[2])) > tol * s[0]) return null;
     return s[0];
@@ -301,7 +302,7 @@ export class IfcFacets {
             const normal = bentNormal(face, this.g.eps * scaleOf(m));
             if (normal) {
                 this.g.rules.note('BRP003');
-                out.push(...asTriangles(face, normal));
+                pushAll(out, asTriangles(face, normal));
             } else out.push(face);
         }
         return out;
@@ -491,7 +492,7 @@ export class IfcFacets {
             const normal = bentNormal(face, this.g.eps * scaleOf(m));
             if (normal) {
                 this.g.rules.note('BRP003');
-                out.push(...asTriangles(face, normal));
+                pushAll(out, asTriangles(face, normal));
             } else out.push(face);
         }
         return out;
@@ -561,7 +562,7 @@ export function revolutionShell(profile: Profile2, origin: V3, axis: V3, angle: 
     // The side of the axis each point lies on: + to its left in the profile's plane (where the turn sweeps toward +z).
     const side = (p: readonly number[]) => d[0] * (p[1] - origin[1]) - d[1] * (p[0] - origin[0]);
     const sides = loops.flat().map((seg) => side(seg.p));
-    const reach = Math.max(...sides.map(Math.abs));
+    const reach = maxOf(sides.map(Math.abs));
     if (!(reach > 0) || sides.some((x) => Math.abs(x) <= RESOLUTION_REL * reach) || (sides.some((x) => x > 0) && sides.some((x) => x < 0))) {
         throw new IfcUnsupported(what, sentences(say('ifc-why.profile-reaches-axis-not-read')));
     }

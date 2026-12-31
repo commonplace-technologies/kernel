@@ -9,6 +9,7 @@ import type { Developable } from './paperSurface';
 import { components, developChart, slitAlong, slitClear, wrapSlit } from './paperDevelop';
 import { topology, type MeshTopology, type TriMesh } from './paperMesh';
 import { dot, sub, type V3 } from '../stlMath';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface Slit { top: MeshTopology; of: Int32Array; slits: number; /** Each triangle's triangle in the input `top`. */ parent: Int32Array }
@@ -103,7 +104,7 @@ export function slitStraight(top: MeshTopology, of: Int32Array, count: number, s
             } else {
                 // Three (two slits through one triangle): split about its center.
                 const g = pos.length / 3;
-                pos.push(...[0, 1, 2].map((i) => (P(v[0])[i] + P(v[1])[i] + P(v[2])[i]) / 3));
+                pushAll(pos, [0, 1, 2].map((i) => (P(v[0])[i] + P(v[1])[i] + P(v[2])[i]) / 3));
                 for (let k = 0; k < 3; k++) { push(v[k], x[k]!, g); push(x[k]!, v[(k + 1) % 3], g); }
             }
         }

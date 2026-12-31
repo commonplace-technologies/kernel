@@ -31,6 +31,7 @@ import { railPairPoint, type RailPairValue } from '../../math/RailPairEval';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { curveNurbs, evalNurbs, type Nurbs } from './StepNurbs';
 import { libm } from '../../math/libm';
+import { pushAll } from '../../lists';
 
 /**
  * The exact form of a trim's chart curve on its host, in the host's local
@@ -209,11 +210,11 @@ export function exactTrimCurve(trim: SurfaceTrim, pair: RailPairValue, circular:
         if (!b) return null;
         // Pieces join at their shared end: a knot of multiplicity d.
         const from = i === 0 ? 0 : 1;
-        controls.push(...b.controls.slice(from));
-        weights.push(...b.weights.slice(from));
-        if (i > 0) knots.push(...Array(d).fill(i / ps.length));
+        pushAll(controls, b.controls.slice(from));
+        pushAll(weights, b.weights.slice(from));
+        if (i > 0) pushAll(knots, Array(d).fill(i / ps.length));
     }
-    knots.push(...Array(d + 1).fill(1));
+    pushAll(knots, Array(d + 1).fill(1));
     const rational = weights.some((w) => Math.abs(w - weights[0]) > UNIT_ZERO * Math.abs(weights[0]));
     const nurbs: Nurbs = { degree: d, knots, controls, weights: rational ? weights : null };
     // The piece parameter is not the chart's own (an arc's is not angle-linear): check by angle.

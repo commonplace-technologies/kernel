@@ -20,7 +20,7 @@
  * every breakpoint.
  * @internal
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { chainPoint, ruledChainRails, sampleRuledChain, type RuledChainRails } from './RuledChain';

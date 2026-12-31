@@ -24,6 +24,7 @@ import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '@commonpl
 import { cross, dot, unit, type V3 } from './ifcModel';
 import type { AreaSweep, PathPiece3, SweptDisk } from './ifcSweptDisk';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { maxOf } from '@commonplace-technologies/kernel/internal';
 
 /**
  * What {@link buildSweptDisks} made: one mesh holding every disk built,
@@ -529,7 +530,7 @@ async function sweepDisk(d: SweptDisk): Promise<HalfEdgeMesh | string> {
 function diskFrame(d: SweptDisk): { key: string; frame: Matrix4 } | null {
     const o = d.path[0].from;
     const pts = d.path.flatMap((p) => [p.from, p.to, ...(p.arc ? [p.arc.center] : [])]);
-    const size = Math.max(...pts.map((p) => hypot3(p[0] - o[0], p[1] - o[1], p[2] - o[2])), d.radius);
+    const size = Math.max(maxOf(pts.map((p) => hypot3(p[0] - o[0], p[1] - o[1], p[2] - o[2]))), d.radius);
     const sub = (p: V3): V3 => [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
     const first = sub(d.path[0].to);
     if (hypot3(...first) <= size * APPROXIMATION_REL) return null;

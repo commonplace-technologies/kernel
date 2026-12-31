@@ -6,6 +6,7 @@
 import type { ImportShell } from '../ImportIR';
 import type { ShellFaceInput, ShellTrim } from './brepShell';
 import type { TrimChain } from './rhino3dmTrims';
+import { pushAll } from '../../../lists';
 
 /**
  * Whether each use of a loop ends where the next starts (the shell builder refuses a loop that does not, the whole shell with it).
@@ -44,7 +45,7 @@ export function withoutOwnSeams(f: ShellFaceInput, edgeUses: Map<number, number>
     for (let li = 0; li < f.loops.length; li++) {
         const p = part({ ...f.loops[li], chains: f.trimChains![li] });
         if (!p) return null;
-        loops.push(...p);
+        pushAll(loops, p);
     }
     if (!seams.length) return null;
     return { face: { ...f, loops: loops.map(({ outer, trims }) => ({ outer, trims })), trimChains: loops.map((l) => l.chains) }, seams };

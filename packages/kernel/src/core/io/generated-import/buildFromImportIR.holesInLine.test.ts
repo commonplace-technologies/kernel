@@ -6,7 +6,7 @@
  * are fanned at those corners (`splitAtPointsOnSides`) and the solid closes.
  */
 import { describe, expect, it } from 'vitest';
-import earcut from 'earcut';
+import { earcut } from '../../math/earcut';
 import { buildDefinitions } from './buildFromImportIR';
 import { splitAtPointsOnSides } from './ringTriangulation';
 import type { ImportFace, ImportIR, Vec3 } from './ImportIR';

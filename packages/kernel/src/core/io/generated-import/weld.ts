@@ -10,6 +10,7 @@
 
 import { hypot3 } from '../../math/hypot';
 import type { ImportDefinition, Vec3 } from './ImportIR';
+import { pushAll } from '../../lists';
 
 /**
  * For each of the points in `coords` (three numbers each), the index of
@@ -78,7 +79,7 @@ function pointIds(def: ImportDefinition, normals: readonly Vec3[]): Int32Array |
         const f = def.faces[fi];
         const count = f.outer.length + (f.holes ?? []).reduce((k, h) => k + h.length, 0);
         if (!f.ids || f.ids.length !== count) return null;
-        out.push(...f.ids);
+        pushAll(out, f.ids);
     }
     return Int32Array.from(out);
 }

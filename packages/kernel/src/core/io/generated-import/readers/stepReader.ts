@@ -51,6 +51,7 @@ import { say, sentences } from '../../../messages/say';
 import { sampledFallback } from '../sampledFallback';
 import { stepFaceSources } from './stepFaceSources';
 import { withInversions } from './stepTrimChains';
+import { maxOf, pushAll } from '../../../lists';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -491,7 +492,7 @@ function tessellatedTriangles(g: StepGeometry, e: StepEntity): Vec3[][] {
     for (const it of listOf(e.args[1])) {
         const f = g.entity(it, /* internal */ 'tessellated item');
         if (!TESSELLATED_FACES.includes(f.type)) throw new StepUnsupported(f.type, sentences(say('step-why.tessellated-item-not-read')));
-        out.push(...triangulated(g, f));
+        pushAll(out, triangulated(g, f));
     }
     return out;
 }
@@ -625,7 +626,7 @@ function readStepFrom(bytes: Uint8Array, options: StepReadOptions): StepRead {
     for (const [shape, members] of shapeReps) {
         // A part's bodies are read at the uncertainty its own context states (a writer gives a tolerant
         // part a context of its own, ADR-126 D8), else the file's.
-        const own = Math.max(0, ...members.map((r) => { const c = ref(r.args[2]); return c ? uncertaintyOf(file, c) * scale : 0; }));
+        const own = Math.max(0, maxOf(members.map((r) => { const c = ref(r.args[2]); return c ? uncertaintyOf(file, c) * scale : 0; })));
         const shapeTol = own > 0 ? own : tol;
         // Where that is more than the file's, the shell carries it, as it carries what the reader measures.
         const withOwn = (h: ImportShell): ImportShell => (shapeTol > tol && !((h.tolerance ?? 0) >= shapeTol) ? { ...h, tolerance: shapeTol } : h);
@@ -665,7 +666,7 @@ function readStepFrom(bytes: Uint8Array, options: StepReadOptions): StepRead {
                             const kept = readBrepLeavingOut(g, e, shapeTol, radians, lost, err.face);
                             if (kept) {
                                 if (lost.n) lostOf.set(shape, (lostOf.get(shape) ?? 0) + lost.n);
-                                shells.push(...kept.shells.map(withOwn));
+                                pushAll(shells, kept.shells.map(withOwn));
                                 for (const f of kept.facets) faces.push(f);
                                 for (const b of body) readBodies.add(b);
                                 stats.solids++;
@@ -689,7 +690,7 @@ function readStepFrom(bytes: Uint8Array, options: StepReadOptions): StepRead {
                             stats.facetedWhy[err.entity] ??= err.message;
                             continue;
                         }
-                        (e.type === 'SHELL_BASED_SURFACE_MODEL' ? sheets : shells).push(...got.shells.map(withOwn));
+                        pushAll((e.type === 'SHELL_BASED_SURFACE_MODEL' ? sheets : shells), got.shells.map(withOwn));
                         for (const b of e.type === 'SHELL_BASED_SURFACE_MODEL' ? listOf(e.args[1]).map(refId).filter((x): x is number => x !== null) : body) readBodies.add(b);
                         if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const b of body) sheetBodies.add(b);
                         for (const reader of got.readers) {
@@ -704,7 +705,7 @@ function readStepFrom(bytes: Uint8Array, options: StepReadOptions): StepRead {
                         if (e.type === 'SHELL_BASED_SURFACE_MODEL') stats.sheets += got.shells.length; else stats.solids++;
                     } else if (e.type === 'FACETED_BREP') {
                         const fs = facetedFaces(g, g.entity(e.args[1], 'CLOSED_SHELL'));
-                        faces.push(...fs);
+                        pushAll(faces, fs);
                         stats.solids++;
                         stats.faces += fs.length;
                         stats.planarFaces += fs.length;
@@ -731,7 +732,7 @@ function readStepFrom(bytes: Uint8Array, options: StepReadOptions): StepRead {
             try {
                 const tris = tessellatedTriangles(g, e);
                 if (!tris.length) continue;
-                faces.push(...tris.map((outer) => ({ outer })));
+                pushAll(faces, tris.map((outer) => ({ outer })));
                 stats.tessellated++;
                 if (link !== null && refusedBodies.has(link)) stats.tessellatedStandIns++;
                 stats.triangles += tris.length;

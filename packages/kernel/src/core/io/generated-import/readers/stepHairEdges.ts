@@ -16,6 +16,7 @@ import { listOf, refId, type StepValue } from '../../StepFile';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import type { StepGeometry } from './stepGeometry';
 import { hypot3 } from '../../../math/hypot';
+import { maxOf } from '../../../lists';
 
 /**
  * A body's hair edges and its faces of no area, by entity id.
@@ -103,7 +104,7 @@ function hairVertices(g: StepGeometry, faces: readonly StepValue[]): Map<number,
                 const a = refId(e.args[1]), b = refId(e.args[2]);
                 if (e.type !== 'EDGE_CURVE' || a === null || b === null || a === b || g.entity(e.args[3], 'curve').type !== 'LINE') continue;
                 const pa = g.point(g.entity(e.args[1], 'VERTEX_POINT').args[1]), pb = g.point(g.entity(e.args[2], 'VERTEX_POINT').args[1]);
-                const size = Math.max(...pa.map(Math.abs), ...pb.map(Math.abs));
+                const size = Math.max(maxOf(pa.map(Math.abs)), maxOf(pb.map(Math.abs)));
                 if (hypot3(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) > UNIT_ZERO * size) continue;
                 const ra = find(a), rb = find(b);
                 if (ra !== rb) parent.set(Math.max(ra, rb), Math.min(ra, rb));

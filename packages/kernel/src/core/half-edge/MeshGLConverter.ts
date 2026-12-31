@@ -15,7 +15,7 @@
  */
 
 import { type Matrix4 } from '../math/linear';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { Face } from './HalfEdgeMesh';
 import { cancelFins } from './SoupRepair';

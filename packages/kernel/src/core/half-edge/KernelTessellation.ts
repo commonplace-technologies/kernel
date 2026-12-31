@@ -33,7 +33,8 @@
  * holds the two equal.
  * @internal
  */
-import { isClosedBandSeam } from './ClosedBandSeamEdge';
+import { WorkTooLarge, withWorkBudget } from '../WorkBudget';
+import { faceWorkBudget } from './faceWorkBudget';
 import { FaceLoopCorruption } from './DegeneracyErrors';
 import { kernelPart } from '../kernelPart';
 import { Vector3 } from '../math/linear';
@@ -542,12 +543,13 @@ class HalfEdgeTessellation implements KernelTessellation {
         sinks.rulingPositions.length = 0;
         sinks.idToIndex.clear();
         try {
-            emitViewportFace(this.#mesh, face, opts, sinks);
+            withWorkBudget(faceWorkBudget(face), () => emitViewportFace(this.#mesh, face, opts, sinks));
         } catch (e) {
-            // Paint time: a face whose loop does not close is not
-            // drawn, and the frame goes on (never take the
-            // renderer down). `validateMesh` reports the face.
-            if (!(e instanceof FaceLoopCorruption)) throw e;
+            // Paint time: a face whose loop does not close, or whose
+            // drawing would take more than a face's budget, is not
+            // drawn, and the frame goes on (never take the renderer
+            // down). `validateMesh` reports the face.
+            if (!(e instanceof FaceLoopCorruption) && !(e instanceof WorkTooLarge)) throw e;
             this.#mesh.onWarning?.(/* internal */ `tessellation: ${e.message}; the face is not drawn`);
             return null;
         }

@@ -9,6 +9,7 @@
 import type { ImportNurbsSurface, Vec3 } from './ImportIR';
 import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
 import { basisInto, findSpan, insertKnot } from '../../math/nurbs/NurbsCore';
+import { pushAll } from '../../lists';
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
@@ -454,7 +455,7 @@ export function joinPieces(pieces: ImportBezierN[]): ImportNurbsCurve {
         // Scaled so the piece's first weight is the last one written: the same curve, a continuous net.
         const f = weights[weights.length - 1] / z.weights[0];
         for (let i = 1; i <= p; i++) { controls.push(z.controls[i]); weights.push(z.weights[i] * f); }
-        knots.push(...Array(k + 1 < pieces.length ? p : p + 1).fill(k + 1));
+        pushAll(knots, Array(k + 1 < pieces.length ? p : p + 1).fill(k + 1));
     });
     return { degree: p, knots, controls, weights };
 }

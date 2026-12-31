@@ -13,6 +13,7 @@ import { arcNet, type Arc } from './stepSurface';
 import { hypot2, hypot3 } from '../../../math/hypot';
 import { RESOLUTION_REL } from '../../../math/tolerances/basis';
 import * as libm from '../../../math/fdlibm';
+import { maxOf } from '../../../lists';
 
 const TWO_PI = 2 * Math.PI;
 /** Points of the profile its winding is told by. */
@@ -50,7 +51,7 @@ export function revolutionNet(c: ImportNurbsCurve, o: Vec3, z: Vec3, arc: Arc): 
  * @internal
  */
 export function bendTurn(c: ImportNurbsCurve, o: Vec3, z: Vec3, loops: readonly (readonly Vec3[])[], sense: boolean): [number, number] | null {
-    const first = c.controls[0], last = c.controls[c.controls.length - 1], reach = Math.max(...c.controls.map((p) => gap(p, first)));
+    const first = c.controls[0], last = c.controls[c.controls.length - 1], reach = maxOf(c.controls.map((p) => gap(p, first)));
     if (!(gap(first, last) <= RESOLUTION_REL * reach)) return null;
     const [d0, d1] = nurbsCurveDomain(c);
     const ring = Array.from({ length: PROFILE_SAMPLES }, (_, i) => nurbsCurvePoint(c, d0 + ((d1 - d0) * i) / PROFILE_SAMPLES) as Vec3);

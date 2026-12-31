@@ -10,6 +10,7 @@ import type { Developable } from './paperSurface';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { maxOf } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface RailFrame { a: V3; e1: V3; e2: V3; base: V3; cone: boolean; at: (t: number, g: number) => V3 }
@@ -73,7 +74,7 @@ export function capPlan(pts: V3[], s: Developable & { kind: 'cone' }, k: number)
         if (worst > margin) { margin = worst; start = j; }
     }
     if (start < 0) return 'its outline turns back across every ruling round its cone\'s apex';
-    const t0 = tg[start][0], gR = Math.max(...tg.map((x) => x[1])) * 1.02;
+    const t0 = tg[start][0], gR = maxOf(tg.map((x) => x[1])) * 1.02;
     const uv = Array.from({ length: n }, (_, i): V2 => [i === 0 ? 0 : turnFrom(start, i), 1 - tg[(start + i) % n][1] / gR]);
     const poly: V2[] = [[0, 1], ...uv, [1, uv[0][1]], [1, 1]];
     if (uvCrossings(poly).length) return 'its outline crosses itself round its cone\'s apex';
@@ -96,7 +97,7 @@ export function apexCapPlan(loop: number[], pts: V3[], s: Developable & { kind: 
     /** The loop's corner at the apex, or -1 for a new corner there. */
     apex: number; loop: number[]; uv: V2[]; lastEnd: V2; surface: object; host: object; S: (uv: V2) => V3;
 } | string | null {
-    const n = loop.length, g = pts.map((p) => len(sub(p, s.apex))), gMax = Math.max(...g);
+    const n = loop.length, g = pts.map((p) => len(sub(p, s.apex))), gMax = maxOf(g);
     const at = g.map((x) => x <= APPROXIMATION_REL * gMax);
     const cross = 'its outline crosses itself round its cone\'s apex';
     // A slit whose tip runs on past a corner at the apex: the tip and its way back are left out (that corner is the apex).

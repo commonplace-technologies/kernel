@@ -31,6 +31,7 @@ import { RENDER_DEVIATION_REL } from '../../../math/tolerances/halfEdge';
 import { IMPORT_WELD_REL, STEP_FALLBACK_NORMAL_STEP_REL, STEP_FALLBACK_SLIVER_REL } from '../../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../../math/hypot';
 import * as libm from '../../../math/fdlibm';
+import { maxOf, minOf, pushAll, spliceAll } from '../../../lists';
 
 type Shell = Omit<ImportShell, 'fallback'>;
 type ShellFace = Shell['faces'][number];
@@ -246,7 +247,7 @@ export function collapseShortSides(faces: ImportFace[], close: number, weld: num
     if (!(close > 0)) return faces;
     // Points one to the builder at its own weld are one point here.
     const all: Vec3[] = [];
-    for (const f of faces) for (const l of [f.outer, ...(f.holes ?? [])]) all.push(...l);
+    for (const f of faces) for (const l of [f.outer, ...(f.holes ?? [])]) pushAll(all, l);
     const { rep } = weldPoints(all.flat(), weld);
     const ids = new Map<number, number>();
     const at: Vec3[] = [];
@@ -307,7 +308,7 @@ export function collapseShortSides(faces: ImportFace[], close: number, weld: num
 /** A loop's points end to end, each use's first point dropped (the last one's end). */
 function ringOf(loop: number[], pointsOf: (x: number) => UsePoints): RingPoint[] {
     const out: RingPoint[] = [];
-    for (const x of loop) out.push(...pointsOf(x).slice(1));
+    for (const x of loop) pushAll(out, pointsOf(x).slice(1));
     return out;
 }
 
@@ -379,7 +380,7 @@ function place(f: ShellFace, s: ImportNurbsSurface, pointsOf: (x: number) => Use
             const sa = onSides(a.uv), sb = onSides(b.uv);
             if (!sa.length || !sb.length || sa.some((k) => sb.includes(k))) return;
             // From the side `a` leaves by, round to the one `b` is on.
-            let k = sa.length > 1 ? (sa.includes(0) && sa.includes(3) ? 0 : Math.max(...sa)) : sa[0];
+            let k = sa.length > 1 ? (sa.includes(0) && sa.includes(3) ? 0 : maxOf(sa)) : sa[0];
             for (let guard = 0; guard < 4 && !sb.includes(k); guard++) {
                 const c = cornerAfter[k];
                 out.push({ p: S(c[0], c[1]), edge: -1, s: 0, corner: true, uv: c });
@@ -422,7 +423,7 @@ function place(f: ShellFace, s: ImportNurbsSurface, pointsOf: (x: number) => Use
                     const ends = whole ? [uvOn(t, pts[1].p)[2], uvOn(t, pts[pts.length - 2].p)[2]] : [uvOn(t, pts[0].p)[2], uvOn(t, pts[pts.length - 1].p)[2]];
                     return { t, err: pts.reduce((m, q) => Math.max(m, uvOn(t, q.p)[1]), 0), forward: ends[1] > ends[0] };
                 });
-                const least = Math.min(...fit.filter((c) => c.forward).map((c) => c.err));
+                const least = minOf(fit.filter((c) => c.forward).map((c) => c.err));
                 const near = fit.filter((c) => c.forward && c.err <= least + tol);
                 const goesOn = (c: (typeof near)[number]) => !!prevUv && hypot2(uvOn(c.t, pts[0].p)[0][0] - prevUv[0], uvOn(c.t, pts[0].p)[0][1] - prevUv[1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0);
                 const pick = near.find(goesOn) ?? near[0];
@@ -442,7 +443,7 @@ function place(f: ShellFace, s: ImportNurbsSurface, pointsOf: (x: number) => Use
         const first = ring[0], last = ring[ring.length - 1];
         if (ring.length > 1 && hypot2(last.uv[0] - first.uv[0], last.uv[1] - first.uv[1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0)) {
             ring.pop();
-            (first.also ??= []).push({ edge: last.edge, s: last.s }, ...(last.also ?? []));
+            pushAll((first.also ??= []), [{ edge: last.edge, s: last.s }, ...(last.also ?? [])]);
         }
         return f.trims ? ring : withCorners(ring);
     });
@@ -748,7 +749,7 @@ function restoreSkipped(tris: UvTriangle[], rings: UvPoint[][], key: (p: UvPoint
             const forward = ks[(ip + 1) % 3] === kq;
             const x = c[3 - ip - ks.indexOf(kq)];
             const chain = forward ? [p, ...run, q] : [q, ...[...run].reverse(), p];
-            out.splice(k, 1, ...chain.slice(1).map((b, m): UvTriangle => ({ a: chain[m], b, c: x })));
+            spliceAll(out, k, 1, chain.slice(1).map((b, m): UvTriangle => ({ a: chain[m], b, c: x })));
         }
     }
     return out;
@@ -769,7 +770,7 @@ function fanOverSide(tris: Vec3[][], P: Vec3, Q: Vec3, inner: Vec3[]): void {
     const forward = t[(i + 1) % 3] === Q;
     const x = t[(i + 2) % 3] === Q ? t[(i + 1) % 3] : t[(i + 2) % 3];
     const chain = forward ? [P, ...inner, Q] : [Q, ...[...inner].reverse(), P];
-    tris.splice(k, 1, ...chain.slice(1).map((b, j) => [chain[j], b, x]));
+    spliceAll(tris, k, 1, chain.slice(1).map((b, j) => [chain[j], b, x]));
 }
 
 /** Whether a use is a straight edge's (a ruling, or an edge to a cone's apex). */
