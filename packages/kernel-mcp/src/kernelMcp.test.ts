@@ -137,6 +137,34 @@ describe('kernel MCP server', () => {
         expect(summary.models.map((b: { name: string }) => b.name)).toEqual(['main']);
     });
 
+    it('cuts and joins bodies named within one model', async () => {
+        await ok('make_box', { model: 'posts', corner: [0, 0, 0], size: [6, 4, 0.3] });
+        await ok('make_box', { model: 'posts', corner: [1, 1, -1], size: [0.4, 0.4, 3] });
+        await ok('make_box', { model: 'posts', corner: [4.5, 2.5, -1], size: [0.4, 0.4, 3] });
+        await ok('make_box', { model: 'posts', corner: [-0.5, 0.8, 1.3], size: [7, 2.3, 0.35] });
+        const bodiesOf = async () => (await ok('scene_summary')).models.find((b: { name: string }) => b.name === 'posts');
+        const before = await bodiesOf();
+        expect(before.bodyIds).toHaveLength(4);
+        const volume = before.volume;
+        // Bodies are listed oldest first: slab, post 1, post 2, beam.
+        const named = before.bodyIds as string[];
+
+        // The beam cuts post 1 only and is used up.
+        await ok('subtract', { model: 'posts', bodyIds: [named[1]], cutterBodyIds: [named[3]] });
+        const after = await bodiesOf();
+        expect(after.volume).toBeCloseTo(volume - 7 * 2.3 * 0.35 - 0.4 * 0.4 * 0.35, 3);
+        await ok('undo');
+
+        // keepCutter leaves the beam in place.
+        await ok('subtract', { model: 'posts', bodyIds: [named[1]], cutterBodyIds: [named[3]], keepCutter: true });
+        expect((await bodiesOf()).volume).toBeCloseTo(volume - 0.4 * 0.4 * 0.35, 3);
+        await ok('undo');
+
+        const unknown = await call('subtract', { model: 'posts', bodyIds: ['no-such-body'], cutterBodyIds: [named[3]] });
+        expect(unknown.structuredContent).toMatchObject({ code: 'unknown-body', kind: 'reference' });
+        await ok('delete_model', { model: 'posts' });
+    });
+
     it('passes the kernel\'s refusal whole, with its kind', async () => {
         const r = await call('subtract', { model: 'main', other: 'main' });
         expect(r.isError).toBe(true);
