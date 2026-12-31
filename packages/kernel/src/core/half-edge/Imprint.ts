@@ -67,7 +67,7 @@
  */
 import { stretchAlongEdges, stretchCrossesFace } from './StretchAlongEdges';
 import {
-    CHART_REFINE_DEPTH, CHART_SAMPLES, checksBesideEnds, onStretch, stretchSamples, surfaceIntersectionAlong,
+    CHART_REFINE_DEPTH, CHART_SAMPLES, checksBesideEnds, endsOnCorners, onStretch, stretchSamples, surfaceIntersectionAlong,
 } from './SurfaceIntersectionAlong';
 import { halfEdgesOfEdge } from './RadialRingCore';
 import { newEntityId } from './EntityId';
@@ -697,11 +697,11 @@ function cutsOf(
         }
     }
     cuts.sort((x, y) => x.t - y.t);
-    // One crossing per point (a vertex is met by two of its edges), but not two sides of a sliver crossed apart (`sidesApart`).
-    const merged: Cut[] = [];
+    // One crossing per point (a vertex is met by two of its edges), but not two sides of a sliver crossed apart (`sidesApart`); and one for two crossings (not overlap ends) of the loop, the curve along the loop between, within the band (a curve leaving the edge tangent to it, crossed again a lens on: fuzz hunt fb9ff3ce53).
+    const merged: Cut[] = [], at = pointOf(ic, mesh);
     for (const c of cuts) {
         const prev = merged.at(-1);
-        if (prev && prev.point.distanceTo(c.point) <= tol && !sidesApart(prev.side, c.side, prev.point, c.point, tol)) { prev.outer = prev.outer && c.outer; continue; }
+        if (prev && prev.point.distanceTo(c.point) <= tol && !sidesApart(prev.side, c.side, prev.point, c.point, tol)) { prev.outer = prev.outer && c.outer; continue; } else if (prev?.side && c.side && at && !sidesApart(prev.side, c.side, prev.point, c.point, tol) && [0.25, 0.5, 0.75].every((k) => { const q = at(prev.t + k * (c.t - prev.t)); return q.distanceTo(prev.point) <= tol || [prev.side, c.side].some((h) => !!h && onEdgeInterior(mesh, h, q, tol, edgeTube(h))); })) { merged[merged.length - 1] = { ...(c.t >= 1 ? c : prev), outer: prev.outer && c.outer }; continue; } // the curve's own end kept
         merged.push(c);
     }
     return { cuts: merged, along };
@@ -1815,8 +1815,8 @@ export function imprintCurveOfFaceCurve(fc: FaceFaceCurve, a: Face, b: Face, fac
     const along = (at: (s: number) => Vector3): EdgeCurve | null => (gA || gB
         ? patchIntersectionAlong(at, patchSide(gA, sA), patchSide(gB, sB))
         : surfaceIntersectionAlong(at, sA!, sB!));
-    const build = (shift: number): ImprintCurve | null => {
-        const at = (s: number): Vector3 => fc.point(fc.closed ? ((s + shift) % 1 + 1) % 1 : s);
+    const build = (shift: number, ends = gA || gB || fc.closed ? (s: number) => fc.point(s) : endsOnCorners((s) => fc.point(s), sA!, sB!, a, b)): ImprintCurve | null => { // an end short of a corner, on it (`endsOnCorners`)
+        const at = (s: number): Vector3 => (fc.closed ? fc.point(((s + shift) % 1 + 1) % 1) : ends(s));
         const curve = along(at);
         if (!curve) return null;
         return { curve, start: at(0), end: at(1) };
