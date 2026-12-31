@@ -26,6 +26,7 @@ import { resortFan } from '../half-edge/VertexFanSort';
 import { tryOnMesh } from '../half-edge/LiveSpeculation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
 import { planeTolerance } from './ArrangementSync';
+import { moveLines } from './FootOnEdge';
 import type { Vector3 } from '../math/linear';
 
 /** How far a sheet is lifted, as a part of its height over the plane: clear of it, and short of the sheet's far edges. */
@@ -57,15 +58,30 @@ export function drawWithLiftedFeet(
                 plan = planLift(m, m.faces.get(face.id)!, feet);
             }
             if (!plan) return null;
-            const seats = feet.map((h) => ({ h, ends: ends(h) }));
+            const seats = feet.map((h) => ({ h, ends: ends(h), was: ends(h) }));
             const { joined } = plan;
             const setDown = lift(m, plan, ops);
-            for (const { ends: [p, q] } of seats) if (draw(m, p, q).length !== 1) return null;
+            // (A seat is read by the ends its line was drawn between: a corner
+            // the sheet parted from the plane's is left empty by the lift, and
+            // the line starts from the plane's corner there.)
+            for (const seat of seats) {
+                const drawn = draw(m, seat.ends[0], seat.ends[1]);
+                if (drawn.length !== 1) return null;
+                seat.ends = ends(drawn[0]);
+            }
             const faces = m.faces.size;
             const out = draw(m, a, b);
             if (m.faces.size <= faces) return null;
             if (!setDown()) return null;
-            for (const { h, ends: [p, q] } of seats) ops.addEdgeUse(m, m.findHalfEdge(p, q)!, h, true);
+            for (const { h, ends: [p, q] } of seats) {
+                const on = m.findHalfEdge(p, q);
+                if (!on) return null;
+                ops.addEdgeUse(m, on, h, true);
+            }
+            // (A sheet's corner the lift left with loose lines only goes into
+            // the plane's corner the sheet was set down on: two vertices at a
+            // point, one with lines alone, close no loop through it.)
+            for (const { ends, was } of seats) was.forEach((v, i) => mergeLeftCorner(m, v, ends[i]));
             // (By its edge: plane faces only the sheet linked have corners of their own now.)
             for (const [h, on] of joined) ops.addEdgeUse(m, on, h, true);
             return out;
@@ -259,6 +275,19 @@ function sheetsOf(up: ReadonlySet<HalfEdge>): Array<Set<HalfEdge>> {
         out.push(mine);
     }
     return out.map((o) => o.edges);
+}
+
+/** Make `v` one with `into`, at its point, where `v` holds loose lines alone (or nothing). */
+function mergeLeftCorner(mesh: HalfEdgeMesh, v: Vertex, into: Vertex): void {
+    if (v === into || mesh.vertices.get(v.id) !== v || v.position.distanceTo(into.position) > 0) return;
+    const fans = collectVertexFans(v, mesh.loopWalkBound(), 'mergeLeftCorner');
+    if (!fans.flat().every(isDetachedWire)) return;
+    if (fans.length > 0) {
+        moveLines(mesh, v, into, null, mesh.loopWalkBound())?.(true);
+        return;
+    }
+    mesh.spatialIndex.remove(v.id);
+    mesh.vertices.delete(v.id);
 }
 
 /** Put `w` at `at`, the spatial index with it. */

@@ -121,6 +121,7 @@ import { faceMayContainPoint } from '../half-edge/FacePrefilter';
 import { enclosingFaceCandidates } from '../half-edge/FaceBoxIndex';
 import { facesWithForeignLoopMember, facesWithForeignLoopMemberScan } from '../half-edge/ForeignLoopMembers';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
+import { intersectLineArc } from '../math/ArcMath';
 import { planeTolerance, type Adoption } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
@@ -779,7 +780,11 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
         frames.push(uprightPlaneThrough(v1.position, v2.position));
     }
     const viable: Array<{ frame: PlaneFrame; entangled: boolean; rank: number }> = [];
+    const pierced = arcsCrossedInside(mesh, v1, v2);
     for (const frame of frames) {
+        // An arc the segment crosses between corners, off this plane: the
+        // plane's sync would draw the segment past it with no corner there.
+        if (pierced.some((c) => Math.abs(c.normal.dot(frame.normal)) < 1 - TANGENT_PARALLELISM)) continue;
         // A loop drawn on a face out of the plane (a window on a curved
         // wall) is that face's hole, which the plane's arrangement cannot
         // see: the plain line nests it (ADR-006 H2). A segment with one
@@ -817,6 +822,22 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
         if (flipped !== null) return flipped;
     }
     return null;
+}
+
+/** The arcs the segment `v1 v2` crosses in their own plane, away from its ends and theirs. */
+function arcsCrossedInside(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): ArcCurve[] {
+    const tol = activeWeldTolerance();
+    const { min, max } = boxAround([v1.position, v2.position], tol);
+    const out: ArcCurve[] = [];
+    for (const h of halfEdgesNearBox(mesh, min, max) ?? mesh.halfEdges.values()) {
+        if (h.curve.type !== 'arc' || out.includes(h.curve)) continue;
+        const arc = h.curve;
+        if ([v1, v2].some((v) => Math.abs(v.position.clone().sub(arc.center).dot(arc.normal)) > tol)) continue;
+        const ends = [v1, v2, h.vertex, h.twin!.vertex].map((v) => v.position);
+        const hits = intersectLineArc(v1.position, v2.position, arc, undefined, tol);
+        if (hits.some((x) => x.tLine > 0 && x.tLine < 1 && ends.every((e) => e.distanceTo(x.point) > tol))) out.push(arc);
+    }
+    return out;
 }
 
 /** Whether some flat face has `v1` and `v2` on its boundary and the segment between them in it. */
