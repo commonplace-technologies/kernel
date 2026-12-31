@@ -295,7 +295,7 @@
     "packages/kernel/src/kernel/experimental.ts FrameSplice": "experimental packages/kernel/src/core/half-edge/KernelTessellation.ts",
     "packages/kernel/src/kernel/experimental.ts GlobalFlatFold": "experimental packages/kernel/src/core/folding/FoldChecks.ts",
     "packages/kernel/src/kernel/experimental.ts HalfEdgeBecame": "experimental packages/kernel/src/core/verbs/VerbBecame.ts",
-    "packages/kernel/src/kernel/experimental.ts History": "experimental packages/kernel/src/core/kernelApi.ts",
+    "packages/kernel/src/kernel/experimental.ts History": "experimental packages/kernel/src/core/historyApi.ts",
     "packages/kernel/src/kernel/experimental.ts IdPoints": "experimental packages/kernel/src/core/half-edge/KernelTessellation.ts",
     "packages/kernel/src/kernel/experimental.ts ImprintParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts ImprintValue": "experimental packages/kernel/src/core/verbTypes.ts",

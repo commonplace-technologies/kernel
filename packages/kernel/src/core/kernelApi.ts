@@ -792,26 +792,6 @@ export const MeshHistory = MeshHistoryImpl;
  */
 export type MeshHistory = MeshHistoryImpl;
 
-/**
- * A model's history: runs each step through the kernel's passes and the
- * postcondition gate, puts a refused or thrown step back, and keeps undo
- * and redo. `MeshHistory` is its earlier name, kept until 0.5.0.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const History = MeshHistoryImpl;
-
-/**
- * An instance of `History`.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type History = MeshHistoryImpl;
-
 
 /**
  * Turn the postcondition gate on or off. On, a step that leaves a new
