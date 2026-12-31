@@ -45,7 +45,7 @@ import type { HostedWallOutcome, HostedWallPlan } from '../half-edge/HostedWallC
 import { planarStraightNormal } from '../half-edge/PlaneResolve';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import type { Point3 } from '../half-edge/KernelQuery';
-import { toMatrix4, type Mat4Like } from '../math/Vec3Like';
+import { toMatrix4, type Matrix4Like } from '../math/Vec3Like';
 import { VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { LINEAR_MAP_REL, SCALE_MIN_FACTOR } from '../math/tolerances/scene';
 import { toleranceContext } from '../ToleranceContext';
@@ -128,7 +128,7 @@ export interface TransformParams {
     /** Vertex, edge (either half) and face ids. An edge moves both its ends; a face every corner, its holes' too. */
     readonly entityIds: readonly string[];
     /** The affine map, in the mesh's frame: a translation, a rotation, a scale, or any product of them with a positive determinant. */
-    readonly matrix: Mat4Like;
+    readonly matrix: Matrix4Like;
 }
 
 /**

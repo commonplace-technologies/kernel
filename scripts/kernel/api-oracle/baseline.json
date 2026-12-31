@@ -1,6 +1,6 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "10",
+  "ruleset": "11",
   "rules": {
     "C1": [],
     "C2": [
@@ -14,6 +14,7 @@
     "C8": [],
     "C9": [],
     "C10": [],
+    "C19": [],
     "C11": [
       "string: 2 (PageDxfLayers.line, PageDxfLayers.text)"
     ],

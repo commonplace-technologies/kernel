@@ -3,7 +3,7 @@
 // with conflicts gathered by region for the person merging to pick.
 import { historyOf } from './commands/ModelHistory';
 import { entityIdTag } from './half-edge/EntityId';
-import { MESH_DOCUMENT_FORMAT, type MergeConflict, type MergePicked, type MeshDocument, type MeshEdit, type MeshMerged } from './half-edge/MeshDocument';
+import { MODEL_DOCUMENT_FORMAT, type MergeConflict, type MergePicked, type ModelDocument, type MeshEdit, type MeshMerged } from './half-edge/MeshDocument';
 import type { Model } from './Model';
 import { meshOf } from './half-edge/ModelTable';
 import { loadModel } from './modelApi';
@@ -100,8 +100,8 @@ function publicConflict(c: ModelMergeConflict): MergeConflict {
 }
 
 /** The merged mesh as a model whose saves read from `mine` and say how the merge made it. */
-function modelOf(mesh: SavedMeshForm, mine: MeshDocument, merged: MeshMerged): Model | null {
-    const loaded = loadModel({ format: MESH_DOCUMENT_FORMAT, formatVersion: mine.formatVersion, ...(mine.tolerances ? { tolerances: mine.tolerances } : {}), mesh });
+function modelOf(mesh: SavedMeshForm, mine: ModelDocument, merged: MeshMerged): Model | null {
+    const loaded = loadModel({ format: MODEL_DOCUMENT_FORMAT, formatVersion: mine.formatVersion, ...(mine.tolerances ? { tolerances: mine.tolerances } : {}), mesh });
     if (!loaded.ok) return null;
     const own = meshOf(loaded.model);
     const history = historyOf(own);
@@ -124,7 +124,7 @@ function modelOf(mesh: SavedMeshForm, mine: MeshDocument, merged: MeshMerged): M
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export async function reconcile(base: MeshDocument, mine: MeshDocument, yours: MeshDocument, options: MergeOptions = {}): Promise<MergeResult> {
+export async function reconcile(base: ModelDocument, mine: ModelDocument, yours: ModelDocument, options: MergeOptions = {}): Promise<MergeResult> {
     const picks = options.picks ?? [];
     const record = (picked: readonly MergePicked[], ran: readonly MeshEdit[]): MeshMerged => ({
         base: base.version ?? '', mine: mine.version ?? '', yours: yours.version ?? '',

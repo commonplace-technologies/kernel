@@ -43,8 +43,9 @@ export type {
     SurfaceDef,
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
-export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
-export type { MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
+export { History } from '../core/historyApi';
+export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION, MODEL_DOCUMENT_FORMAT, MODEL_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
+export type { LoadOptions, LoadRefusal, MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances, ModelDocument } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,
@@ -54,6 +55,7 @@ export type {
     TessellationFrame,
 } from '../core/half-edge/KernelTessellation';
 export type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
+export type { Matrix4Like, Vector3Like } from '../core/math/linear/likeTypes';
 export {
     MeshHistory,
     ToleranceContext,
@@ -161,6 +163,8 @@ export type {
     MergeValue,
     MoveParams,
     InsertParams,
+    MirrorParams,
+    MirrorValue,
     OffsetParams,
     OffsetValue,
     PatchBicubicParams,
@@ -188,6 +192,7 @@ export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, 
 export { canRun, refusalCodes } from '../core/kernelCanRun';
 export { annotate } from '../core/kernelAnnotate';
 export { insert } from '../core/kernelInsert';
+export { mirror } from '../core/kernelMirror';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
 export type { DryRunResult, DryRunValue, Verb, VerbOptions } from '../core/kernelDryRun';
 export type { EraseParams, EraseValue } from '../core/verbs/eraseEntitiesVerb';

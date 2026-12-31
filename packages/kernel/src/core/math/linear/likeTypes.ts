@@ -14,20 +14,24 @@ import type { Vector3 } from './Vector3';
  */
 export interface CameraLike {
     /** The view matrix: world to camera. */
-    readonly matrixWorldInverse: Matrix4Elements;
+    readonly matrixWorldInverse: Matrix4Like;
     /** The projection matrix: camera to clip space. */
-    readonly projectionMatrix: Matrix4Elements;
+    readonly projectionMatrix: Matrix4Like;
     /** The inverse of the projection matrix. */
-    readonly projectionMatrixInverse: Matrix4Elements;
+    readonly projectionMatrixInverse: Matrix4Like;
     /** The camera's placement: camera to world. */
-    readonly matrixWorld: Matrix4Elements;
+    readonly matrixWorld: Matrix4Like;
 }
 
 /**
- * A 4 x 4 matrix by its entries alone, column-major.
- * @internal
+ * A 4×4 transform as its sixteen entries in column-major order (three's
+ * `Matrix4.elements` layout, which a `Matrix4` is).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-export interface Matrix4Elements {
+export interface Matrix4Like {
     /** The sixteen entries, column-major. */
     readonly elements: ArrayLike<number>;
 }
@@ -126,8 +130,13 @@ export type EulerOrder = 'XYZ' | 'YXZ' | 'ZXY' | 'ZYX' | 'YZX' | 'XZY';
 export type SameKind<T> = new (...args: ReadonlyArray<number | string>) => T;
 
 /**
- * Any value with `x`, `y` and `z`.
- * @internal
+ * A point or vector: three finite coordinates. What the kernel's public
+ * methods take, and how the package's declarations name the `Vector3`s
+ * it gives out.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface Vector3Like {
     /** The x coordinate. */
@@ -212,5 +221,5 @@ export interface Vector2Like {
  */
 export interface QuaternionTarget {
     /** Set the quaternion from the rotation part of a matrix. */
-    setFromRotationMatrix(m: Matrix4Elements): unknown;
+    setFromRotationMatrix(m: Matrix4Like): unknown;
 }

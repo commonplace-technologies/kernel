@@ -17,7 +17,7 @@ import {
     saveModel,
     METERS_PER_LENGTH_UNIT,
     type LengthUnit,
-    type MeshDocument,
+    type ModelDocument,
 } from '@commonplace-technologies/kernel';
 
 /** The file format this server saves: the models, by name, and the units. */
@@ -46,7 +46,7 @@ export interface SceneFile {
         /** The model's name. */
         readonly name: string;
         /** The model, as `saveModel` writes it. */
-        readonly mesh: MeshDocument;
+        readonly mesh: ModelDocument;
     }[];
 }
 
@@ -66,7 +66,7 @@ function checkName(name: string): void {
 /** One step of the scene's history: each model it touched, as it was (null: it did not exist). */
 interface Step {
     label: string;
-    states: Map<string, MeshDocument | null>;
+    states: Map<string, ModelDocument | null>;
     /** The units before the step. */
     units: Units;
 }
@@ -81,7 +81,7 @@ export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/;
  * edits from no save, so its snapshot carries no `version`: with one, a model
  * put back by undo would say it was copied from a save nobody has.
  */
-function snapshot(model: Model): MeshDocument {
+function snapshot(model: Model): ModelDocument {
     const { version, ...doc } = saveModel(model);
     return doc.since && version !== undefined ? { ...doc, version } : doc;
 }
@@ -153,7 +153,7 @@ export class Scene {
      */
     async step<T>(label: string, touches: readonly string[], edit: () => Promise<{ changed: boolean; result: T }>): Promise<T> {
         const units = this.unitsValue;
-        const states = new Map<string, MeshDocument | null>();
+        const states = new Map<string, ModelDocument | null>();
         for (const name of touches) {
             const named = this.models.get(name);
             states.set(name, named ? snapshot(named.model) : null);
@@ -220,8 +220,8 @@ export class Scene {
         return s.label;
     }
 
-    private capture(names: Iterable<string>): Map<string, MeshDocument | null> {
-        const out = new Map<string, MeshDocument | null>();
+    private capture(names: Iterable<string>): Map<string, ModelDocument | null> {
+        const out = new Map<string, ModelDocument | null>();
         for (const name of names) {
             const named = this.models.get(name);
             out.set(name, named ? snapshot(named.model) : null);
@@ -230,7 +230,7 @@ export class Scene {
     }
 
     /** Put each named model back as recorded, keeping the models' order. */
-    private restore(states: Map<string, MeshDocument | null>): void {
+    private restore(states: Map<string, ModelDocument | null>): void {
         const order = [...this.models.keys()];
         for (const [name, doc] of states) {
             if (doc === null) {

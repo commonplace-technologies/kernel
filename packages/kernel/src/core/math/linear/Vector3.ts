@@ -3,7 +3,7 @@
 // the kernel needs no `three` at run time. The arithmetic is three's, line for
 // line: results match three's bit for bit. Typed from three's JSDoc; inputs it
 // only reads take the structural `*Like` types of ./likeTypes.
-import type { BufferAttributeLike, CameraLike, ColorLike, CylindricalLike, EulerLike, Matrix4Elements, QuaternionLike, SameKind, SphericalLike, Vector3Like } from './likeTypes';
+import type { BufferAttributeLike, CameraLike, ColorLike, CylindricalLike, EulerLike, Matrix4Like, QuaternionLike, SameKind, SphericalLike, Vector3Like } from './likeTypes';
 import type { Matrix4 } from './Matrix4';
 import type { Matrix3 } from './Matrix3';
 import { clamp } from './scalar';
@@ -368,7 +368,7 @@ export class Vector3 {
      * @param m - The matrix to apply.
      * @return A reference to this vector.
      */
-    applyMatrix4(m: Matrix4Elements): this {
+    applyMatrix4(m: Matrix4Like): this {
         const x = this.x, y = this.y, z = this.z;
         const e = m.elements;
         const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);

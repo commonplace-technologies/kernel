@@ -14,7 +14,7 @@ import { modelOf, say, sentences } from '@commonplace-technologies/kernel/step-s
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { toDegrees } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
-import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
+import type { Vector3Like } from '@commonplace-technologies/kernel/step-support';
 import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /**
@@ -109,7 +109,7 @@ export interface PaperFitLeftOffPiece {
     /** The input triangles the piece stands for. */
     readonly triangles: readonly number[];
     /** Its outline loops on the mesh, the largest first. */
-    readonly outline: readonly (readonly Vec3Like[])[];
+    readonly outline: readonly (readonly Vector3Like[])[];
     /** Whether leaving it off opens a hole the mesh does not have. */
     readonly opensHole: boolean;
 }

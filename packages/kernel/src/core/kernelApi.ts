@@ -33,7 +33,7 @@ import {
 } from './half-edge/MeshValidator';
 import { ToleranceContext as ToleranceContextImpl, toleranceContext as toleranceContextImpl } from './ToleranceContext';
 import type { ToleranceConfig as ToleranceConfigImpl } from './ToleranceContext';
-import { drawArc, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc } from './verbs/arcVerb';
+import { drawTwoPointArc } from './verbs/arcVerb';
 import { intersect as intersectImpl, move as moveImpl, subtract as subtractImpl, unite as uniteImpl } from './verbs/combineVerb';
 import { bicubicPatch } from './verbs/bicubicPatchVerb';
 import { drawCircle, drawEllipse } from './verbs/circleVerb';
@@ -114,15 +114,12 @@ export const draw = {
     circle: namedVerb<DrawCircleParams, DrawCircleValue, RefusalCode<'draw.circle'>>('draw.circle', drawCircle),
     /** An ellipse from its center and two semi-axes; it makes a face, or imprints on the face it is drawn on. */
     ellipse: namedVerb<DrawEllipseParams, DrawEllipseValue, RefusalCode<'draw.ellipse'>>('draw.ellipse', drawEllipse),
-    /** An arc through three points. */
-    arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArc),
-    /** An arc from two ends and a bulge. */
+    /** An arc: through three points (`start`, `through`, `end`), or about a `center` from `start` by `sweepDegrees`. */
+    arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArcEitherShape),
+    /** `draw.arc` with `through` called `bulge`. @deprecated Use `draw.arc` with `through`; this name goes in 0.5.0. */
     arcTwoPoint: namedVerb<DrawArcTwoPointParams, DrawArcValue, RefusalCode<'draw.arcTwoPoint'>>('draw.arcTwoPoint', drawTwoPointArc),
-    /** An arc from its center, a start and a signed sweep in degrees about `normal` (default +Z). */
-    arcCenterRadius: namedVerb<DrawArcCenterRadiusParams, DrawArcValue, RefusalCode<'draw.arcCenterRadius'>>('draw.arcCenterRadius', (ctx, params, run) => {
-        const parsed = drawCenterRadiusArcParams.safeParse(params);
-        return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-    }),
+    /** `draw.arc` about a center. @deprecated Use `draw.arc` with `center`; this name goes in 0.5.0. */
+    arcCenterRadius: namedVerb<DrawArcCenterRadiusParams, DrawArcValue, RefusalCode<'draw.arcCenterRadius'>>('draw.arcCenterRadius', drawArcAboutCenter),
     /** A Bézier or NURBS curve. */
     curve: namedVerb<DrawCurveParams, DrawCurveValue, RefusalCode<'draw.curve'>>('draw.curve', drawCurve),
     /** A prism on a base outline: a box, or any extruded outline. */
@@ -203,8 +200,8 @@ export const erase = publicVerb('erase', (ctx: MeshVerbContextImpl, params: Eras
 export type { EraseParams, EraseValue } from './verbs/eraseEntitiesVerb';
 
 /**
- * Replace the edited mesh with its union with another solid: one undoable
- * step, or the Boolean's reason as the error code.
+ * Replace the edited mesh with its union with another solid, or join only its bodies `bodyIds`:
+ * one undoable step, or the Boolean's reason as the error code.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -215,7 +212,7 @@ export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'
 }>('unite', uniteImpl, [{ keys: ['exactOnly'] }]);
 
 /**
- * Replace the edited mesh with itself less another solid.
+ * Replace the edited mesh, or only its bodies `bodyIds`, with itself less another solid or its own `cutterBodyIds`.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -223,10 +220,11 @@ export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'
  */
 export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'subtract'>, {
     /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
-}>('subtract', subtractImpl, [{ keys: ['exactOnly'] }]);
+    /** With `cutterBodyIds`: leave the cutter bodies where they were (default `false`: used up). */ readonly keepCutter?: boolean;
+}>('subtract', subtractImpl, [{ keys: ['exactOnly', 'keepCutter'] }]);
 
 /**
- * Replace the edited mesh with what it shares with another solid.
+ * Replace the edited mesh, or only its bodies `bodyIds`, with what it shares with another solid or they share.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -760,7 +758,7 @@ export type VerbError<C extends string = string> = VerbErrorImpl<C>;
 
 // --- Refusals and canRun (`kernelCanRun.ts`) ----------
 
-import { invalidOperands, type RefusalCode } from './kernelCanRun';
+import { drawArcAboutCenter, drawArcEitherShape, invalidOperands, type RefusalCode } from './kernelCanRun';
 export { canRun, refusalCodes, type CanRunOperands, type CanRunResult, type KernelVerbName, type RefusalCode } from './kernelCanRun';
 
 /**
@@ -775,9 +773,7 @@ export type MeshVerbContext = MeshVerbContextImpl;
 // --- Edit history ------------------------------------------------------------
 
 /**
- * A history for one mesh: runs each step through the kernel's passes and
- * the postcondition gate, puts a refused or thrown step back, and keeps undo
- * and redo.
+ * The earlier name of `History`, kept until 0.5.0.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -786,7 +782,7 @@ export type MeshVerbContext = MeshVerbContextImpl;
 export const MeshHistory = MeshHistoryImpl;
 
 /**
- * An instance of `MeshHistory`.
+ * The earlier name of `History`, as a type, kept until 0.5.0.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -815,7 +811,7 @@ export const setMeshPostconditionGate = setMeshPostconditionGateImpl;
 export type Command = CommandImpl;
 
 /**
- * What runs steps: `MeshHistory`, or a host's own.
+ * What runs steps: `History`, or a host's own.
  *
  * @since 2026-Q4
  * @stability experimental

@@ -3,9 +3,6 @@
   "unnamed": [
     "packages/kernel/src/core/IGeometryKernel.ts#KernelBoundingBox",
     "packages/kernel/src/core/IGeometryKernel.ts#Vec3Target",
-    "packages/kernel/src/core/math/RationalBezierSurfaceMath.ts#RationalBezierBicubicPatch",
-    "packages/kernel/src/core/math/linear/likeTypes.ts#Matrix4Elements",
-    "packages/kernel/src/core/math/linear/likeTypes.ts#Vector3Like",
-    "packages/kernel/src/core/math/linear/scalar.ts#CoordinateSystem"
+    "packages/kernel/src/core/math/RationalBezierSurfaceMath.ts#RationalBezierBicubicPatch"
   ]
 }
