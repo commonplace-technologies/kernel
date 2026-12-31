@@ -224,9 +224,8 @@ export function imprintOrTakeBack(
             refusal = cm.lastRefusal();
             // A cut the check after it refuses (it would have left the model
             // invalid) is no answer, and `command` stands without it, with a
-            // warning that says so (owner's ruling, 2026-12-31): a solid pushed
-            // beside a sheet joined to it keeps the sheet where it was
-            // (`OffsetSheetsAside.test.ts`).
+            // warning that says so: a solid pushed beside a sheet joined to it
+            // keeps the sheet where it was (`OffsetSheetsAside.test.ts`).
             if (refusal?.kind === 'postcondition') {
                 out.notify({ level: 'warning', code: 'imprint.not-cut', message: sentences(say('imprint.not-run', { verb: opts.name })) });
                 refusal = null;
