@@ -466,6 +466,23 @@ function clearOf(c: PatchIntersectionCurve, p: Vector3, tol: number): boolean {
     return true;
 }
 
+/** See `PatchIntersectionImpl.boxOver`. */
+function boxOver(c: PatchIntersectionCurve, t0: number, t1: number): Float64Array {
+    const R = reachOf(c, prepare(c));
+    const { xyz, segs } = R;
+    const i0 = Math.max(0, Math.min(segs - 1, Math.floor(t0 * segs)));
+    const i1 = Math.max(i0 + 1, Math.min(segs, Math.ceil(t1 * segs)));
+    const box = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+    for (let i = i0; i <= i1; i++) {
+        for (let a = 0; a < 3; a++) {
+            box[a] = Math.min(box[a], xyz[3 * i + a]);
+            box[a + 3] = Math.max(box[a + 3], xyz[3 * i + a]);
+        }
+    }
+    for (let a = 0; a < 3; a++) { box[a] -= R.reach; box[a + 3] += R.reach; }
+    return box;
+}
+
 /**
  * The curve from its `t = 0` end to its `t = 1` end, each span halved
  * until its chords stand within `maxDeviation` of the curve (at most 64
@@ -625,5 +642,5 @@ function nearestParam(c: PatchIntersectionCurve, p: Vector3): { t: number; dista
 
 /** @internal */
 export const PATCH_INTERSECTION_IMPL: PatchIntersectionImpl = {
-    polyline, pointsAt, evaluator, uniformSamples, clearOf, tangentAt, validate, slice, nearestParam,
+    polyline, pointsAt, evaluator, uniformSamples, clearOf, boxOver, tangentAt, validate, slice, nearestParam,
 };

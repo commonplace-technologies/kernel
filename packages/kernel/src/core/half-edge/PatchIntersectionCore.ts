@@ -41,6 +41,12 @@ export interface PatchIntersectionImpl {
      * the nearest-point search need not run.
      */
     clearOf(curve: PatchIntersectionCurve, p: Vector3, tol: number): boolean;
+    /**
+     * A box `[x0, y0, z0, x1, y1, z1]` holding every point of the stretch
+     * `[t0, t1]` (`0 ≤ t0 ≤ t1 ≤ 1`): the same dense polyline and reach as
+     * {@link clearOf}, over the segments the stretch runs along.
+     */
+    boxOver(curve: PatchIntersectionCurve, t0: number, t1: number): Float64Array;
     /** `d/dt` of `pointsAt` at `t`, from the solve (not differenced). */
     tangentAt(curve: PatchIntersectionCurve, t: number): Vector3;
     /** Validator rule 28. */

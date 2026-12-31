@@ -24,7 +24,7 @@
     "packages/kernel/src/core/io/generated-import/readers/stepBrep.ts": 1726,
     "packages/kernel/src/core/math/CurveIntersectionSolver.ts": 1598,
     "packages/kernel/src/core/math/CurveSurfaceIntersection.ts": 1219,
-    "packages/kernel/src/core/math/CurveSurfaceSolve.ts": 1387,
+    "packages/kernel/src/core/math/CurveSurfaceSolve.ts": 1260,
     "packages/kernel/src/core/math/KernelTolerances.ts": 1679,
     "packages/kernel/src/core/math/PlaneFaceIntersection.ts": 1144,
     "packages/kernel/src/core/math/RuledRuledIntersection.ts": 1146,

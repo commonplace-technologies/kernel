@@ -29,11 +29,13 @@
  * piece: the control hull for Bézier curves, rational patches and the
  * tangent developable's exact (6, 1) form (weights positive), the chord
  * box widened by the sagitta for an arc of at most a quarter turn, the
- * rails' boxes blended for a rail pair (linear in `v`). Boxed from
- * samples, not conservative
- * (https://github.com/commonplace-technologies/kernel/issues/665): rails
- * and surfaces known only by a point evaluator (an offset surface among
- * them), trim-rim and patch-intersection rails.
+ * rails' boxes blended for a rail pair (linear in `v`); trim-rim and
+ * patch-intersection rails and the offset of a rail pair by value as
+ * `RailBounds.ts` says (https://github.com/commonplace-technologies/kernel/issues/729).
+ * Boxed from samples, not conservative
+ * (https://github.com/commonplace-technologies/kernel/issues/665): a
+ * rail pair read through half-edges with no value to box it by, and an
+ * offset of one.
  *
  * Pure math: no mesh, no topology.
  * @internal
@@ -41,8 +43,7 @@
 import { Vector3 } from './linear';
 import type { ArcCurve, EllipseCurve } from '../half-edge/EdgeCurve';
 import { ellipseDerivative, ellipseMajorRadius, intersectPlaneEllipse, pointOnEllipse } from './EllipseMath';
-import { type RailCurveValue, type RailPairValue, railPairPartials, railPairPoint } from './RailPairSurface';
-import { railPoint } from './RailPairScale';
+import { type RailPairValue, railPairPartials, railPairPoint } from './RailPairSurface';
 import { patchEvalInto, patchPointInto } from './PatchEval';
 import { patchLocator } from './PatchLocate';
 import { TOLERANCES } from './KernelTolerances';
@@ -55,6 +56,11 @@ import { crossingsIn, dedupePoints, samePointSets, widthOf } from './CurveSurfac
 import { netExtents } from './PatchNetExtents';
 import { homDeriv, homPoint, solve3 } from './HomBezierEval';
 import { boxesOverlap as boxesMeet } from './BoxPairs'; import * as libm from './fdlibm';
+import {
+    addToBox, blendBoxes, boxOfVectors, emptyBox, homBox, homOf, homSplit, hullBoxes, padBox, railBox,
+    railPairOffsetBox, type Box3, type Hom,
+} from './RailBounds';
+export type { Box3, Hom };
 export { netExtents };
 export { evalBernstein };
 
@@ -89,66 +95,13 @@ const PAIR_BUDGET = 200000;
 
 // ─── Small helpers ───────────────────────────────────────────────────
 
-/**
- * A homogeneous point `(w·x, w·y, w·z, w)`.
- * @internal
- */
-export type Hom = [number, number, number, number];
 
-/**
- * Axis-aligned box.
- * @internal
- */
-export interface Box3 {
-    lo: [number, number, number];
-    hi: [number, number, number];
-}
-
-function emptyBox(): Box3 {
-    return { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
-}
-
-function addToBox(b: Box3, x: number, y: number, z: number): void {
-    if (x < b.lo[0]) b.lo[0] = x;
-    if (y < b.lo[1]) b.lo[1] = y;
-    if (z < b.lo[2]) b.lo[2] = z;
-    if (x > b.hi[0]) b.hi[0] = x;
-    if (y > b.hi[1]) b.hi[1] = y;
-    if (z > b.hi[2]) b.hi[2] = z;
-}
-
-function padBox(b: Box3, pad: number): Box3 {
-    return {
-        lo: [b.lo[0] - pad, b.lo[1] - pad, b.lo[2] - pad],
-        hi: [b.hi[0] + pad, b.hi[1] + pad, b.hi[2] + pad],
-    };
-}
 
 /** @internal */
 export function boxDiag(b: Box3): number {
     return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 }
 
-function boxOfVectors(pts: readonly Vector3[]): Box3 {
-    const b = emptyBox();
-    for (const p of pts) addToBox(b, p.x, p.y, p.z);
-    return b;
-}
-
-/** `α·a + β·b` for boxes, `α, β ≥ 0` (Minkowski blend). */
-function blendBoxes(a: Box3, alpha: number, b: Box3, beta: number): Box3 {
-    return {
-        lo: [0, 1, 2].map((i) => alpha * a.lo[i] + beta * b.lo[i]) as [number, number, number],
-        hi: [0, 1, 2].map((i) => alpha * a.hi[i] + beta * b.hi[i]) as [number, number, number],
-    };
-}
-
-function hullBoxes(a: Box3, b: Box3): Box3 {
-    return {
-        lo: [Math.min(a.lo[0], b.lo[0]), Math.min(a.lo[1], b.lo[1]), Math.min(a.lo[2], b.lo[2])],
-        hi: [Math.max(a.hi[0], b.hi[0]), Math.max(a.hi[1], b.hi[1]), Math.max(a.hi[2], b.hi[2])],
-    };
-}
 
 // ─── Bernstein polynomials ───────────────────────────────────────────
 
@@ -320,32 +273,6 @@ function minimizeAbs(f: (s: number) => number, a: number, b: number): { s: numbe
 
 // ─── Homogeneous Bézier curves ───────────────────────────────────────
 
-function homOf(p: Vector3, w: number): Hom {
-    return [p.x * w, p.y * w, p.z * w, w];
-}
-
-function homSplit(ctrl: readonly Hom[], s: number): [Hom[], Hom[]] {
-    const n = ctrl.length;
-    const b = ctrl.map((h) => h.slice() as Hom);
-    const left: Hom[] = [b[0].slice() as Hom];
-    const right: Hom[] = new Array<Hom>(n);
-    right[n - 1] = b[n - 1].slice() as Hom;
-    const r = 1 - s;
-    for (let k = n - 1; k > 0; k--) {
-        for (let i = 0; i < k; i++) {
-            for (let d = 0; d < 4; d++) b[i][d] = r * b[i][d] + s * b[i + 1][d];
-        }
-        left.push(b[0].slice() as Hom);
-        right[k - 1] = b[k - 1].slice() as Hom;
-    }
-    return [left, right];
-}
-
-function homBox(ctrl: readonly Hom[]): Box3 {
-    const b = emptyBox();
-    for (const h of ctrl) addToBox(b, h[0] / h[3], h[1] / h[3], h[2] / h[3]);
-    return b;
-}
 
 // ─── Curves ──────────────────────────────────────────────────────────
 
@@ -510,6 +437,12 @@ export interface SurfaceEval {
     nodes(): SurfNode[];
     /** AABB diagonal of a sample of the surface. */
     scale: number;
+    /**
+     * A box holding `S + d·N` (`N` the unit front normal) over a piece,
+     * every point, where the surface can say (a rail pair by value,
+     * `RailBounds.ts`): what {@link offsetSurface} boxes by.
+     */
+    offsetBox?(u0: number, u1: number, v0: number, v1: number, d: number): Box3;
 }
 
 /** AABB diagonal of an `n × n` sample of `point` over the domain. */
@@ -565,54 +498,6 @@ function sampledBox(
     return padBox(box, pad);
 }
 
-/** Box of a rail curve over `[u0, u1]`. */
-function railBox(c: RailCurveValue, u0: number, u1: number): Box3 {
-    if (c.type === 'segment') return boxOfVectors([railPoint(c, u0), railPoint(c, u1)]);
-    if (c.type === 'arc') {
-        const half = Math.abs((u1 - u0) * c.sweepAngle) / 2;
-        const sag = c.radius * (1 - libm.cos(Math.min(half, Math.PI / 2)));
-        // Above a half turn the chord box is not enough; take the circle's box.
-        if (half > Math.PI / 2) return padBox(boxOfVectors([c.center]), c.radius);
-        return padBox(boxOfVectors([railPoint(c, u0), railPoint(c, u1)]), sag);
-    }
-    if (c.type === 'ellipse') {
-        // ADR-107 — the arc's bound with the major semi-axis: the image of
-        // a circular piece of sag `1 − cos(half)` lies within `a` times it
-        // of the image chord.
-        const a = ellipseMajorRadius(c);
-        const half = Math.abs((u1 - u0) * c.sweepAngle) / 2;
-        if (half > Math.PI / 2) return padBox(boxOfVectors([c.center]), a);
-        return padBox(boxOfVectors([railPoint(c, u0), railPoint(c, u1)]), a * (1 - libm.cos(half)));
-    }
-    if (c.type === 'trim-rim' || c.type === 'patch-intersection') return sampledRailBox(c, u0, u1);
-    return homBox(subBezier(c, u0, u1));
-}
-
-/**
- * ADR-108 K4 — a box holding a trim rim over `[u0, u1]`: the box of 17
- * samples padded by the longest chord between neighbors (a curve between
- * two samples stays within half its length of either, and its length is
- * within a few per cent of the chord at this density).
- */
-function sampledRailBox(c: RailCurveValue, u0: number, u1: number): Box3 {
-    const pts: Vector3[] = [];
-    for (let i = 0; i <= 16; i++) pts.push(railPoint(c, u0 + ((u1 - u0) * i) / 16));
-    let chord = 0;
-    for (let i = 0; i + 1 < pts.length; i++) chord = Math.max(chord, pts[i].distanceTo(pts[i + 1]));
-    return padBox(boxOfVectors(pts), chord);
-}
-
-function subBezier(
-    c: Extract<RailCurveValue, { controls: readonly Vector3[] }>,
-    u0: number,
-    u1: number,
-): Hom[] {
-    const weights = 'weights' in c ? c.weights : null;
-    let ctrl: Hom[] = c.controls.map((p, i) => homOf(p, weights ? weights[i] : 1));
-    if (u1 < 1) ctrl = homSplit(ctrl, u1)[0];
-    if (u0 > 0) ctrl = homSplit(ctrl, u0 / u1)[1];
-    return ctrl;
-}
 
 /** Nodes of a rail pair whose rail boxes are given by `rb`. */
 function railPairNodes(
@@ -653,6 +538,7 @@ export function railPairSurface(rails: RailPairValue, closedU: boolean): Surface
         partials: (u, v) => railPairPartials(rails, u, v),
         ...closedFormReadsInto(rails), // closed-form or rational Bézier rails read with no allocation (`RailPairEvalInto`)
         nodes: () => Array.from({ length: pieces }, (_, i) => railPairNodes(rb, i / pieces, (i + 1) / pieces, 0, 1)),
+        offsetBox: (a0, a1, b0, b1, d) => railPairOffsetBox(rails, a0, a1, b0, b1, d, true),
         // Two straight rails span a bilinear patch, every point of which is a convex blend of the corners: their box is the samples' box.
         scale: rails.railA.type === 'segment' && rails.railB.type === 'segment'
             ? sampledScale(point, 0, 1, 0, 1, 1)
@@ -696,6 +582,7 @@ export function sampledRailPairSurface(
     a: (u: number) => Vector3,
     b: (u: number) => Vector3,
     closedU: boolean,
+    boxedBy?: { rails: RailPairValue; pad: number },
 ): SurfaceEval {
     // A solve reads the point and the partials at one `u`: the rails' recent reads are kept, so the second costs
     // nothing; a rail read through a half-edge can be a Newton solve each (`patch-intersection`: NIST CTC 02 rc's
@@ -715,10 +602,17 @@ export function sampledRailPairSurface(
         const lo = Math.max(0, u - h), hi = Math.min(1, u + h);
         return f(hi).sub(f(lo)).divideScalar(hi - lo);
     };
-    const rb = (u0: number, u1: number): [Box3, Box3] => [
-        sampledBox((x) => a(x), u0, u1, 0, 0, 8, 1, floor),
-        sampledBox((x) => b(x), u0, u1, 0, 0, 8, 1, floor),
-    ];
+    // Boxed by the rails' values where the caller has them (they read the same points to `pad`), else
+    // from samples: not conservative (https://github.com/commonplace-technologies/kernel/issues/729).
+    const rb = boxedBy
+        ? (u0: number, u1: number): [Box3, Box3] => [
+            padBox(railBox(boxedBy.rails.railA, u0, u1), boxedBy.pad + floor),
+            padBox(railBox(boxedBy.rails.railB, u0, u1), boxedBy.pad + floor),
+        ]
+        : (u0: number, u1: number): [Box3, Box3] => [
+            sampledBox((x) => a(x), u0, u1, 0, 0, 8, 1, floor),
+            sampledBox((x) => b(x), u0, u1, 0, 0, 8, 1, floor),
+        ];
     return {
         u0: 0, u1: 1, v0: 0, v1: 1, closedU,
         point,
@@ -899,7 +793,9 @@ export function offsetSurface(base: SurfaceEval, d: number): SurfaceEval {
         const p = base.point(u, v);
         return len > 0 ? p.addScaledVector(n, d / len) : p;
     };
-    return sampledSurface(point, base, { closedU: base.closedU });
+    // The base's own box and its normal's, where it has them; else from samples (not conservative).
+    const box = base.offsetBox ? (a0: number, a1: number, b0: number, b1: number) => base.offsetBox!(a0, a1, b0, b1, d) : undefined;
+    return sampledSurface(point, base, { closedU: base.closedU, box });
 }
 
 // ─── Newton on C(t) − S(u, v) ────────────────────────────────────────
