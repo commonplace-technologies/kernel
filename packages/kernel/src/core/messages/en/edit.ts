@@ -179,7 +179,7 @@ export const EDIT_EN = {
         params: { id: 'id' },
     },
     'shared-edge#mirror': {
-        message: 'An edge of these bodies is shared by three or more faces, so they cannot be turned over.',
+        message: 'An edge of these bodies is shared by three or more faces, so they cannot be mirrored.',
     },
     'same-operand#insert': {
         message: 'A model cannot be inserted into itself.',
