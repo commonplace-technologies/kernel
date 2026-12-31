@@ -133,7 +133,6 @@ export type {
     DevelopRailParams,
     DevelopTangentParams,
     DevelopValue,
-    DrawArcAboutParams,
     DrawArcCenterRadiusParams,
     DrawArcParams,
     DrawArcTwoPointParams,

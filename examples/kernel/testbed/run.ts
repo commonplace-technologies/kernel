@@ -109,7 +109,7 @@ async function lineOffset(): Promise<number> {
  * `transformEntities`. `draw.*` names are the members of `kernel.draw`.
  */
 export const TRACED_VERBS = [
-    'draw.line', 'draw.rectangle', 'draw.points', 'draw.circle', 'draw.ellipse', 'draw.arc', 'draw.arcAbout', 'draw.arcTwoPoint',
+    'draw.line', 'draw.rectangle', 'draw.points', 'draw.circle', 'draw.ellipse', 'draw.arc', 'draw.arcTwoPoint',
     'draw.arcCenterRadius', 'draw.curve', 'draw.cuboid', 'loft', 'revolve', 'skin', 'sweep', 'imprint', 'merge', 'unite',
     'subtract', 'intersect', 'move', 'offset', 'develop', 'regrain', 'markCrease', 'fold', 'layOutNet', 'foldUpNet',
     'fillet', 'patch', 'transformEntities',

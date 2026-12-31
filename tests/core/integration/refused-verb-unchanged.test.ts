@@ -64,7 +64,6 @@ const CASES: { verb: string; why: string; params: (s: Scene) => unknown }[] = [
     { verb: 'draw.ellipse', why: 'an axis of length zero', params: () => ({ center: [2, 1.5, 2], axis: [0, 0, 0], secondRadius: 0.5, normal: [0, 0, 1] }) },
     { verb: 'draw.arc', why: 'three points in a line', params: () => ({ start: [0, 0, 2], through: [1, 0, 2], end: [2, 0, 2] }) },
     { verb: 'draw.arcTwoPoint', why: 'its ends in one place', params: () => ({ start: [1, 1, 2], end: [1, 1, 2], bulge: [0, 1, 0] }) },
-    { verb: 'draw.arcAbout', why: 'its start on its center', params: () => ({ center: [1, 1, 2], start: [1, 1, 2], sweepDegrees: 90 }) },
     { verb: 'draw.arcCenterRadius', why: 'its start on its center', params: () => ({ center: [1, 1, 2], start: [1, 1, 2], sweepDegrees: 90 }) },
     { verb: 'draw.curve', why: 'every control in one place', params: () => ({ controls: [[1, 1, 2], [1, 1, 2], [1, 1, 2], [1, 1, 2]] }) },
     { verb: 'draw.cuboid', why: 'height zero', params: () => ({ base: { kind: 'rectangle', corners: [[5, 0, 0], [6, 0, 0], [6, 1, 0], [5, 1, 0]] }, height: 0 }) },

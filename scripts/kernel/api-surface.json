@@ -228,7 +228,6 @@
     "packages/kernel/src/kernel/experimental.ts DevelopRailParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts DevelopTangentParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts DevelopValue": "experimental packages/kernel/src/core/verbTypes.ts",
-    "packages/kernel/src/kernel/experimental.ts DrawArcAboutParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts DrawArcCenterRadiusParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts DrawArcParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts DrawArcTwoPointParams": "experimental packages/kernel/src/core/verbTypes.ts",

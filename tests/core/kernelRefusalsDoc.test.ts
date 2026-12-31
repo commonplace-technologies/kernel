@@ -40,7 +40,7 @@ describe('docs/kernel/REFUSALS.md: each verb\'s own codes', () => {
         // added to the kernel and not here.
         const names = {
             'draw.line': true, 'draw.rectangle': true, 'draw.points': true, 'draw.circle': true,
-            'draw.ellipse': true, 'draw.arc': true, 'draw.arcTwoPoint': true, 'draw.arcAbout': true, 'draw.arcCenterRadius': true,
+            'draw.ellipse': true, 'draw.arc': true, 'draw.arcTwoPoint': true, 'draw.arcCenterRadius': true,
             'draw.curve': true, 'draw.cuboid': true, loft: true, revolve: true, skin: true, sweep: true,
             imprint: true, merge: true, erase: true, unite: true, subtract: true, intersect: true, move: true, transformEntities: true,
             offset: true, develop: true, regrain: true, markCrease: true, fold: true, foldCurvedCrease: true, foldLayers: true, layOutNet: true,
