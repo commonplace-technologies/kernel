@@ -279,6 +279,15 @@ export function facesThePushSwept(mesh: HalfEdgeMesh, faceId: string, startBox: 
 }
 
 /**
+ * The faces, of any shell, that meet what a push by `distance` of a face in
+ * `startBox` can have swept, for one whose pushed face a join left no id of.
+ * @internal
+ */
+export function facesNearPush(mesh: HalfEdgeMesh, startBox: Box3, distance: number): Set<string> {
+    return new Set(facesMeetingBox(mesh, startBox.clone().expandByScalar(Math.abs(distance))).map((f) => f.id));
+}
+
+/**
  * The faces of the open sheet holding `faceId` that meet what its push
  * swept, as {@link facesThePushSwept} reads them for a closed shell.
  * `null` when the shell holding the face is closed.

@@ -312,7 +312,7 @@ export class RimSampler {
             const sig = railPairSignature(face.surface.rails);
             frame = this.railFrameByRails.get(sig);
             if (!frame) {
-                const N = this.rule.railColumns(face.surface.rails);
+                const N = this.rule.railColumns(face.surface.rails, this.mesh);
                 // Cut into rows where the surface does not unroll, at the
                 // budget the strips' rows hold ({@link rowsOf}).
                 frame = planRailFrame(
@@ -346,7 +346,7 @@ export class RimSampler {
         const edges = tdRailEdges(this.mesh, face);
         const N = edges
             ? this.countOf(edges[0])
-            : this.rule.railColumns(rails);
+            : this.rule.railColumns(rails, this.mesh);
         const pts: Vector3[] = [];
         for (const he of this.mesh.getFaceEdges(face, 'outer')) {
             const s = this.polylineOf(he);

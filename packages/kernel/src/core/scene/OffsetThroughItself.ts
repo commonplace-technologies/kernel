@@ -29,8 +29,8 @@ import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { turnedEndSweep } from '../half-edge/ClosedBandPastReach';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
-import { facesThePushSwept, putSolidsBack, sheetFacesThePushSwept } from '../half-edge/PushJoinsSolids';
-import { facesMeetImplOrNull, type FacesFilled, type FacesMet } from '../half-edge/FacesMeetCore';
+import { facesNearPush, facesThePushSwept, putSolidsBack, sheetFacesThePushSwept } from '../half-edge/PushJoinsSolids';
+import { facesMeetImplOrNull, type FacesFilled, type FacesMeetImpl, type FacesMet } from '../half-edge/FacesMeetCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
@@ -87,6 +87,7 @@ export function pushThroughItself(
     laid?: string,
 ): ThroughItself {
     const meet = facesMeetImplOrNull();
+    if (meet && !laid && !mesh.faces.has(topId)) return joinedThroughItself(mesh, input, startBox, meet);
     const swept = facesThePushSwept(mesh, topId, startBox);
     if (laid && !(meet && swept)) return invalidPush(mesh, input, laid);
     if (!meet) return { kind: 'clear' };
@@ -157,6 +158,24 @@ export function pushThroughItself(
     }
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
     return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
+}
+
+/**
+ * A push that joined its slab to the solid already, the pushed face's id gone with it: refused where the join left faces
+ * passing through each other. The slab's side stands within the file's own error of the face beside it (ABC 0007 00072680:
+ * a face 2 microns off its plane), too close to say on which side of it, and joining it again would say the same.
+ */
+function joinedThroughItself(mesh: HalfEdgeMesh, input: FaceOffsetInput, startBox: Box3, meet: FacesMeetImpl): ThroughItself {
+    const crossings = meet.checkFacesMeet(mesh, { faces: facesNearPush(mesh, startBox, input.distance) });
+    if (crossings.length === 0) return { kind: 'clear' };
+    const after = snapshotForRestore(mesh);
+    restoreStart(mesh, input.startState);
+    // Faces that crossed before the push: not this push's doing.
+    if (meet.checkFacesMeet(mesh, { faces: facesNearPush(mesh, startBox, input.distance) }).length === 0) {
+        return { kind: 'refused', code: 'meets-wall', message: sentences(say('meets-wall#fuse', { beside: 'face' })), detail: `(${crossings[0]})` };
+    }
+    restoreStart(mesh, after);
+    return { kind: 'clear' };
 }
 
 /** The mesh at its start again, and the push refused for the invalid result `errors` tell of. */
