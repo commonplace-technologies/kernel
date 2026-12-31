@@ -19,6 +19,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMes
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { faceFrame } from '../half-edge/PlaneResolveFrames';
 import { pointOnArc } from '../math/ArcMath';
+import { ringIsSimple } from '../half-edge/UvRingSimple';
 import * as libm from '../math/fdlibm';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { Vector3 } from '../math/linear';
@@ -78,10 +79,11 @@ function windingOf(corners: readonly Vector3[], axis: Vector3): number {
 /** The prism from `from` to `to` along `axis` on an outline about `center` that winds `wound` about it. */
 function prismOn(outline: readonly Stretch[], wound: number, center: Vector3, axis: Vector3, from: number, to: number): HalfEdgeMesh | null {
     const foot = center.clone().addScaledVector(axis, from);
-    // The shell reads its winding off the corners alone, so a long arc is split until they wind as the outline does.
+    // The shell reads its winding off the corners alone, so a long arc is split until they wind as the outline does and no chord crosses another.
+    const u = outline[0].at.clone().divideScalar(outline[0].at.lengthSq()), v = axis.clone().cross(u);
     for (let pieces = 1; pieces <= MOST_PIECES; pieces++) {
         const cut = cutArcs(outline, axis, pieces);
-        if (windingOf(cut.map((s) => s.at), axis) !== wound) continue;
+        if (windingOf(cut.map((s) => s.at), axis) !== wound || !ringIsSimple(cut.map(({ at }) => [at.dot(u), at.dot(v)] as const))) continue;
         const placed = cut.map((s) => s.at.clone().add(foot)), solid = new HalfEdgeMesh();
         addCurvedPolygonPrismShell(solid, placed, cut.map(({ way, about }, i) => (way === 0 ? { type: 'line' } : arcJSON(foot.clone().add(about ?? new Vector3()), axis, placed[i], placed[(i + 1) % placed.length], way > 0 ? 1 : -1))), wound * (to - from));
         return solid;
@@ -90,24 +92,32 @@ function prismOn(outline: readonly Stretch[], wound: number, center: Vector3, ax
 }
 
 /**
- * The piece made smaller until it stands square on a side, then moved straight on along it: its corners and its axis, `past`
- * how far the push goes beyond the axis it began about (less than nothing). `null` where it stood so from the start (a slot's
- * end, which only slides) or its sides run through the axis, or leaves its other side.
+ * The piece made smaller until it stands square on a side, then moved straight on along it, into the part: its corners and its
+ * axis, `past` how far the push goes beyond the axis it began about (less than nothing). Square on both sides at once it stays
+ * so: between sides that part it grows as it goes, between sides that meet it shrinks to nothing (`endsAt`, how far beyond that
+ * axis), its middle moving by the push. `null` where it stood so from the start (a
+ * slot's end, which only slides) or its sides run through the axis, or leaves its other side.
  */
-function straightOn(a: Side, b: Side, past: number): { readonly a: Vector3; readonly b: Vector3; readonly about: Vector3 } | null {
+function straightOn(a: Side, b: Side, past: number): { readonly a: Vector3; readonly b: Vector3; readonly about: Vector3 } | { readonly endsAt: number } | null {
     const [fa, fb] = [a, b].map((s) => s.at.clone().addScaledVector(s.along, -s.at.dot(s.along)));
-    const [near, far, first, other] = fa.length() >= fb.length() ? [a, b, fa, fb] : [b, a, fb, fa], radius = first.length();
-    const way = first.clone().sub(near.at);
-    if (way.length() <= TOLERANCES.planeResolveAgreement * radius || radius <= TOLERANCES.planeResolveAgreement * near.at.length()) return null;
-    const about = way.setLength(past + radius), onOther = far.at.clone().sub(about);
-    const both = Math.abs(other.length() - radius) <= TOLERANCES.planeResolveAgreement * radius;
-    const end = both ? other.clone().addScaledVector(far.along, about.dot(far.along)) : cornerAt({ at: onOther, along: far.along }, radius)?.add(about);
-    const start = first.clone().add(about);
+    const [near, far, first, other] = fa.length() >= fb.length() ? [a, b, fa, fb] : [b, a, fb, fa], radius = first.length(), on = past + radius;
+    if (first.distanceTo(near.at) <= TOLERANCES.planeResolveAgreement * radius || radius <= TOLERANCES.planeResolveAgreement * near.at.length()) return null;
+    if (Math.abs(other.length() - radius) <= TOLERANCES.planeResolveAgreement * radius) {
+        const into = a.along.clone().add(b.along).negate();
+        if (into.length() <= TOLERANCES.planeResolveAgreement) return null;
+        // How much of a step toward each side's foot the way in goes: the circle that touches both grows by it, less than nothing.
+        const toward = into.normalize().dot(first) / radius, step = on / (1 + toward), size = 1 - step * toward / radius;
+        const about = into.multiplyScalar(step);
+        // Within the tolerance of where they meet nothing of it is left.
+        return size > APPROXIMATION_REL ? { a: fa.multiplyScalar(size).add(about), b: fb.multiplyScalar(size).add(about), about } : { endsAt: radius / toward };
+    }
+    const about = near.along.clone().multiplyScalar(-on);
+    const end = cornerAt({ at: far.at.clone().sub(about), along: far.along }, radius)?.add(about), start = first.clone().add(about);
     return end ? (near === a ? { a: start, b: end, about } : { a: end, b: start, about }) : null;
 }
 
-/** What a push sweeps: one prism, less another; `ends` where its two sides have met. */
-interface Swept { readonly solid: HalfEdgeMesh | null; readonly less?: HalfEdgeMesh | null; readonly ends: boolean }
+/** What a push sweeps: one prism, less another; `ends` where its two sides have met, `on` where it goes straight on into its part. */
+interface Swept { readonly solid: HalfEdgeMesh | null; readonly less?: HalfEdgeMesh | null; readonly ends: boolean; readonly on?: boolean }
 
 /**
  * What the piece `face` sweeps pushed by `distance`, or how far it can go (signed) where it narrows to nothing before;
@@ -128,7 +138,7 @@ function sweptPiece(mesh: HalfEdgeMesh, face: Face, distance: number): Swept | {
     if (Math.abs(wall.slope) * long > APPROXIMATION_REL * wall.radius) return null;
     const center = wall.base.clone().addScaledVector(axis, rim.vertex.position.clone().sub(wall.base).dot(axis));
     const sideOf = (h: HalfEdge, edge: HalfEdge, n: Vector3): Side => {
-        const at = h.vertex.position.clone().sub(center), along = axis.clone().cross(n).normalize(), from = h.vertex.position.dot(along);
+        const off = h.vertex.position.clone().sub(center), at = off.addScaledVector(axis, -off.dot(axis)), along = axis.clone().cross(n).normalize(), from = h.vertex.position.dot(along);
         const far = mesh.getFaceVertices(edge.twin!.face!, 'outer').map((v) => v.position.dot(along) - from).reduce((p, q) => (Math.abs(q) > Math.abs(p) ? q : p), 0);
         return { at, along: far > 0 ? along.negate() : along };
     };
@@ -160,10 +170,23 @@ function sweptPiece(mesh: HalfEdgeMesh, face: Face, distance: number): Swept | {
     // Out along one side, over about the axis, and back along the other.
     const [ta, tb] = [cornerAt(a, radius), cornerAt(b, radius)];
     if (!ta || !tb) {
-        const back = Math.abs(turnTo(a.at, b.at, turn, axis)) < Math.PI ? straightOn(a, b, Math.abs(distance) - wall.radius) : null;
-        return back && { solid: prismOn([...was, { at: back.b, way: -turn, about: back.about }, { at: back.a, way: 0 }], turn, center, axis, 0, long), ends: false };
+        const back = straightOn(a, b, Math.abs(distance) - wall.radius);
+        if (back && 'endsAt' in back) {
+            const reach = wall.radius + back.endsAt, lands = !!meet && Math.abs(Math.abs(distance) - reach) <= APPROXIMATION_REL * reach;
+            return lands ? { solid: prismOn([...was, { at: meet, way: 0 }], turn, center, axis, 0, long), ends: true, on: true } : { meetAt: -wall.front * reach };
+        }
+        return back && { solid: prismOn([...was, { at: back.b, way: -turn, about: back.about }, { at: back.a, way: 0 }], turn, center, axis, 0, long), ends: false, on: true };
     }
     return { solid: prismOn([...was, { at: tb, way: -turn }, { at: ta, way: 0 }], radius > wall.radius ? -turn : turn, center, axis, 0, long), ends: false };
+}
+
+/**
+ * Does the piece `face`, pushed by `distance`, go past where it stands square on its sides, straight on into its part?
+ * @internal
+ */
+export function goesStraightOn(mesh: HalfEdgeMesh, face: Face, distance: number): boolean {
+    const swept = sweptPiece(mesh, face, distance);
+    return !!swept && ('meetAt' in swept || (!!swept.on && !!swept.solid));
 }
 
 /**
@@ -182,5 +205,7 @@ export function pushRoundPiecePast(mesh: HalfEdgeMesh, face: Face, distance: num
     const { solid, less, ends } = swept, drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
     if ((narrows && !ends) || !drill || !solid || less === null) return null;
     if (less && drill.carveCutterExactly(solid, less) !== null) return null;
-    return (distance < 0 ? drill.carveCutterExactly(mesh, solid) : drill.fuseSolidExactly(mesh, solid)) === null ? 'done' : null;
+    const why = distance < 0 ? drill.carveCutterExactly(mesh, solid) : drill.fuseSolidExactly(mesh, solid);
+    if (why?.emptied && ends) mesh.deleteEntities(new Set([...mesh.faces.keys(), ...mesh.halfEdges.keys(), ...mesh.vertices.keys()]));
+    return why === null || (why.emptied && ends) ? 'done' : null;
 }

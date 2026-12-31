@@ -148,6 +148,19 @@ describe('a round wall longer than a half turn, or just that long, pulled out', 
     });
 });
 
+describe('a hub on a handle narrower than it, pushed in (ABC-0007 00071269)', () => {
+    // A hub of radius 3 about the origin; the handle's sides are at x = ±(1 + k·y), up to y = 12.
+    const cases = [0, 1 / 10].flatMap((k) => [1, 1.9, 2.1, 2.9, 3, 3.1, 6, 11].map((d) => [k, d] as const));
+    it.each(cases)('sides that open by %s, by %s: its round end shrinks to touch both sides, then goes straight on', async (k, d) => {
+        const sq = 1 + k * k, y = (-k + Math.sqrt(9 * sq - 1)) / sq, x = 1 + k * y;
+        const mesh = prism([[x, y], [1 + 12 * k, 12], [-1 - 12 * k, 12], [-x, y, [0, 0, 1]]], 1);
+        const lean = k / Math.sqrt(sq), foot = 1 / Math.sqrt(sq), on = Math.max(0, d - 3 + foot);
+        const up = on / (1 - lean), r = on > 0 ? foot + up * lean : 3 - d, corner = on > 0 ? up - r * lean : (-k + Math.sqrt(r * r * sq - 1)) / sq;
+        const area = integral((t) => 2 * (t > corner ? 1 + k * t : Math.sqrt(Math.max(0, r * r - (t - up) ** 2))), up - r, 12);
+        expect(await pushed(mesh, round(mesh), -d)).toBeCloseTo(area, 5);
+    });
+});
+
 describe('the round end of a slot with parallel sides, pushed in', () => {
     // It meets both sides smoothly at x = 4; the plate ends at 10, which it touches at 5 and leaves whole past 5.09.
     it.each([[0.5], [4.9], [5.05], [5.5], [7]])('by %s moves about its own axis, and out through the plate\'s edge', async (d) => {

@@ -25,6 +25,7 @@ import { patchOnCylinder } from '../half-edge/CylinderWallSweep';
 import { densifiedLoop } from '../half-edge/FaceRegionLoop';
 import { foldsAlong, shiftDirection } from '../half-edge/FreeformShift';
 import { newellNormal } from '../half-edge/ShortCurvedLoop';
+import { goesStraightOn } from './RoundPiecePast';
 
 /**
  * A rod's wall: the axis of its cylinder (unit), a point on it, and the radius.
@@ -46,7 +47,8 @@ export interface RodWall {
  * pointer), and the push is square to it. `atAxis` when
  * the push is the radius, within the approximation tolerance of it (the
  * push stops at the axis); else the push is past it. `null` when the push
- * stops short of the axis, or `face` is no such wall.
+ * stops short of the axis, or `face` is no such wall, or goes straight on
+ * into its part before it gets there (a hub on a handle: `RoundPiecePast`).
  * @internal
  */
 export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): (RodWall & { atAxis: boolean }) | null {
@@ -55,6 +57,7 @@ export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number
     if (!rod || !(endsOnItsAxis(mesh, face, rod) || pastHalfTurn(mesh, face, rod))) return null;
     const near = APPROXIMATION_REL * rod.radius;
     if (-distance < rod.radius - near) return null;
+    if (!endsOnItsAxis(mesh, face, rod) && goesStraightOn(mesh, face, distance)) return null;
     return { ...rod, atAxis: -distance <= rod.radius + near };
 }
 
