@@ -16,7 +16,7 @@ import type {
     FilletParams, ImprintParams, LoftParams, MergeParams, MoveParams, InsertParams, OffsetParams, PatchParams, RegrainParams, RevolveParams, SkinParams, SweepParams,
     TransformEntitiesParams,
 } from './verbTypes';
-import { drawArc, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc, type DrawCenterRadiusArcInput } from './verbs/arcVerb';
+import { drawArc, drawArcParams, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc, type DrawCenterRadiusArcInput } from './verbs/arcVerb';
 import { intersect as intersectImpl, move as moveImpl, subtract as subtractImpl, unite as uniteImpl } from './verbs/combineVerb';
 import { bicubicPatch, type BicubicPatchParams } from './verbs/bicubicPatchVerb';
 import { drawCircle, drawEllipse } from './verbs/circleVerb';
@@ -97,8 +97,9 @@ export function drawArcAboutCenter(ctx: MeshVerbContextImpl, params: DrawCenterR
  * @internal
  */
 export function drawArcEitherShape(ctx: MeshVerbContextImpl, params: DrawArcParams, run?: VerbRunOptions) {
-    if (params !== null && typeof params === 'object' && 'center' in params) return drawArcAboutCenter(ctx, params as DrawCenterRadiusArcInput, run);
-    return drawArc(ctx, params as Parameters<typeof drawArc>[1], run);
+    if (params !== null && typeof params === 'object' && params.center !== undefined) return drawArcAboutCenter(ctx, params as DrawCenterRadiusArcInput, run);
+    const parsed = drawArcParams.safeParse(params);
+    return parsed.success ? drawArc(ctx, parsed.data, run) : invalidOperands<DrawArcValue>(parsed.error.issues);
 }
 
 /** Each verb's own refusal codes, by the name {@link canRun} takes. */
