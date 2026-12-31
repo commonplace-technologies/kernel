@@ -16,7 +16,7 @@
 import { z } from 'zod';
 import type { KernelVerbName } from './kernelCanRun';
 import { meshOrNull } from './half-edge/ModelTable';
-import { drawArcParams, drawCenterRadiusArcParams, drawTwoPointArcParams } from './verbs/arcVerb';
+import { drawArcEitherParams, drawCenterRadiusArcParams, drawTwoPointArcParams } from './verbs/arcVerb';
 import { bicubicPatchParams } from './verbs/bicubicPatchVerb';
 import { drawCircleParams, drawEllipseParams } from './verbs/circleVerb';
 import { cuboidParams } from './verbs/cuboidVerb';
@@ -94,7 +94,7 @@ export const VERB_OPERANDS = {
     'draw.points': drawPointsOperands,
     'draw.circle': drawCircleParams,
     'draw.ellipse': drawEllipseParams,
-    'draw.arc': drawArcParams,
+    'draw.arc': drawArcEitherParams,
     'draw.arcTwoPoint': drawTwoPointArcParams,
     'draw.arcCenterRadius': drawCenterRadiusArcParams,
     'draw.curve': drawCurveParams,

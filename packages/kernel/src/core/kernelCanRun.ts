@@ -11,12 +11,12 @@ import type { FoldParams, FoldUpNetParams, LayOutNetParams, MarkCreaseParams } f
 import type { FoldCurvedCreaseParams } from './kernelCurvedFold';
 import type { FoldLayersParams } from './kernelLayerFold';
 import type {
-    CombineParams, DevelopParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawCircleParams, DrawCuboidParams,
+    CombineParams, DevelopParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawArcValue, DrawCircleParams, DrawCuboidParams,
     DrawCurveParams, DrawEllipseParams, DrawLineParams, DrawPointsParams, DrawRectangleParams, FilletCornerParams, FilletEdgeParams,
     FilletParams, ImprintParams, LoftParams, MergeParams, MoveParams, InsertParams, OffsetParams, PatchParams, RegrainParams, RevolveParams, SkinParams, SweepParams,
     TransformEntitiesParams,
 } from './verbTypes';
-import { drawArc, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc, type DrawCenterRadiusArcInput } from './verbs/arcVerb';
+import { drawArc, drawArcParams, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc, type DrawCenterRadiusArcInput } from './verbs/arcVerb';
 import { intersect as intersectImpl, move as moveImpl, subtract as subtractImpl, unite as uniteImpl } from './verbs/combineVerb';
 import { bicubicPatch, type BicubicPatchParams } from './verbs/bicubicPatchVerb';
 import { drawCircle, drawEllipse } from './verbs/circleVerb';
@@ -79,6 +79,27 @@ export function invalidOperands<T>(issues: readonly { message: string }[]): Prom
     const none = () => ({ vertices: [], halfEdges: [], faces: [] });
     const message = issues.map((i) => i.message).join(' ');
     return Promise.resolve({ ok: false, error: { code: 'invalid-operands', message, kind: 'operands' }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [], bodies: [] } });
+}
+
+/**
+ * `draw.arc` about a center (and `draw.arcCenterRadius`, its earlier
+ * name): the operands checked, then the arc drawn.
+ * @internal
+ */
+export function drawArcAboutCenter(ctx: MeshVerbContextImpl, params: DrawCenterRadiusArcInput, run?: VerbRunOptions) {
+    const parsed = drawCenterRadiusArcParams.safeParse(params);
+    return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands<DrawArcValue>(parsed.error.issues);
+}
+
+/**
+ * `draw.arc`, either shape: about a center when the operands name a
+ * `center`, else through three points.
+ * @internal
+ */
+export function drawArcEitherShape(ctx: MeshVerbContextImpl, params: DrawArcParams, run?: VerbRunOptions) {
+    if (params !== null && typeof params === 'object' && params.center !== undefined) return drawArcAboutCenter(ctx, params as DrawCenterRadiusArcInput, run);
+    const parsed = drawArcParams.safeParse(params);
+    return parsed.success ? drawArc(ctx, parsed.data, run) : invalidOperands<DrawArcValue>(parsed.error.issues);
 }
 
 /** Each verb's own refusal codes, by the name {@link canRun} takes. */
@@ -165,12 +186,9 @@ const VERB_CHECKS = {
     'draw.points': drawPoints,
     'draw.circle': drawCircle,
     'draw.ellipse': drawEllipse,
-    'draw.arc': drawArc,
+    'draw.arc': drawArcEitherShape,
     'draw.arcTwoPoint': drawTwoPointArc,
-    'draw.arcCenterRadius': (ctx: MeshVerbContextImpl, params: DrawCenterRadiusArcInput, run?: VerbRunOptions) => {
-        const parsed = drawCenterRadiusArcParams.safeParse(params);
-        return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-    },
+    'draw.arcCenterRadius': drawArcAboutCenter,
     'draw.curve': drawCurve,
     'draw.cuboid': cuboid,
     loft: loftImpl,

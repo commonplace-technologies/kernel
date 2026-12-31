@@ -166,23 +166,33 @@ export interface DrawEllipseParams {
 export type DrawEllipseValue = DrawCircleValue;
 
 /**
- * The operands of `draw.arc`: an arc through three points.
+ * The operands of `draw.arc`, in one of two shapes: an arc through three
+ * points (`start`, `through`, `end`), or an arc about a center (`center`,
+ * `start`, `sweepDegrees`, and `normal` if not +Z). Give one shape's
+ * fields only.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DrawArcParams {
-    /** Where the arc starts. */
+    /** Where the arc starts. About a center, its distance from `center` is the radius, and it lies in the plane square to `normal`. */
     readonly start: Point3;
-    /** A point the arc passes through between its ends. */
-    readonly through: Point3;
-    /** Where the arc ends. */
-    readonly end: Point3;
+    /** Through three points: a point the arc passes through between its ends. */
+    readonly through?: Point3;
+    /** Through three points: where the arc ends. */
+    readonly end?: Point3;
+    /** About a center: the arc's center. */
+    readonly center?: Point3;
+    /** About a center: the arc plane's normal (need not be unit length). Default +Z. */
+    readonly normal?: Point3;
+    /** About a center: the sweep from `start`, in degrees, signed about `normal` (right hand); 0 < |sweepDegrees| < 360. */
+    readonly sweepDegrees?: number;
 }
 
 /**
- * What `draw.arc`, `draw.arcTwoPoint` and `draw.arcCenterRadius` drew.
+ * What `draw.arc` drew (and its earlier names `draw.arcTwoPoint` and
+ * `draw.arcCenterRadius`).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -196,8 +206,8 @@ export interface DrawArcValue {
 }
 
 /**
- * The operands of `draw.arcTwoPoint`: an arc from its chord's two ends and
- * a bulge point.
+ * The operands of `draw.arcTwoPoint`, an earlier name of `draw.arc`: an
+ * arc from its chord's two ends and a bulge point.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -213,8 +223,8 @@ export interface DrawArcTwoPointParams {
 }
 
 /**
- * The operands of `draw.arcCenterRadius`: an arc from its center, a start
- * and a signed sweep.
+ * The operands of `draw.arcCenterRadius`, an earlier name of `draw.arc`
+ * about a center: an arc from its center, a start and a signed sweep.
  *
  * @since 2026-Q4
  * @stability experimental

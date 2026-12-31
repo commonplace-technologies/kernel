@@ -13,7 +13,7 @@ import type { Mutable } from './kernelDryRun';
 import type { VERB_OPERANDS } from './kernelOperands';
 import type * as Pub from './verbTypes';
 import type { offsetParams } from './verbs/offsetVerb';
-import type { DrawArcParams, DrawArcValue, DrawCenterRadiusArcInput, DrawTwoPointArcParams } from './verbs/arcVerb';
+import type { DrawArcEitherParams, DrawArcValue, DrawCenterRadiusArcInput, DrawTwoPointArcParams } from './verbs/arcVerb';
 import type { BicubicPatchParams } from './verbs/bicubicPatchVerb';
 import type { DrawCircleParams, DrawCircleValue, DrawEllipseParams } from './verbs/circleVerb';
 import type { CuboidParams } from './verbs/cuboidVerb';
@@ -45,7 +45,7 @@ describe('kernel API operand types', () => {
         expectTypeOf<Mutable<Pub.DrawPointsParams>>().toEqualTypeOf<DrawPointsOperands>();
         expectTypeOf<Mutable<Pub.DrawCircleParams>>().toEqualTypeOf<DrawCircleParams>();
         expectTypeOf<Mutable<Pub.DrawEllipseParams>>().toEqualTypeOf<DrawEllipseParams>();
-        expectTypeOf<Mutable<Pub.DrawArcParams>>().toEqualTypeOf<DrawArcParams>();
+        expectTypeOf<Mutable<Pub.DrawArcParams>>().toEqualTypeOf<DrawArcEitherParams>();
         expectTypeOf<Mutable<Pub.DrawArcTwoPointParams>>().toEqualTypeOf<DrawTwoPointArcParams>();
         expectTypeOf<Mutable<Pub.DrawArcCenterRadiusParams>>().toEqualTypeOf<DrawCenterRadiusArcInput>();
         expectTypeOf<Mutable<Pub.DrawCurveParams>>().toEqualTypeOf<DrawCurveParams>();
