@@ -187,6 +187,10 @@ export const IMPORT_EN = {
     'unreadable#not-binary-dxf': { message: 'The file is not a binary DXF file.' },
     'unreadable#binary-dxf-truncated': { message: 'The binary DXF file ends inside a value.' },
     'unreadable#no-entities': { message: 'The file has no ENTITIES section, so it is not a DXF drawing.' },
+    'unreadable#too-many-placed': {
+        message: "The drawing's blocks place more than {$count :integer} copies and entities, repeated or nested.",
+        params: { count: 'number' },
+    },
 
     // Mesh files that contradict themselves.
     'damaged#mesh': { message: 'The file contradicts itself.' },

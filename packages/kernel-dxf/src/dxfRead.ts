@@ -183,7 +183,20 @@ interface Context {
     blocks: Map<string, { base: DxfPoint; entities: RawEntity[] }>;
     skipped: Record<string, number>;
     depth: number;
+    /** What blocks have placed so far in this read: each copy of a block, and each entity read inside one. */
+    placed: number;
 }
+/**
+ * The most that blocks may place in one read, copies and the entities in
+ * them together: a guard against a file of a few hundred bytes whose
+ * repeated or nested blocks would place billions.
+ */
+const MAX_BLOCK_PLACED = 2_000_000;
+/** Thrown inside the read when blocks place more than {@link MAX_BLOCK_PLACED}; the read refuses. */
+class TooManyPlaced extends Error {}
+const place = (ctx: Context): void => { if (++ctx.placed > MAX_BLOCK_PLACED) throw new TooManyPlaced(); };
+/** `items` added to the end of `out` one by one: spread into `push`, a long list overflows the call stack. */
+const append = <T>(out: T[], items: readonly T[]): void => { for (const item of items) out.push(item); };
 const skip = (ctx: Context, what: string) => { ctx.skipped[what] = (ctx.skipped[what] ?? 0) + 1; };
 
 /** The longest chain of nested INSERTs followed: deeper is taken for a block that inserts itself. */
@@ -319,6 +332,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
             if (!mo) { skip(ctx, /* internal */ 'INSERT (not in the drawing\'s plane)'); return []; }
             const sx = numOf(e, 41, 1), sy = numOf(e, 42, 1), rot = rad(numOf(e, 50));
             const cols = Math.max(1, numOf(e, 70, 1)), rows = Math.max(1, numOf(e, 71, 1));
+            if (cols * rows > MAX_BLOCK_PLACED) throw new TooManyPlaced();
             const dc = numOf(e, 44), dr = numOf(e, 45);
             const cs = libm.cos(rot), sn = libm.sin(rot);
             const out: DxfEntity[] = [];
@@ -333,8 +347,9 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
                     similar: Math.abs(sx) === Math.abs(sy),
                 };
                 const placed = compose(mo, local);
+                place(ctx);
                 ctx.depth++;
-                out.push(...readEntities(block.entities, placed, layer, ctx));
+                append(out, readEntities(block.entities, placed, layer, ctx));
                 ctx.depth--;
             }
             return out;
@@ -353,7 +368,8 @@ function readEntities(raw: readonly RawEntity[], m: Placement, parentLayer: stri
         if (e.type === 'VERTEX' || e.type === 'SEQEND' || e.type === 'ATTRIB') continue;
         const vertices: RawEntity[] = [];
         if (e.type === 'POLYLINE') for (let j = i + 1; j < raw.length && raw[j].type === 'VERTEX'; j++) vertices.push(raw[j]);
-        out.push(...readEntity(e, vertices, m, parentLayer, ctx));
+        if (ctx.depth > 0) place(ctx);
+        append(out, readEntity(e, vertices, m, parentLayer, ctx));
     }
     return out;
 }
@@ -414,7 +430,7 @@ export function readDxfText(source: string): DxfReadOutcome {
         }
     }
 
-    const ctx: Context = { blocks: new Map(), skipped: {}, depth: 0 };
+    const ctx: Context = { blocks: new Map(), skipped: {}, depth: 0, placed: 0 };
     let current: { name: string; base: DxfPoint; entities: RawEntity[] } | null = null;
     for (const e of split(sections.get('BLOCKS') ?? [])) {
         // A block whose base is not a finite point is not kept: an INSERT of it reads as one of no such block.
@@ -423,6 +439,12 @@ export function readDxfText(source: string): DxfReadOutcome {
         else current?.entities.push(e);
     }
 
-    const entities = readEntities(split(sections.get('ENTITIES')!), IDENTITY, '0', ctx);
+    let entities: DxfEntity[];
+    try {
+        entities = readEntities(split(sections.get('ENTITIES')!), IDENTITY, '0', ctx);
+    } catch (e) {
+        if (!(e instanceof TooManyPlaced)) throw e;
+        return { ok: false, message: sentences(say('unreadable#too-many-placed', { count: MAX_BLOCK_PLACED })) };
+    }
     return { ok: true, drawing: { units, layers, entities }, version, skipped: ctx.skipped };
 }
