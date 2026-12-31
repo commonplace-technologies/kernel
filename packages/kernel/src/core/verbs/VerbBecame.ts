@@ -399,6 +399,9 @@ export function readBodyLines(changes: BodyChanges | null, faces: readonly FaceB
         const a = byId.get(changes.bodyOfFace(line.face) ?? '');
         if (!a) continue;
         for (const f of line.from) {
+            // A tool's face (another solid's, or a cutter body's) does not
+            // join its body to the one it cut.
+            if (line.fromOther?.includes(f)) continue;
             const b = changes.removedFaces.get(f);
             if (b !== undefined) a.from.add(b);
             else if (line.kind === 'made') {

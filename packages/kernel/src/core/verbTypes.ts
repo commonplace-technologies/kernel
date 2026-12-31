@@ -579,9 +579,10 @@ export interface OffsetParams {
 }
 
 /**
- * The operands of `unite`, `subtract` and `intersect`:
- * the other solid, and whether to refuse rather than fall back to the
- * faceted engine (`exactOnly`).
+ * The operands of `unite`, `subtract` and `intersect`: the other solid,
+ * the bodies of the edited model to change (`bodyIds`), for `subtract`
+ * the cutter bodies of the same model (`cutterBodyIds`), and whether to
+ * refuse rather than fall back to the faceted engine (`exactOnly`).
  *
  * @since 2026-Q4
  * @stability experimental

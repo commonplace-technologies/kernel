@@ -259,7 +259,10 @@ export function edgeLineContacts(
  * touches the wall along a line from its foot to halfway up: on the
  * wall, a wire from the rim to nowhere (OCCT boptuc_simple Z2). A loose
  * end where the faces cross is an outline the imprint left unfinished,
- * and is not taken (ABC 62345). Returns the wires' ids, as `b`'s halves
+ * and is not taken (ABC 62345). A wire taken can leave the next along the
+ * touch with a loose end, so they are taken until none is left (fuzz hunt
+ * fb9ff3ce53: a ring's edge along a block's floor, in two wires end to
+ * end). Returns the wires' ids, as `b`'s halves
  * in `partners`, and takes them out of `b`.
  * @internal
  */
@@ -268,15 +271,19 @@ export function takeTouchingStubs(
     keptB: (f: Face) => boolean, tol: number,
 ): Set<string> {
     const out = new Set<string>();
-    const wires: HalfEdge[] = [];
-    for (const pr of partners) {
-        const hb = b.halfEdges.get(pr.b), ha = a.halfEdges.get(pr.a);
-        if (!hb || !ha || !hasLooseEnd(hb)) continue;
-        const fb = faceUnder(b, hb, tol);
-        if (!fb || !((!keptB(fb) && tangentAlong(a, ha, b, fb, hb, tol)) || standsOneSide(a, ha, b, fb, hb) || restsOnFlatFace(a, ha, b, fb, hb, tol))) continue;
-        out.add(pr.b);
-        wires.push(hb);
-    }
-    removeWires(b, wires);
+    // Until none is left: a wire taken can leave the next one along it with a loose end.
+    let wires: HalfEdge[];
+    do {
+        wires = [];
+        for (const pr of partners) {
+            const hb = b.halfEdges.get(pr.b), ha = a.halfEdges.get(pr.a);
+            if (out.has(pr.b) || !hb || !ha || !hasLooseEnd(hb)) continue;
+            const fb = faceUnder(b, hb, tol);
+            if (!fb || !((!keptB(fb) && tangentAlong(a, ha, b, fb, hb, tol)) || standsOneSide(a, ha, b, fb, hb) || restsOnFlatFace(a, ha, b, fb, hb, tol))) continue;
+            out.add(pr.b);
+            wires.push(hb);
+        }
+        removeWires(b, wires);
+    } while (wires.length > 0);
     return out;
 }

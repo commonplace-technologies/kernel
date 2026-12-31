@@ -1,0 +1,101 @@
+# The tests with the kernel set as it ships: self-checks off, so the
+# postcondition gate is on (packages/kernel/src/core/hostEnvironment.ts
+# `KERNEL_SELF_CHECKS`). The test job in ci.yml runs the suite as the
+# kernel's own tests want it, self-checks on and the gate off by default
+# (vitest.config.ts sets CPT_KERNEL_SELF_CHECK=1), so nothing else runs
+# the arrangement an application gets.
+#
+# Nightly, not on every pull request: the whole suite is about 215
+# worker-minutes, and the two settings disagree only where the gate
+# refuses an edit or a self-check would have thrown, which a night's
+# delay finds as well. A test of a self-check itself (a journal oracle, a
+# shadow checkpoint) skips here (`KERNEL_SELF_CHECKS`); a test that edits
+# the mesh by hand and reads something other than the gate turns the gate
+# off itself.
+#
+# A failure is a finding, not a broken build: the night goes red and adds
+# the failed tests to the one open `shipped-settings` issue (opening one
+# if there is none).
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Shipped settings (nightly)
+
+on:
+  schedule:
+    # Daily at 08:00 UTC, before the fuzz soak (12:00 UTC).
+    - cron: '0 8 * * *'
+  # A maintainer can start a run by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shipped-settings
+  cancel-in-progress: false
+
+jobs:
+  test-shard:
+    name: shipped settings shard ${{ matrix.shard }}/6
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Tests, self-checks off
+        run: |
+          npx vitest run --maxWorkers=4 --shard=$SHARD/6 2>&1 | tee shipped-$SHARD.log
+          exit "${PIPESTATUS[0]}"
+        env:
+          CPT_KERNEL_SELF_CHECK: '0'
+          SHARD: ${{ matrix.shard }}
+          NODE_OPTIONS: --max-old-space-size=6144
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shipped-settings-log-${{ matrix.shard }}
+          path: shipped-*.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  report:
+    needs: test-shard
+    if: always() && needs.test-shard.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shipped-settings-log-*
+          merge-multiple: true
+      - name: File the failures on the shipped-settings issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(grep -hE '^ *(FAIL|×)' shipped-*.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-300 | sort -u | head -80)
+          body="Shipped-settings run: $RUN_URL (commit ${GITHUB_SHA:0:7}). The logs are the run's shipped-settings-log artifacts."
+          body+=$'\n\n```\n'"$failed"$'\n```'
+          gh label create shipped-settings --repo "$GITHUB_REPOSITORY" --color D93F0B \
+            --description "A test fails with the kernel set as it ships (self-checks off)" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label shipped-settings --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label shipped-settings \
+              --title "Shipped settings (nightly): tests fail" --body "$body"
+          fi
+      - name: Fail the run
+        run: exit 1

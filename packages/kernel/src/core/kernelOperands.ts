@@ -70,7 +70,9 @@ const mat4 = z.object({
 /** A point or direction: three finite numbers. */
 const point3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 
-const combineParams = z.object({ other: mesh, exactOnly: z.boolean().optional() });
+const bodyIds = z.array(z.string()).min(1);
+const combineParams = z.object({ other: mesh.optional(), bodyIds: bodyIds.optional(), exactOnly: z.boolean().optional() });
+const subtractParams = combineParams.extend({ cutterBodyIds: bodyIds.optional(), keepCutter: z.boolean().optional() });
 
 const transformMove = {
     matrix: mat4,
@@ -109,7 +111,7 @@ export const VERB_OPERANDS = {
     erase: eraseEntitiesParams,
     annotate: annotateParams,
     unite: combineParams,
-    subtract: combineParams,
+    subtract: subtractParams,
     intersect: combineParams,
     move: z.object({ matrix: mat4 }),
     insert: z.object({ other: mesh, matrix: mat4.optional() }),

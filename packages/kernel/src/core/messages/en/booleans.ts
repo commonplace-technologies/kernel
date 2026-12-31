@@ -131,6 +131,31 @@ export const BOOLEANS_EN = {
         detail: 'Try a shorter distance.',
     },
     'push.wall-on-wall': { message: 'That push would lay a wall on the wall beside it.', detail: 'Try a shorter distance.' },
+    // A Boolean on chosen bodies (`bodyIds`, `cutterBodyIds`).
+    'unknown-body': {
+        message: 'There is no body {$id} in the model.',
+        params: { id: 'id' },
+    },
+    'same-operand#bodies': {
+        message: 'A body cannot be both cut and the cutter.',
+    },
+    'invalid-operands#no-tool': {
+        message: 'A Boolean needs another model, cutter bodies or bodies to join.',
+        detail: 'Give `other`, `cutterBodyIds` or `bodyIds`.',
+    },
+    'invalid-operands#two-tools': {
+        message: 'Give the cutter as another model or as bodies of this one, not both.',
+    },
+    'invalid-operands#keep-cutter': {
+        message: '`keepCutter` keeps cutter bodies, and none were named.',
+        detail: 'Name them in `cutterBodyIds`, or leave `keepCutter` out.',
+    },
+    'invalid-operands#no-subject': {
+        message: 'There is no body here for the Boolean to change.',
+    },
+    'invalid-operands#one-body': {
+        message: 'Name at least two bodies to join or meet, or another model to combine them with.',
+    },
     // Drawing on a plane refused (ArrangementRejection).
     'arrangement.damaged-input': { message: 'The geometry on this plane is damaged, so this was not drawn.' },
     'arrangement.internal': { message: 'The faces this makes could not be worked out, so it was not drawn.' },

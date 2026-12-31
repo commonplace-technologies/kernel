@@ -174,10 +174,6 @@ export const EDIT_EN = {
     'not-rigid': {
         message: 'Move takes a rotation and a translation only.',
     },
-    'unknown-body': {
-        message: 'There is no body {$id} in the model.',
-        params: { id: 'id' },
-    },
     'shared-edge#mirror': {
         message: 'An edge of these bodies is shared by three or more faces, so they cannot be mirrored.',
     },

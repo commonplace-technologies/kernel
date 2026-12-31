@@ -168,9 +168,9 @@ holds this table to the code, so it is the list the kernel returns.
 | `imprint` | `unknown-face`, `same-face`, `not-loaded`, `face-not-in-mesh`, `surface-unresolved`, `no-intersection`, `faces-overlap`, `surface-kind-unsupported`, `face-kind-unsupported`, `rails-not-carried`, `off-face`, `outside-face`, `wraps-band`, `band-hosts-features`, `edge-unreadable`, `runs-beside-edge`, `curve-unsplittable`, `on-boundary` |
 | `merge` | `nothing-to-merge` |
 | `erase` | `unknown-entity` |
-| `unite` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
-| `subtract` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
-| `intersect` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
+| `unite` | `same-operand`, `unknown-body`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
+| `subtract` | `same-operand`, `unknown-body`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
+| `intersect` | `same-operand`, `unknown-body`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
 | `move` | `not-rigid` |
 | `transformEntities` | `nothing-to-transform`, `unknown-entity`, `not-affine`, `reflects`, `degenerate-matrix`, `too-far`, `no-change`, `would-stretch`, `face-inverts`, `edge-collapses`, `needs-new-edge`, `ill-conditioned`, `over-constrained`, `curved-neighbor`, `holed-face`, `cannot-fold`, `face-kind-invariant` |
 | `mirror` | `zero-normal`, `unknown-body`, `shared-edge`, `would-stretch` |
