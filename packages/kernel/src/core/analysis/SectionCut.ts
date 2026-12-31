@@ -107,6 +107,14 @@ export interface SectionCutOptions {
      * work. A body with no version is read afresh.
      */
     versions?: readonly unknown[];
+    /**
+     * Keep each face's model with the body between calls (the default).
+     * `false` reads each face through the face model cache every call,
+     * which checks the face's content: for a caller whose versions come
+     * from the change journal, which does not yet see a face's surface
+     * written in place (ADR-120 P2).
+     */
+    keepFaceModels?: boolean;
 }
 
 /**
@@ -438,13 +446,13 @@ function openFacesCross(body: SectionCutBody, prep: BodyPrep, frame: SectionCutF
  * read (and its content key written) once per body version, not once per
  * cut. The same model the face model cache hands out, so the same curves.
  */
-function cutFace(prep: BodyPrep, mesh: HalfEdgeMesh, face: Face, plane: { point: Vector3; normal: Vector3 }): PlaneFaceIntersection {
-    let model = prep.models.get(face.id);
+function cutFace(models: Map<string, FaceModel | string>, mesh: HalfEdgeMesh, face: Face, plane: { point: Vector3; normal: Vector3 }): PlaneFaceIntersection {
+    let model = models.get(face.id);
     if (model === undefined) {
         const len = plane.normal.length();
         if (!(len > 0) || !Number.isFinite(len)) return intersectPlaneFace(plane, face, { faces: mesh.faces });
         model = cachedFaceModel(face, { faces: mesh.faces }, faceModel, true);
-        prep.models.set(face.id, model);
+        models.set(face.id, model);
     }
     if (typeof model === 'string') return intersectPlaneFace(plane, face, { faces: mesh.faces });
     return intersectPlaneFaceModel(plane, model, face.surface.kind);
@@ -455,7 +463,7 @@ function cutFace(prep: BodyPrep, mesh: HalfEdgeMesh, face: Face, plane: { point:
  * oriented, with their rings in the frame. `ok` is false when a face
  * refused or the curves did not close.
  */
-function cutBody(body: SectionCutBody, index: number, prep: BodyPrep, frame: SectionCutFrame, deviation: number | undefined): BodyCut {
+function cutBody(body: SectionCutBody, index: number, prep: BodyPrep, frame: SectionCutFrame, deviation: number | undefined, models: Map<string, FaceModel | string>): BodyCut {
     const out: BodyCut = { ok: true, loops: [], rings: [] };
     const M = body.matrix ?? IDENTITY;
     const mesh = body.mesh;
@@ -477,7 +485,7 @@ function cutBody(body: SectionCutBody, index: number, prep: BodyPrep, frame: Sec
                 const face = mesh.faces.get(id);
                 if (!face || !sphereMayCross(spheres.get(id) ?? null, pl)) continue;
                 SECTION_CUT_STATS.faceSolves++;
-                const res = cutFace(prep, mesh, face, pl);
+                const res = cutFace(models, mesh, face, pl);
                 if (res.kind === 'refused') return { refused: true, coplanar, parts: null, faces };
                 if (res.coplanar) coplanar = true;
                 if (res.curves.length > 0) faces.add(id);
@@ -572,7 +580,7 @@ export function cutSection(
         const prep = bodyPrep(body, opts.versions?.[index], opts.cache);
         let refuse = prep.openFaces.length > 0 && openFacesCross(body, prep, frame);
         if (prep.closed.length > 0) {
-            const cut = cutBody(body, index, prep, frame, opts.deviation);
+            const cut = cutBody(body, index, prep, frame, opts.deviation, opts.keepFaceModels === false ? new Map() : prep.models);
             if (!cut.ok) refuse = true;
             loops.push(...cut.loops);
             rings.push(...cut.rings);

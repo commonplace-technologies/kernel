@@ -24,6 +24,7 @@ import {
     patch,
     query,
     revolve,
+    section,
     skin,
     subtract,
     sweep,
@@ -446,6 +447,45 @@ export function buildTools(session: Session): ToolDefinition[] {
                     bounds: boundsOf(found),
                     valid: check.ok,
                     problems: check.problems.slice(0, 10).map((p) => p.message),
+                    units: scene.units,
+                });
+            },
+        }),
+        defineTool({
+            name: 'section',
+            title: 'Cut a section',
+            description: 'Where a plane cuts the models: a plan (normal [0, 0, 1], looking down) or a section, without changing anything. '
+                + 'Returns the areas to fill, each an outline and its holes as points in the plane (u across, v up the page, '
+                + 'as frame says), its exact area and the faces its outline runs along; and lines where the plane crosses '
+                + 'an open sheet. A plane lying on a face gives the area just behind it.',
+            input: z.object({
+                origin: vec3.describe('A point on the plane.'),
+                normal: vec3.describe('The plane\'s normal, toward the viewer: [0, 0, 1] for a plan.'),
+                models: z.array(z.string()).optional().describe('Only these models. Default all.'),
+                within: z.object({
+                    u: z.tuple([z.number(), z.number()]).optional().describe('The range of u to keep, lower first.'),
+                    v: z.tuple([z.number(), z.number()]).optional().describe('The range of v to keep, lower first.'),
+                }).optional().describe('Keep only this strip of the plane.'),
+            }),
+            readOnly: true,
+            run: async ({ origin, normal, models, within }) => {
+                if (!normal.some((x) => x !== 0)) return refuse('invalid-operands', 'The plane\'s normal is zero.', 'operands');
+                const chosen = scene.list().filter((b) => !models || models.includes(b.name));
+                const s = section(chosen.map((b) => ({ model: b.model })), { origin, normal }, within ? { within } : {});
+                const pts = (p: readonly (readonly [number, number])[]) => p.map(([u, v]) => [round(u), round(v)]);
+                const regions = s.regions.map((r) => ({
+                    model: chosen[r.body].name,
+                    area: round(r.area),
+                    outline: pts(r.outline.points),
+                    holes: r.holes.map((h) => pts(h.points)),
+                    faceIds: [...new Set(r.outline.pieces.map((p) => p.faceId))],
+                }));
+                const traces = s.traces.map((t) => ({ model: chosen[t.body].name, points: pts(t.points), faceIds: t.pieces.map((p) => p.faceId) }));
+                const total = s.regions.reduce((a, r) => a + r.area, 0);
+                return okResult(`${regions.length} area(s) to fill, ${round(total)} in all${traces.length ? `, and ${traces.length} line(s) across open sheets` : ''}.`, {
+                    frame: { origin: roundV(s.frame.origin), normal: roundV(s.frame.normal), uAxis: roundV(s.frame.uAxis), vAxis: roundV(s.frame.vAxis) },
+                    regions,
+                    traces,
                     units: scene.units,
                 });
             },

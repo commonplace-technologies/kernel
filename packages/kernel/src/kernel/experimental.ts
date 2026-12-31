@@ -185,6 +185,8 @@ export type {
 } from '../core/verbTypes';
 export { foldMechanism } from '../core/foldApi';
 export type { FoldClosureLoop, FoldMechanism, FoldMechanismCrease, FoldMechanismOptions } from '../core/foldApi';
+export { section } from '../core/sectionApi';
+export type { Section, SectionFrame, SectionLoop, SectionOptions, SectionPiece, SectionPlane, SectionRegion, SectionStrip, SectionTrace } from '../core/sectionApi';
 export { paperPagesPdf, viewDrawing, viewStyles } from '../core/viewApi';
 // Earlier spellings of the paper writers, deprecated (scripts/kernel/deprecations.json).
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';

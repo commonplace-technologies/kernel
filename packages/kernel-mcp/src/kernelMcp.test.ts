@@ -109,6 +109,20 @@ describe('kernel MCP server', () => {
         expect(m.volume).toBeCloseTo(12 - Math.PI * 0.16, 3);
     });
 
+    it('cuts a plan through the box with its hole: one area with a round hole, nothing changed', async () => {
+        const plan = await ok('section', { origin: [0, 0, 0.5], normal: [0, 0, 1] });
+        expect(plan.frame.uAxis).toEqual([1, 0, 0]);
+        expect(plan.regions).toHaveLength(1);
+        expect(plan.regions[0].model).toBe('main');
+        expect(plan.regions[0].holes).toHaveLength(1);
+        expect(plan.regions[0].area).toBeCloseTo(12 - Math.PI * 0.16, 6);
+        expect(plan.traces).toEqual([]);
+        expect((await ok('section', { origin: [0, 0, 5], normal: [0, 0, 1] })).regions).toEqual([]);
+        const zero = await call('section', { origin: [0, 0, 0], normal: [0, 0, 0] });
+        expect(zero.isError).toBe(true);
+        expect(zero.data.code).toBe('invalid-operands');
+    });
+
     it('subtracts a cutter model, keeps the cutter, and undoes and redoes it', async () => {
         await ok('make_cylinder', { model: 'cutter', center: [3, 1.5, -1], radius: 0.5, height: 3 });
         const asked = await ok('subtract', { model: 'main', other: 'cutter', dryRun: true });
