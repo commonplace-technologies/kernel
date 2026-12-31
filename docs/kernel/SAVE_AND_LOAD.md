@@ -81,9 +81,9 @@ read in part.
 ## Tolerances
 
 A model is made under a weld: two points closer than it are one point.
-`saveModel` records the weld the host set (`toleranceContext.linear`, set
-by hand or scaled from the model's size) and the two ratios a host may
-tune (`toleranceSettings()`), so a model welded at 0.4 mm on a 300 m site
+`saveModel` records the model's weld (set with `configureTolerances(model, …)`,
+by hand or scaled from the model's size) and its two ratios
+(`toleranceSettings(model)`), so a model welded at 0.4 mm on a 300 m site
 reopens welded at 0.4 mm, not at whatever the opening program would
 derive.
 
@@ -93,21 +93,25 @@ derive.
 | `linearRatio` | The weld ratio (`ToleranceSettings.linearRatio`). |
 | `planarityRatio` | The face-planarity ratio (`ToleranceSettings.planarityRatio`). |
 
-Once a document has loaded, `loadModel` puts its tolerances in force, so
-the next edit welds as the model was made. A host that wants its own
+Once a document has loaded, the model keeps its tolerances as its own, so
+its next edit welds as it was made. A host that wants its own
 passes them, one setting at a time; what it gives wins:
 
 ```ts
 loadModel(doc, { tolerances: { weld: 0.001 } }); // the host's weld, the document's ratios
-loadModel(doc, { tolerances: 'keep' });           // every tolerance as it is now
+loadModel(doc, { tolerances: 'keep' });           // no tolerances of its own, as a new model
 ```
 
 A document saved before tolerances were recorded, a bare payload, and a refused document change no tolerance. A saved value that
 is not a finite positive number is ignored.
 
-The tolerances are the program's, not the model's: loading a second
-document puts its tolerances in force for every model. A host that keeps
-several models open passes `'keep'` and sets the tolerances itself.
+Each model keeps its own tolerances: loading a second document leaves
+the first model's as they were. A Boolean of two models (`unite`,
+`subtract`, `intersect` with `other`) runs under the edited model's
+tolerances, which do not change. When the other model was made to
+coarser ones, the result carries a warning, `other-coarser`: a gap or
+step in the other model smaller than its tolerance may come through as
+a gap or step.
 
 ## Refusals
 
