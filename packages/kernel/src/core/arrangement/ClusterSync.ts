@@ -576,11 +576,12 @@ function strayAmong(mesh: HalfEdgeMesh, edges: Iterable<HalfEdge>, ctx: Adoption
         // a face of the cluster: the line passes over it (another shell lying
         // against this one) and does not cut it, as `crossingsOnSharedFace`
         // has it. Not the foot of a face joined to the cluster along an edge,
-        // lying along the line from a vertex of the cluster (a face hinged on
-        // the plane at the line's end): the line runs on it.
+        // or of a sheet standing on the plane, lying along the line from a
+        // vertex of the cluster (a face hinged on the plane at the line's
+        // end): the line runs on it.
         const mappedEnds = [he.vertex, he.twin.vertex].filter((v) => ctx.vertexToVid.has(v.id)).length;
         if (probe.onOneFace && halves.some((x) => x.face) && mappedEnds < 2
-            && !(mappedEnds === 1 && liesAlong(he, probe, frame, tol) && hingedOnCluster(mesh, ctx, halves))) continue;
+            && !(mappedEnds === 1 && liesAlong(he, probe, frame, tol) && (hingedOnCluster(mesh, ctx, halves) || !liesAgainst(mesh, halves, frame, tol)))) continue;
         const p = he.twin.vertex.position;
         const q = he.vertex.position;
         const dp = planeDistance(frame, p);
@@ -620,6 +621,15 @@ function strayAmong(mesh: HalfEdgeMesh, edges: Iterable<HalfEdge>, ctx: Adoption
 /** Whether a face on one of `halves` shares an edge with the cluster. */
 function hingedOnCluster(mesh: HalfEdgeMesh, ctx: Adoption, halves: readonly HalfEdge[]): boolean {
     return halves.some((x) => x.face && mesh.getFaceHalfEdges(x.face).some((h) => ctx.heToFrag.has(h.id) || (!!h.twin && ctx.heToFrag.has(h.twin.id))));
+}
+
+/**
+ * Whether a face along the edge `halves` lies in the plane (another shell
+ * lying against the cluster), not only its foot (a sheet standing on the
+ * plane, which the line runs on: fuzz hunt bucket f7d1c1655c).
+ */
+function liesAgainst(mesh: HalfEdgeMesh, halves: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
+    return halves.some((x) => x.face && mesh.getFaceVertices(x.face).every((v) => Math.abs(planeDistance(frame, v.position)) <= tol));
 }
 
 /** Whether the edge of `he` lies in the plane on the drawn geometry, end to end. */
