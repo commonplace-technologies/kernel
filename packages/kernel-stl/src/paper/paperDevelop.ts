@@ -9,14 +9,14 @@
  * across its longest extent, and each half is developed again on the same
  * surface, until every piece lies flat without overlap.
  */
-import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/internal';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
 import { projectTo, type Developable } from './paperSurface';
 import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface FlatPiece {

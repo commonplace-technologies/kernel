@@ -8,14 +8,14 @@
  * came from.
  * @internal
  */
-import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
-import { meshUnionOfParts } from '@commonplace-technologies/kernel/step-support';
-import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
-import { drawCurve as drawBezier } from '@commonplace-technologies/kernel/step-support';
-import { eraseEntities } from '@commonplace-technologies/kernel/step-support';
-import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
-import { drawPoints } from '@commonplace-technologies/kernel/step-support';
+import { meshVerbContext } from '@commonplace-technologies/kernel/internal';
+import { meshUnionOfParts } from '@commonplace-technologies/kernel/internal';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/internal';
+import { drawCurve as drawBezier } from '@commonplace-technologies/kernel/internal';
+import { eraseEntities } from '@commonplace-technologies/kernel/internal';
+import { drawPolyline } from '@commonplace-technologies/kernel/internal';
+import { drawPoints } from '@commonplace-technologies/kernel/internal';
 import { halves } from './ifcSweptDiskBuild';
 import type { V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';

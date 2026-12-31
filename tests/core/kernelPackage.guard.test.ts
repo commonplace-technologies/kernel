@@ -146,7 +146,7 @@ describe('the packages', () => {
             .matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)]
             .flatMap(([, list]) => list.split(',').map((n) => n.trim()).filter(Boolean));
         expect(names('packages/kernel-step/src/index.ts')).toContain('readStep');
-        // The kernel files its `./step-support` entry takes names from: kernel members only, never a package's own files.
+        // The kernel files its `./internal` entry takes names from: kernel members only, never a package's own files.
         const reached = [...stepKernelNames(repoRoot).keys()];
         expect(reached.length).toBeGreaterThan(0);
         expect(reached.filter((f) => !memberFiles(repoRoot).includes(f))).toEqual([]);

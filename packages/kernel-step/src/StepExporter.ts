@@ -19,17 +19,17 @@
  *
  * @module
  */
-import { Box3, Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
-import { cssColorToSRGB } from '@commonplace-technologies/kernel/step-support';
-import { invertMatrix4, matrix4Determinant } from '@commonplace-technologies/kernel/step-support';
-import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { Part21Data, stepList, stepReal, stepString } from '@commonplace-technologies/kernel/step-support';
+import { Box3, Matrix4, Vector3 } from '@commonplace-technologies/kernel/internal';
+import { cssColorToSRGB } from '@commonplace-technologies/kernel/internal';
+import { invertMatrix4, matrix4Determinant } from '@commonplace-technologies/kernel/internal';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
+import { Part21Data, stepList, stepReal, stepString } from '@commonplace-technologies/kernel/internal';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
 import { StepFaceSources } from './StepFaceSources';
-import { PARAM_RESOLUTION } from '@commonplace-technologies/kernel/step-support';
-import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { PARAM_RESOLUTION } from '@commonplace-technologies/kernel/internal';
+import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * A length unit a STEP file can state (the document's model units).

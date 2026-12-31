@@ -10,15 +10,15 @@
  * of the curve at seven points inside it, and counted as fitted.
  * @internal
  */
-import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
-import { headingRadians } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity } from '@commonplace-technologies/kernel/internal';
+import { headingRadians } from '@commonplace-technologies/kernel/internal';
 import type { AlignmentCurve } from './ifcAlignmentCurve';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
-import { hypot2, hypot3, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { getLinearRel } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { getLinearRel } from '@commonplace-technologies/kernel/internal';
 import { IfcUnsupported, listOf, str, type IfcModel, type V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** The alignment classes whose Axis representation holds the curve, from the whole to its layouts. */
 const LAYOUTS = ['IFCALIGNMENTCANT', 'IFCALIGNMENTVERTICAL', 'IFCALIGNMENTHORIZONTAL'];

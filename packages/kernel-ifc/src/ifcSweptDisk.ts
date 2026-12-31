@@ -6,11 +6,11 @@
  * the kernel's own path sweep, so a bar's bends stay exact.
  * @internal
  */
-import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/internal';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/internal';
 import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, refId, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { Loop2, Profile2 } from './ifcProfile';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 const TWO_PI = 2 * Math.PI;
 

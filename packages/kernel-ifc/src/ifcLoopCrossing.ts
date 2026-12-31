@@ -4,10 +4,10 @@
  * arcs and spans followed by chords.
  * @internal
  */
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
 import { bezSamples } from './ifcSpline';
 import type { Loop2, P2, Profile2 } from './ifcProfile';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** More straight pieces than this in one loop and the self-crossing check is skipped (it is quadratic). */
 const MAX_CROSSING_PIECES = 4096;

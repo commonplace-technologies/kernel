@@ -22,30 +22,30 @@
  * pieces as triangles.
  * @internal
  */
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
-import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { readStep, STEP_OBJECTS } from '@commonplace-technologies/kernel/step-support';
-import { collapseShortSides } from '@commonplace-technologies/kernel/step-support';
-import { badLoop, oracleTolerance } from '@commonplace-technologies/kernel/step-support';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '@commonplace-technologies/kernel/internal';
+import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { readStep, STEP_OBJECTS } from '@commonplace-technologies/kernel/internal';
+import { collapseShortSides } from '@commonplace-technologies/kernel/internal';
+import { badLoop, oracleTolerance } from '@commonplace-technologies/kernel/internal';
 import { triangleSoupDefinition } from './triangleSoup';
-import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '@commonplace-technologies/kernel/step-support';
+import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '@commonplace-technologies/kernel/internal';
 import { flipCaps, indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
 import { segmentStl, segmentStlSteps, type StlSegmentation } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { meshOf, modelOf } from '@commonplace-technologies/kernel/step-support';
-import { STL_FIT_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import type { Refusal } from '@commonplace-technologies/kernel/step-support';
-import { refusalFields } from '@commonplace-technologies/kernel/step-support';
-import type { Writable } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { MESH_REPAIR_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import { meshOf, modelOf } from '@commonplace-technologies/kernel/internal';
+import { STL_FIT_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/internal';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import type { Refusal } from '@commonplace-technologies/kernel/internal';
+import { refusalFields } from '@commonplace-technologies/kernel/internal';
+import type { Writable } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
+import { MESH_REPAIR_REL } from '@commonplace-technologies/kernel/internal';
 import { findMeshDamage, foldOnOpening, repairable, repairMeshDamage } from './stlDamage';
-import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
+import { markFaceSources } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface StlReadOptions {

@@ -3,9 +3,9 @@
  * element is its own body, so one whose faces fail a check is refused with
  * the check it failed, and the rest of the file is kept.
  */
-import { checkThreeDm, type OracleCheckedThreeDm } from '@commonplace-technologies/kernel/step-support';
-import type { ImportIR } from '@commonplace-technologies/kernel/step-support';
-import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '@commonplace-technologies/kernel/step-support';
+import { checkThreeDm, type OracleCheckedThreeDm } from '@commonplace-technologies/kernel/internal';
+import type { ImportIR } from '@commonplace-technologies/kernel/internal';
+import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '@commonplace-technologies/kernel/internal';
 
 /**
  * What the checks came to: the oracle's answer on what is kept (none when every body failed), the IR to build, and why each definition left out was.

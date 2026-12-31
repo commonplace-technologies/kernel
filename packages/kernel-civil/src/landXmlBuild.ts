@@ -2,8 +2,8 @@
 // checked by the kernel's checked import (as an IFC terrain's are), each
 // placed by a matrix in the file's frame.
 
-import { buildCheckedThreeDm, checkThreeDm, IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS, modelOf } from '@commonplace-technologies/kernel/step-support';
-import type { ImportIR, LedgerEntry, Model } from '@commonplace-technologies/kernel/step-support';
+import { buildCheckedThreeDm, checkThreeDm, IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS, modelOf } from '@commonplace-technologies/kernel/internal';
+import type { ImportIR, LedgerEntry, Model } from '@commonplace-technologies/kernel/internal';
 import type { SurfaceRead } from './landXmlRead';
 
 /**

@@ -8,7 +8,7 @@
  * @internal
  */
 import { offset } from '@commonplace-technologies/kernel';
-import { cuboid, drawEllipse, drawPolyline, HalfEdgeMesh, hypot2, hypot3, meshVerbContext, modelOf, type Model, type Vec3 } from '@commonplace-technologies/kernel/step-support';
+import { cuboid, drawEllipse, drawPolyline, HalfEdgeMesh, hypot2, hypot3, meshVerbContext, modelOf, type Model, type Vec3 } from '@commonplace-technologies/kernel/internal';
 
 /** A whole turn, for a sector base that is a disc. */
 const FULL_TURN_DEGREES = 360;

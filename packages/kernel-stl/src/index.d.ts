@@ -1,5 +1,5 @@
 export { readStl, serveStlReads, writeStl } from './stlApi';
-export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/step-support';
+export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/internal';
 export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteOptions, StlWriteResult } from './stlApi';
 export { fitSurface, largestSurfaceDistance } from './surfaceFitApi';
 export type { FittedSurface, SurfaceFit, SurfaceFitOptions, SurfaceFitPatch } from './surfaceFitApi';

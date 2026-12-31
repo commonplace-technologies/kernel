@@ -49,7 +49,7 @@ language:
    a port to another language, and within one unit in the last place of
    the true value (`fdlibm.test.ts`). A lint rule refuses the engine's
    versions in the kernel and the packages beside it, which reach these
-   as `libm` from the `./step-support` entry. The nightly last-bit check
+   as `libm` from the `./internal` entry. The nightly last-bit check
    (`npm run test:last-bit`) runs the integration and Boolean suites with
    every one of their results moved by one unit, so a new decision that
    turns on the last bit shows up in Node, whichever engine it would have

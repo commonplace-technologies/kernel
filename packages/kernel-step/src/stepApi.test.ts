@@ -1,8 +1,8 @@
-import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { Vector3 } from '@commonplace-technologies/kernel/internal';
 import { describe, expect, it } from 'vitest';
 import '../../kernel/src/core/kernel';
 import { addCuboidShell } from '../../kernel/src/core/half-edge/CuboidBuilder';
-import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { computeMassProperties } from '../../kernel/src/core/half-edge/MassProperties';
 import { readStep, writeStep } from './stepApi';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';

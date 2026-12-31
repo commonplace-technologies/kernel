@@ -11,8 +11,8 @@
  * @internal
  */
 import type { P2 } from './ifcProfile';
-import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * One rational Bézier span: its controls (the first and the last are its

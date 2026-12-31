@@ -10,7 +10,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Matrix4, Quaternion, Vector3 } from '../../kernel/src/core/math/linear';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { HalfEdgeMesh, type Face, type HalfEdge } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh, type Face, type HalfEdge } from '@commonplace-technologies/kernel/internal';
 import { addCuboidShell, addCurvedPolygonPrismShell, closeBottomFromNullFaceLoop } from '../../kernel/src/core/half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from '../../kernel/src/core/half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from '../../kernel/src/core/half-edge/HostPatchCore';
@@ -30,10 +30,10 @@ import type { BezierCurve, EdgeCurve, RationalBezierCubic } from '../../kernel/s
 import { pointOnArc } from '../../kernel/src/core/math/ArcMath';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { StepTree, place, placed } from './StepExporter.testutil';
-import { readStepFile } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile } from '@commonplace-technologies/kernel/internal';
 import { readStep } from './stepApi';
 import { revolve, revolveSweepOfDegrees } from '../../kernel/src/core/half-edge/RevolveCompose';
-import { stepReal, stepString } from '@commonplace-technologies/kernel/step-support';
+import { stepReal, stepString } from '@commonplace-technologies/kernel/internal';
 import { compatibleRails, conicNurbs, curveNurbs, evalNurbs, fitCurve } from '../../kernel/src/core/io/brep/StepNurbs';
 import { describeStepSummary, exportPlacements, exportStep, stepPlacements, type StepExportResult } from './StepExporter';
 import { setEdgeTolerance, setVertexTolerance } from '../../kernel/src/core/half-edge/ToleranceOps';

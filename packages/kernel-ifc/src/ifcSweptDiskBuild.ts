@@ -6,24 +6,24 @@
  * than the disk is wide) is reported with the sweep's reason.
  * @internal
  */
-import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
-import { meshDifference, meshUnion } from '@commonplace-technologies/kernel/step-support';
-import { meshUnionOfParts } from '@commonplace-technologies/kernel/step-support';
-import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
-import { drawCircle } from '@commonplace-technologies/kernel/step-support';
-import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
-import { cuboid } from '@commonplace-technologies/kernel/step-support';
-import { pathSweep, pathSweepPlaced } from '@commonplace-technologies/kernel/step-support';
-import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
-import { placeMeshForCompose } from '@commonplace-technologies/kernel/step-support';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { revolveVerb } from '@commonplace-technologies/kernel/step-support';
+import { meshVerbContext } from '@commonplace-technologies/kernel/internal';
+import { meshDifference, meshUnion } from '@commonplace-technologies/kernel/internal';
+import { meshUnionOfParts } from '@commonplace-technologies/kernel/internal';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/internal';
+import { drawCircle } from '@commonplace-technologies/kernel/internal';
+import { drawPolyline } from '@commonplace-technologies/kernel/internal';
+import { cuboid } from '@commonplace-technologies/kernel/internal';
+import { pathSweep, pathSweepPlaced } from '@commonplace-technologies/kernel/internal';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/internal';
+import { placeMeshForCompose } from '@commonplace-technologies/kernel/internal';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import { revolveVerb } from '@commonplace-technologies/kernel/internal';
 import type { IfcTurned } from './ifcCsg';
-import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
 import { cross, dot, unit, type V3 } from './ifcModel';
 import type { AreaSweep, PathPiece3, SweptDisk } from './ifcSweptDisk';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * What {@link buildSweptDisks} made: one mesh holding every disk built,

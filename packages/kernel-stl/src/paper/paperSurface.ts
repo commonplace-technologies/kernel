@@ -16,14 +16,14 @@
  * The measure is the largest distance from the patch's vertices to the
  * fitted surface, which is the gap the part will have.
  */
-import { APPROXIMATION_REL, RESOLUTION_REL, TINY, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { APPROXIMATION_REL, RESOLUTION_REL, TINY, UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/internal';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
 import { len, cross, dot, scale, solveDense, sub, symmetricEigen, unit, type V3 } from '../stlMath';
 import { minimaxFit } from '../stlMinimax';
 import { subsample } from '../stlFit';
 import type { FitSurface } from '../stlSurface';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export type Developable =

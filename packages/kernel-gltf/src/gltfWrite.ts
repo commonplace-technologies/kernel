@@ -7,14 +7,14 @@
  * meters with Z up, so the writer turns each corner (x, y, z) to
  * (x, z, -y), a rotation, which keeps every triangle's winding.
  */
-import { cssColorToSRGB } from '@commonplace-technologies/kernel/step-support';
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
-import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-support';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import { placedMesh } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { gltfWriteLedger } from '@commonplace-technologies/kernel/step-support';
+import { cssColorToSRGB } from '@commonplace-technologies/kernel/internal';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/internal';
+import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/internal';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
+import { placedMesh } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { gltfWriteLedger } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface GltfWriteOptions {

@@ -10,8 +10,8 @@
  * @internal
  */
 import { add, cross, dot, len, perpendicular, reject, scale, sub, unit, type V3 } from './stlMath';
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export type FitSurface =

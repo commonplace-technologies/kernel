@@ -105,10 +105,10 @@ function scanMembers() {
     return out;
 }
 
-const STEP_SUPPORT_ENTRY = '@commonplace-technologies/kernel/step-support';
-const STEP_SUPPORT = 'packages/kernel/src/kernel/step-support.ts';
+const STEP_SUPPORT_ENTRY = '@commonplace-technologies/kernel/internal';
+const STEP_SUPPORT = 'packages/kernel/src/kernel/internal.ts';
 let stepSupport;
-/** The kernel file each name the `./step-support` entry re-exports comes from. */
+/** The kernel file each name the `./internal` entry re-exports comes from. */
 function stepSupportFiles() {
     if (stepSupport) return stepSupport;
     stepSupport = new Map();
@@ -134,7 +134,7 @@ function reexportsOf(entry, problems) {
             continue;
         }
         const spec = stmt.moduleSpecifier.text;
-        // A name a package beside the kernel takes from the kernel's `./step-support`
+        // A name a package beside the kernel takes from the kernel's `./internal`
         // entry (plan 132 W6) is declared in the kernel file the entry takes it from.
         const viaEntry = spec === STEP_SUPPORT_ENTRY ? stepSupportFiles() : undefined;
         const from = viaEntry ? undefined : `${posix(relative(ROOT, resolve(ROOT, dirname(entry), spec)))}.ts`;

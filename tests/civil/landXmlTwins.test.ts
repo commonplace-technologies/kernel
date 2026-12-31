@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
-import { alignmentFromDesign, loadKernel, readStepFile, type StepEntity, type StepValue } from '@commonplace-technologies/kernel/step-support';
+import { alignmentFromDesign, loadKernel, readStepFile, type StepEntity, type StepValue } from '@commonplace-technologies/kernel/internal';
 import { IfcModel, ifcUnits, listOf, num, refId } from '../../packages/kernel-ifc/src/ifcModel';
 import { readLandXml } from '../../packages/kernel-civil/src/landXmlApi';
 

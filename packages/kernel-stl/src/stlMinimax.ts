@@ -21,8 +21,8 @@
 import { maxDeviation, parameterize, subsample } from './stlFit';
 import { signedDistance, type FitSurface } from './stlSurface';
 import { solveDense, type V3 } from './stlMath';
-import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS, STL_MINIMAX_P } from '@commonplace-technologies/kernel/step-support';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS, STL_MINIMAX_P } from '@commonplace-technologies/kernel/internal';
 
 /**
  * The minimax fit of `start`'s kind to `points`, from `start` (the

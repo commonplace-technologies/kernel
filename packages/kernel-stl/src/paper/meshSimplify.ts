@@ -29,11 +29,11 @@
  * the input is returned as it is.
  * @internal
  */
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
 import { cross, dot, len, solveDense, type V3 } from '../stlMath';
 import { topology, type TriMesh } from './paperMesh';
 import { largestOver, MEASURE_SHARE, NearestTree } from './paperMeasure';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface SimplifySettings {

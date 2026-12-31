@@ -2,11 +2,11 @@
  * A curved Rhino face sampled over its trim: its loops placed on the surface, and the facets of the grid cells inside them.
  * @internal
  */
-import { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from '@commonplace-technologies/kernel/step-support';
-import type { UvPoint } from '@commonplace-technologies/kernel/step-support';
-import type { Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { PARAM_RESOLUTION, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
-import { RHINO_NEWTON_CONVERGED_REL, RHINO_NEWTON_DIFF_STEP_REL, RHINO_NEWTON_SINGULAR_DET_REL, RHINO_SAMPLE_CHORD_REL } from '@commonplace-technologies/kernel/step-support';
+import { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from '@commonplace-technologies/kernel/internal';
+import type { UvPoint } from '@commonplace-technologies/kernel/internal';
+import type { Vec3 } from '@commonplace-technologies/kernel/internal';
+import { PARAM_RESOLUTION, RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
+import { RHINO_NEWTON_CONVERGED_REL, RHINO_NEWTON_DIFF_STEP_REL, RHINO_NEWTON_SINGULAR_DET_REL, RHINO_SAMPLE_CHORD_REL } from '@commonplace-technologies/kernel/internal';
 import { cross, dist, dot, norm, segmentDistance, sub, v3 } from './rhino3dmTypes';
 import type { FaceLoop, RSurface } from './rhino3dmTypes';
 

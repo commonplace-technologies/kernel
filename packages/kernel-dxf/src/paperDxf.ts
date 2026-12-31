@@ -8,12 +8,12 @@
  * line as an LWPOLYLINE.
  * @internal
  */
-import { toDegrees } from '@commonplace-technologies/kernel/step-support';
-import type { PageDrawing, PageLine, PageText, PaperLayer } from '@commonplace-technologies/kernel/step-support';
-import { pageRadians, type PageBezier, type PageCurve, type PagePoint } from '@commonplace-technologies/kernel/step-support';
-import { principalAxes } from '@commonplace-technologies/kernel/step-support';
+import { toDegrees } from '@commonplace-technologies/kernel/internal';
+import type { PageDrawing, PageLine, PageText, PaperLayer } from '@commonplace-technologies/kernel/internal';
+import { pageRadians, type PageBezier, type PageCurve, type PagePoint } from '@commonplace-technologies/kernel/internal';
+import { principalAxes } from '@commonplace-technologies/kernel/internal';
 import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * The layers a page is written on, with the AutoCAD color and line type

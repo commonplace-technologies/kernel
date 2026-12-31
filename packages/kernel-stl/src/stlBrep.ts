@@ -33,11 +33,11 @@ import { heNext, vertexAt, type StlMesh } from './stlMesh';
 import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
-import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { STL_BAND_MARGIN, STL_CONIC_REACH, STL_CONIC_SAG, STL_CORNER_BAND, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import { STL_BAND_MARGIN, STL_CONIC_REACH, STL_CONIC_SAG, STL_CORNER_BAND, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/internal';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export type BrepCurve =

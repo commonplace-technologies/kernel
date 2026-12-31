@@ -1,4 +1,4 @@
-import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/internal';
 type Face = ImportDefinition['faces'][number];
 /**
  * The corner of the triangle `t` that lies along the opposite side,

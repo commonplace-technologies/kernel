@@ -7,16 +7,16 @@
  * kernel package's `HalfEdgeMesh`. The host's own import and export do not
  * load this file.
  */
-import type { Model } from '@commonplace-technologies/kernel/step-support';
-import { meshOf, modelOf } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import type { Model } from '@commonplace-technologies/kernel/internal';
+import { meshOf, modelOf } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
 import { buildFold, foldTextFor } from './foldIO';
-import { ReadTicker, type ReadProgress, type ReadSignal } from '@commonplace-technologies/kernel/step-support';
-import { foldWriteLedger } from '@commonplace-technologies/kernel/step-support';
-import type { Refusal } from '@commonplace-technologies/kernel/step-support';
-import { refusalFields } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { ReadTicker, type ReadProgress, type ReadSignal } from '@commonplace-technologies/kernel/internal';
+import { foldWriteLedger } from '@commonplace-technologies/kernel/internal';
+import type { Refusal } from '@commonplace-technologies/kernel/internal';
+import { refusalFields } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
 
 
 /**

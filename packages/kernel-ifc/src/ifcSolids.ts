@@ -6,16 +6,16 @@
  * caller's matrix names.
  * @internal
  */
-import type { ImportFace, ImportShell, ImportShellArc, ImportShellTrim, ImportSurfaceFace, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
+import type { ImportFace, ImportShell, ImportShellArc, ImportShellTrim, ImportSurfaceFace, Vec3 } from '@commonplace-technologies/kernel/internal';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/internal';
 import { apply, applyDir, cross, det3, dot, IfcModel, IfcUnsupported, isFalse, len, listOf, num, unit, type Mat4, type V3 } from './ifcModel';
 import { arcsAsSpans, segEnd, type Loop2, type Profile2 } from './ifcProfile';
 import { crossesItself, touchesItself } from './ifcLoopCrossing';
 import { bezElevated, bezSamples } from './ifcSpline';
-import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { triangulateRings } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
+import { triangulateRings } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** Most points one item may hold: a guard against a file that names one point a billion times. */
 const MAX_ITEM_POINTS = 2_000_000;

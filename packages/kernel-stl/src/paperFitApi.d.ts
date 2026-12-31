@@ -1,8 +1,8 @@
 import { type SimplifyMeshOptions } from './simplifyMeshApi';
-import type { Model } from '@commonplace-technologies/kernel/step-support';
-import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import type { Model } from '@commonplace-technologies/kernel/internal';
+import type { Refusal } from '@commonplace-technologies/kernel/internal';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
-import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
+import type { Vec3Like } from '@commonplace-technologies/kernel/internal';
 /**
  * How `paperFit` fits: `gap`, the largest distance a piece may stand from
  * the mesh, in the points' unit; `kinds`, the surfaces a piece may be (all

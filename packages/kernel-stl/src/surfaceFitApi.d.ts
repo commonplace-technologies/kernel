@@ -1,5 +1,5 @@
-import type { SurfaceDef } from '@commonplace-technologies/kernel/step-support';
-import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
+import type { SurfaceDef } from '@commonplace-technologies/kernel/internal';
+import type { Vec3Like } from '@commonplace-technologies/kernel/internal';
 /**
  * A surface `fitSurface` fits: a plane, cylinder, cone, sphere or torus,
  * in the kernel's own surface terms (`SurfaceDef`, as `KernelQuery`'s

@@ -25,7 +25,7 @@ const HYPOT = [hypotCall(2), hypotCall(3)]
 const LIBM_NAMES = ['sin', 'cos', 'tan', 'atan2', 'atan', 'asin', 'acos', 'cbrt', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'sinh', 'cosh', 'asinh']
 const LIBM = [{
   selector: `MemberExpression[object.name="Math"][property.name=/^(${LIBM_NAMES.join('|')})$/]`,
-  message: 'Use libm from packages/kernel/src/core/math/fdlibm.ts (the step-support entry\'s `libm` beside the kernel): the engine rounds Math.sin, cos, atan2 and the rest its own way, so another browser can decide differently.',
+  message: 'Use libm from packages/kernel/src/core/math/fdlibm.ts (the internal entry\'s `libm` beside the kernel): the engine rounds Math.sin, cos, atan2 and the rest its own way, so another browser can decide differently.',
 }]
 
 // A face's hole list is journaled through its methods: a write by index, or of its length, is one undo does not put back.

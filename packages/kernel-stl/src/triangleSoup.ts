@@ -7,11 +7,11 @@
  * surface fits in this way (`stlRead.ts`).
  * @internal
  */
-import { Vector3 } from '@commonplace-technologies/kernel/step-support';
-import { ANGULAR_RESOLUTION_SQ } from '@commonplace-technologies/kernel/step-support';
-import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/step-support';
+import { Vector3 } from '@commonplace-technologies/kernel/internal';
+import { ANGULAR_RESOLUTION_SQ } from '@commonplace-technologies/kernel/internal';
+import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/internal';
 import { capCorner, closeOverLeftOutTriangles } from './leftOutTriangles';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * Edges between triangles bent by at most this much are soft (a tessellated curve).

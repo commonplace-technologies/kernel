@@ -6,8 +6,8 @@
  * surface fits comes in as its triangles. The bodies are the kernel
  * package's `HalfEdgeMesh`. The host's own import does not load this file.
  */
-import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
-import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
+import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/internal';
+import type { WorkerScope } from '@commonplace-technologies/kernel/internal';
 import {
     readStlBodies,
     type StlFitReport as StlFitReportImpl,
@@ -19,7 +19,7 @@ import {
     type StlWriteOptions as StlWriteOptionsImpl,
     type StlWriteResult as StlWriteResultImpl,
 } from './stlWrite';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
 
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states

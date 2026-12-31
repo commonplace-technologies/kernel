@@ -13,12 +13,12 @@
  * the grid's coordinate system; without one the x axis is the grid's.
  * @internal
  */
-import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
-import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/internal';
+import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
 import { IfcUnsupported, isFalse, listOf, mul, num, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, Loop2, P2 } from './ifcProfile';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** One piece of an axis: a straight run from `a` to `b`, or an arc of a circle (`c`, `r`) from angle `a0` turning `sweep`. */
 type AxisPiece = { a: P2; b: P2; arc?: { c: P2; r: number; a0: number; sweep: number } };

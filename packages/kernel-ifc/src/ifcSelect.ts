@@ -7,7 +7,7 @@
  * a kernel build.
  */
 
-import type { StepFile } from '@commonplace-technologies/kernel/step-support';
+import type { StepFile } from '@commonplace-technologies/kernel/internal';
 import { ifcClassName } from './ifcClasses';
 import { listOf, refId, str } from './ifcModel';
 

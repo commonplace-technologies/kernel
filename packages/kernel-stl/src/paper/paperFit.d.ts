@@ -1,4 +1,4 @@
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { type TriMesh } from './paperMesh';
 import type { Developable } from './paperSurface';
 import { type LeftOffPiece, type PieceDistances, type SheetDistances } from './paperReport';

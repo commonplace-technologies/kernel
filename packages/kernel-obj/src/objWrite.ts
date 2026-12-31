@@ -4,16 +4,16 @@
  * normals smooth across each face and sharp at its edges, and face colors
  * as materials in a companion MTL file.
  */
-import { cssColorToSRGB } from '@commonplace-technologies/kernel/step-support';
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
-import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import { placedMesh } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { objWriteLedger } from '@commonplace-technologies/kernel/step-support';
+import { cssColorToSRGB } from '@commonplace-technologies/kernel/internal';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/internal';
+import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/internal';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
+import { placedMesh } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { objWriteLedger } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface ObjWriteOptions {

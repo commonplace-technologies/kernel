@@ -2,7 +2,7 @@
 // `npm run build:kernel` (scripts/build-kernel-package.mjs) runs it and
 // writes the package's manifest and declarations beside the output.
 //
-// Entries are the package's barrel, its lane-free twin `core`, and `step-support`, the kernel names the
+// Entries are the package's barrel, its lane-free twin `core`, and `internal`, the kernel names the
 // STEP package imports (plan 132 W5). Every npm package the kernel may
 // import (its manifest's dependencies, packages/kernel/package.json) stays external:
 // `three` as a peer dependency, the rest as dependencies. No app plugin is
@@ -39,7 +39,7 @@ export default defineConfig({
         // The same names without the lanes' registration.
         core: path.resolve(ROOT, 'packages/kernel/src/kernel/core.ts'),
         // For the STEP package only (plan 132 W5): the kernel names it imports.
-        'step-support': path.resolve(ROOT, 'packages/kernel/src/kernel/step-support.ts'),
+        internal: path.resolve(ROOT, 'packages/kernel/src/kernel/internal.ts'),
         // The vector, matrix and box classes (`./math`).
         math: path.resolve(ROOT, 'packages/kernel/src/kernel/math.ts'),
         // Cutting a face from a material (`./fabrication`).

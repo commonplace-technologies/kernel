@@ -9,8 +9,8 @@
  * showed it.
  */
 import { describe, expect, it } from 'vitest';
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
+import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import { cutApart, stripSpikes, type FoldDocument } from './FoldFile';
 import { buildFold, foldTextFor } from './foldIO';
 import { readFold } from './foldApi';

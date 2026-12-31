@@ -8,7 +8,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { HalfEdgeMesh, modelOf, type PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh, modelOf, type PlacedModel } from '@commonplace-technologies/kernel/internal';
 import { Vector3 } from '../../kernel/src/core/math/linear';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../../kernel/src/core/half-edge/CuboidBuilder';
 import { revolve, revolveSweepOfDegrees } from '../../kernel/src/core/half-edge/RevolveCompose';

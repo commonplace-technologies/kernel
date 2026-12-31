@@ -12,16 +12,16 @@
  * surface that meets there, and otherwise moves into those surfaces' slabs
  * by alternating projection.
  */
-import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support';
-import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/internal';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/internal';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
 import type { Developable } from './paperSurface';
 import type { PaperPiece } from './paperParts';
 import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
 import { apexCapPlan, capPlan, railFrame, unwrap, uvCrossings, windingOf } from './paperCap';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 const FORMAT_VERSION = '2026-05-06';
 /** The most a face's rails turn about its axis (nine tenths of a turn); a wider part goes as strips. */

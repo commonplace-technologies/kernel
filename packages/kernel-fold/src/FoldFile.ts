@@ -26,21 +26,21 @@
  *
  * @module
  */
-import type { FoldCrease, FoldRingEntry, FoldSheet } from '@commonplace-technologies/kernel/step-support';
-import { MOUNTAIN_SIGN } from '@commonplace-technologies/kernel/step-support';
-import { RigidFoldSolver } from '@commonplace-technologies/kernel/step-support';
-import { placeStep, type FoldStep } from '@commonplace-technologies/kernel/step-support';
-import { FOLD_FILE_ANGLE_DEGREES, FOLD_FILE_LENGTH_REL, FOLD_FLAT_ANGLE, FOLD_STEP_ANGLE } from '@commonplace-technologies/kernel/step-support';
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { FOLD_FILE_PLACE_REL } from '@commonplace-technologies/kernel/step-support';
+import type { FoldCrease, FoldRingEntry, FoldSheet } from '@commonplace-technologies/kernel/internal';
+import { MOUNTAIN_SIGN } from '@commonplace-technologies/kernel/internal';
+import { RigidFoldSolver } from '@commonplace-technologies/kernel/internal';
+import { placeStep, type FoldStep } from '@commonplace-technologies/kernel/internal';
+import { FOLD_FILE_ANGLE_DEGREES, FOLD_FILE_LENGTH_REL, FOLD_FLAT_ANGLE, FOLD_STEP_ANGLE } from '@commonplace-technologies/kernel/internal';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
+import { FOLD_FILE_PLACE_REL } from '@commonplace-technologies/kernel/internal';
 import { anglesFromCoords, developFaces, isFoldedFrame, keepsFaceShapes, resolveFrame, sameMesh, splitCrossings } from './foldStates';
-import type { AdapterLedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import type { ImportCrease, ImportFace, ImportFoldStep, ImportIR, ImportLengthUnit, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import type { Writable } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences, type MessageKey } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import type { AdapterLedgerEntry } from '@commonplace-technologies/kernel/internal';
+import type { ImportCrease, ImportFace, ImportFoldStep, ImportIR, ImportLengthUnit, Vec3 } from '@commonplace-technologies/kernel/internal';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import type { Writable } from '@commonplace-technologies/kernel/internal';
+import { say, sentences, type MessageKey } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 
 /**
