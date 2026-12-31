@@ -1039,7 +1039,7 @@ function findHoleRoutingHost(
             // pointInFaceTrimmed handles planar faces (arc edges too) and
             // ruled non-planar ones via UV-space inversion (ADR-008). Not a
             // flat face an arc of the loop leaves: the loop crosses its plane.
-            if (mesh.pointInFaceTrimmed(samplePoint, f) && !path.some((e) => editLane().arcLeavesPlane(e, f, () => editLane().flatFaceNormal(mesh, f)))) {
+            if (mesh.pointInFaceTrimmed(samplePoint, f) && !path.some((e) => editLane().arcLeavesPlane(e, f, () => editLane().flatFaceNormal(mesh, f)) || arcBowsOffPlane(e, () => editLane().flatFaceNormal(mesh, f)))) {
                 enclosing = f;
                 break;
             }
@@ -1096,6 +1096,21 @@ function findHoleRoutingHost(
         }
     }
     return null;
+}
+
+/**
+ * Whether the arc `e`, its ends in a face's plane, bows out of that plane by
+ * more than its own planarity band, measured from its end (fuzz hunt bucket
+ * d56b198dba: a short arc of a steep circle, both ends on a wall, is a
+ * sheet of its own plane, not a hole in the wall; measured from the wall's
+ * far corner, the band of `arcLeavesPlane` held its bow).
+ */
+function arcBowsOffPlane(e: HalfEdge, normalOf: () => Vector3 | null): boolean {
+    if (e.curve.type !== 'arc') return false;
+    const n = normalOf();
+    if (!n) return false;
+    const length = Math.min(2 * e.curve.radius, Math.abs(e.curve.sweepAngle) * e.curve.radius);
+    return Math.abs(pointOnArc(e.curve, 0.5).sub(e.vertex.position).dot(n)) > planarityBand(length, getPlanarityRel());
 }
 
 /** Whether any of `vertices` is a vertex of `face`'s outer loop. */
