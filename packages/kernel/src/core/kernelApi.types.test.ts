@@ -85,3 +85,19 @@ describe('the operand parse (kernelOperands.ts)', () => {
         expectTypeOf<Fits[KernelVerbName]>().toEqualTypeOf<true>();
     });
 });
+
+describe('a verb result narrows on ok', () => {
+    it('`if (r.ok)` proves the value; `if (!r.ok)` proves the error', () => {
+        type R = import('./kernelApi').VerbResult<Pub.DrawLineValue, 'too-short'>;
+        const narrow = (r: R) => {
+            if (r.ok) {
+                expectTypeOf(r.value).toEqualTypeOf<Pub.DrawLineValue>();
+                expectTypeOf(r.error).toEqualTypeOf<undefined>();
+            } else {
+                expectTypeOf(r.error.code).toEqualTypeOf<'too-short'>();
+                expectTypeOf(r.value).toEqualTypeOf<undefined>();
+            }
+        };
+        expectTypeOf(narrow).toBeFunction();
+    });
+});

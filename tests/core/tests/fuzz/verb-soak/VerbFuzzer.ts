@@ -699,7 +699,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // The crease: the drawn edge with the sheet on both sides (the line also divides the outline where it ends).
             const crease = line.created.halfEdges.map((id) => mesh.halfEdges.get(id)).find((h) => h?.face && h.twin?.face
                 && Math.abs(h.vertex.position.x - x) < 1e-9 && Math.abs(h.twin.vertex.position.x - x) < 1e-9)?.id;
-            if (!crease) return { result: { ...line, ok: false, error: { code: 'no-crease', message: 'the line did not divide the sheet', kind: 'geometry' } } };
+            if (!crease) return { result: { ...line, ok: false, value: undefined, error: { code: 'no-crease', message: 'the line did not divide the sheet', kind: 'geometry' } } };
             const faceIds = [...mesh.faces.keys()];
             const area = w * d;
             doc.markVerb();
@@ -727,7 +727,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             if (!box.ok) return { result: box };
             const mesh = doc.lastMesh!;
             const suspect = (r: VerbResult<unknown>, what: string): VerbResult<unknown> =>
-                ({ ...r, error: { code: NET_REFUSED, message: `${what}: ${r.error?.code}: ${r.error?.message}`, kind: 'internal' } });
+                ({ ...r, ok: false, value: undefined, error: { code: NET_REFUSED, message: `${what}: ${r.error?.code}: ${r.error?.message}`, kind: 'internal' } });
             const laid = await layOutNet(ctx, { faceIds: [...mesh.faces.keys()] });
             if (!laid.ok || !laid.value) return { result: suspect(laid, 'Lay Out Net refused a box') };
             const volume = w * d * h;
@@ -743,7 +743,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
         case 'undo': {
             if (!doc.cm.canUndo()) return null;
             doc.cm.undo();
-            return { result: { ok: true, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } } };
+            return { result: { ok: true, value: undefined, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } } };
         }
     }
 }

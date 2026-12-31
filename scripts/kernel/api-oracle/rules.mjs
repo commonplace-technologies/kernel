@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '10';
+export const RULESET = '11';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -132,6 +132,22 @@ export const RULES = [
         } }),
     rule({ id: 'C10', layer: 'consensus', title: 'Unions of objects are discriminated', sources: ['tsNarrow', 'rust'],
         check: ({ unions }) => ({ items: unions.length, violations: unions.filter((u) => !u.discriminated).map((u) => u.name) }) }),
+    rule({ id: 'C19', layer: 'consensus', title: 'A first use reads a result without a non-null assertion', sources: ['tsNarrow'],
+        // The README and the verb guide show what a developer types first. Testing a
+        // result's `ok` must prove its `value` (or its `error`): an example that still
+        // needs `result.value!` or `result.error?.code` is a type that does not narrow,
+        // or a guide that teaches a hedge. Declarations alone cannot show this (C10 saw
+        // no union while VerbResult was one interface with an optional value).
+        check: ({ firstUse }) => {
+            if (!firstUse) return null;
+            const violations = [];
+            for (const b of firstUse) {
+                b.code.split('\n').forEach((text, i) => {
+                    for (const m of text.matchAll(/\b(\w+)\.(value|error)(!|\?\.)/g)) violations.push(`${b.file}:${b.line + i} ${m[0]}`);
+                });
+            }
+            return { items: firstUse.length, violations };
+        } }),
     rule({ id: 'C11', layer: 'consensus', title: 'One error model', sources: ['aip193', 'bloch'], metric: 'conventions',
         check: ({ functions }) => {
             const by = new Map();
