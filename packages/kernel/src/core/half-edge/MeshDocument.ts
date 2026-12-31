@@ -23,35 +23,36 @@ import { toleranceContext } from '../ToleranceContext';
 import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './useExactTopology';
 
 /**
- * What a mesh document's `format` says.
+ * What a saved model's `format` says.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const MESH_DOCUMENT_FORMAT = 'commonplace-kernel-mesh' as const;
+export const MODEL_DOCUMENT_FORMAT = 'commonplace-kernel-mesh' as const;
 
 /**
- * The mesh payload's shape version: an ISO date, equal to the host's
+ * The saved model's shape version: an ISO date, equal to the host's
  * document `formatVersion` (the app's own test keeps them equal).
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const MESH_FORMAT_VERSION = '2026-05-06' as const;
+export const MODEL_FORMAT_VERSION = '2026-05-06' as const;
 
 /**
- * One mesh saved as JSON: `JSON.stringify` it to write a file.
+ * One model saved as JSON (what `saveModel` writes): `JSON.stringify` it to
+ * write a file.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface MeshDocument {
-    /** Always {@link MESH_DOCUMENT_FORMAT}: names the kind of file. */
-    readonly format: typeof MESH_DOCUMENT_FORMAT;
-    /** The version of the format the document was saved in, such as {@link MESH_FORMAT_VERSION}. */
+export interface ModelDocument {
+    /** Always {@link MODEL_DOCUMENT_FORMAT}: names the kind of file. */
+    readonly format: typeof MODEL_DOCUMENT_FORMAT;
+    /** The version of the format the document was saved in, such as {@link MODEL_FORMAT_VERSION}. */
     readonly formatVersion: string;
     /**
      * The tolerances the model was made under, which `loadMesh` puts
@@ -210,7 +211,7 @@ export interface MeshEdit {
 }
 
 /**
- * The tolerances a {@link MeshDocument} records: the weld the host set and
+ * The tolerances a {@link ModelDocument} records: the weld the host set and
  * the two ratios a host may tune (`ToleranceSettings`). A model welded at
  * 0.4 mm on a 300 m site reopens welded at 0.4 mm, not at whatever the
  * opening session would derive.
@@ -240,7 +241,7 @@ export interface MeshTolerances {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface MeshLoadOptions {
+export interface LoadOptions {
     /**
      * The tolerances to load under. Left out, the document's own
      * ({@link MeshDocument.tolerances}) are put in force. A value given
@@ -258,7 +259,7 @@ export interface MeshLoadOptions {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type MeshLoadRefusal =
+export type LoadRefusal =
     /** Not a mesh document, nor a bare `toJSON()` payload. */
     | 'not-a-mesh'
     /** Saved by a newer kernel, in a shape this one does not know. */
@@ -286,22 +287,24 @@ export type MeshLoadResult =
         /** Why not. */
         readonly error: {
             /** The reason, as a code to branch on. */
-            readonly code: MeshLoadRefusal;
+            readonly code: LoadRefusal;
+            /** What kind of refusal it is: always `'operands'`, the document given. */
+            readonly kind: 'operands';
             /** The reason, in a sentence. */
             readonly message: string;
         };
     };
 
 /**
- * Save a mesh as a {@link MeshDocument}: plain JSON, every entity under the
+ * Save a mesh as a {@link ModelDocument}: plain JSON, every entity under the
  * id it has now. Reads the mesh; changes nothing.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function saveMesh(model: Model | HalfEdgeMesh): MeshDocument {
-    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: ownCarriers(meshToJSON(meshOf(model))) };
+export function saveMesh(model: Model | HalfEdgeMesh): ModelDocument {
+    return { format: MODEL_DOCUMENT_FORMAT, formatVersion: MODEL_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: ownCarriers(meshToJSON(meshOf(model))) };
 }
 
 /**
@@ -335,7 +338,7 @@ function positive(x: unknown): number | undefined {
  * changes nothing unless the host gave a value. A value that is not a
  * finite positive number is ignored, as `configureTolerances` ignores one.
  */
-function applyTolerances(saved: unknown, override: MeshLoadOptions['tolerances']): void {
+function applyTolerances(saved: unknown, override: LoadOptions['tolerances']): void {
     if (override === 'keep') return;
     const s = saved && typeof saved === 'object' ? saved as Record<string, unknown> : {};
     const o: Record<string, unknown> = override ?? {};
@@ -346,7 +349,7 @@ function applyTolerances(saved: unknown, override: MeshLoadOptions['tolerances']
     if (weld !== undefined) toleranceContext.update({ linearTolerance: weld });
 }
 
-function isPayload(x: unknown): x is MeshDocument['mesh'] {
+function isPayload(x: unknown): x is ModelDocument['mesh'] {
     if (!x || typeof x !== 'object') return false;
     const r = x as Record<string, unknown>;
     return Array.isArray(r.vertices) && Array.isArray(r.halfEdges) && Array.isArray(r.faces);
@@ -358,7 +361,7 @@ function isPayload(x: unknown): x is MeshDocument['mesh'] {
  * written) to a record the document does not hold. An absent or `null`
  * reference is "none", as written.
  */
-function recordProblem(payload: MeshDocument['mesh']): string | null {
+function recordProblem(payload: ModelDocument['mesh']): string | null {
     const tables = { vertex: payload.vertices, 'half-edge': payload.halfEdges, face: payload.faces } as const;
     const ids: Record<keyof typeof tables, Set<unknown>> = { vertex: new Set(), 'half-edge': new Set(), face: new Set() };
     for (const kind of Object.keys(tables) as Array<keyof typeof tables>) {
@@ -398,7 +401,7 @@ function recordProblem(payload: MeshDocument['mesh']): string | null {
 }
 
 /**
- * Load a mesh from a {@link MeshDocument}, or from a bare
+ * Load a mesh from a {@link ModelDocument}, or from a bare
  * `HalfEdgeMesh.toJSON()` payload (the host's `geometry`). Every entity
  * keeps its saved id. Older shapes are migrated on the way in; a
  * document from a newer
@@ -419,19 +422,19 @@ function recordProblem(payload: MeshDocument['mesh']): string | null {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadResult {
-    const refuse = (code: MeshLoadRefusal, message: string): MeshLoadResult => ({ ok: false, error: { code, message } });
+export function loadMesh(doc: unknown, options: LoadOptions = {}): MeshLoadResult {
+    const refuse = (code: LoadRefusal, message: string): MeshLoadResult => ({ ok: false, error: { code, kind: 'operands', message } });
     let payload: unknown = doc;
     let saved: unknown;
     if (doc && typeof doc === 'object' && 'format' in doc) {
-        const d = doc as Partial<MeshDocument>;
-        if (d.format !== MESH_DOCUMENT_FORMAT) return refuse('not-a-mesh', sentences(say('not-a-mesh#format', { format: JSON.stringify(d.format) ?? 'undefined', expected: MESH_DOCUMENT_FORMAT })));
+        const d = doc as Partial<ModelDocument>;
+        if (d.format !== MODEL_DOCUMENT_FORMAT) return refuse('not-a-mesh', sentences(say('not-a-mesh#format', { format: JSON.stringify(d.format) ?? 'undefined', expected: MODEL_DOCUMENT_FORMAT })));
         if (typeof d.formatVersion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.formatVersion)) {
             return refuse('not-a-mesh', sentences(say('not-a-mesh#no-version')));
         }
         // ISO dates compare as strings.
-        if (d.formatVersion > MESH_FORMAT_VERSION) {
-            return refuse('newer-format', sentences(say('newer-format', { version: d.formatVersion, latest: MESH_FORMAT_VERSION })));
+        if (d.formatVersion > MODEL_FORMAT_VERSION) {
+            return refuse('newer-format', sentences(say('newer-format', { version: d.formatVersion, latest: MODEL_FORMAT_VERSION })));
         }
         payload = d.mesh;
         saved = d.tolerances;
@@ -500,3 +503,48 @@ export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadR
     applyTolerances(saved, options.tolerances);
     return { ok: true, mesh };
 }
+
+/**
+ * The earlier name of {@link MODEL_DOCUMENT_FORMAT}, kept until 0.5.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const MESH_DOCUMENT_FORMAT = MODEL_DOCUMENT_FORMAT;
+
+/**
+ * The earlier name of {@link MODEL_FORMAT_VERSION}, kept until 0.5.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const MESH_FORMAT_VERSION = MODEL_FORMAT_VERSION;
+
+/**
+ * The earlier name of {@link ModelDocument}, kept until 0.5.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type MeshDocument = ModelDocument;
+
+/**
+ * The earlier name of {@link LoadOptions}, kept until 0.5.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type MeshLoadOptions = LoadOptions;
+
+/**
+ * The earlier name of {@link LoadRefusal}, kept until 0.5.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type MeshLoadRefusal = LoadRefusal;

@@ -775,9 +775,7 @@ export type MeshVerbContext = MeshVerbContextImpl;
 // --- Edit history ------------------------------------------------------------
 
 /**
- * A history for one mesh: runs each step through the kernel's passes and
- * the postcondition gate, puts a refused or thrown step back, and keeps undo
- * and redo.
+ * The earlier name of `History`, kept until 0.5.0.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -786,13 +784,33 @@ export type MeshVerbContext = MeshVerbContextImpl;
 export const MeshHistory = MeshHistoryImpl;
 
 /**
- * An instance of `MeshHistory`.
+ * The earlier name of `History`, as a type, kept until 0.5.0.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export type MeshHistory = MeshHistoryImpl;
+
+/**
+ * A model's history: runs each step through the kernel's passes and the
+ * postcondition gate, puts a refused or thrown step back, and keeps undo
+ * and redo. `MeshHistory` is its earlier name, kept until 0.5.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const History = MeshHistoryImpl;
+
+/**
+ * An instance of `History`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type History = MeshHistoryImpl;
 
 
 /**
@@ -815,7 +833,7 @@ export const setMeshPostconditionGate = setMeshPostconditionGateImpl;
 export type Command = CommandImpl;
 
 /**
- * What runs steps: `MeshHistory`, or a host's own.
+ * What runs steps: `History`, or a host's own.
  *
  * @since 2026-Q4
  * @stability experimental

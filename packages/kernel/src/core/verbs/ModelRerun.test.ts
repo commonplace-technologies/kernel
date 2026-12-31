@@ -3,7 +3,7 @@
 // can, both give the same model.
 import { describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, loadModel, offset, query, redo, saveModel, undo } from '../../kernel/experimental';
-import type { MeshDocument } from '../../kernel/experimental';
+import type { ModelDocument } from '../../kernel/experimental';
 import { meshOf } from '../half-edge/ModelTable';
 import { mergeSavedModels } from './ModelMerge';
 import { rerunSavedModels } from './ModelRerun';
@@ -28,12 +28,12 @@ const both = (...edits: Edit[]): Edit => async (m) => { for (const e of edits) a
 const top = (p: P) => Math.abs(p.z - 3) < 1e-9;
 const bottom = (p: P) => Math.abs(p.z) < 1e-9;
 
-async function sides(a: Edit, b: Edit): Promise<[MeshDocument, MeshDocument, MeshDocument]> {
+async function sides(a: Edit, b: Edit): Promise<[ModelDocument, ModelDocument, ModelDocument]> {
     await loadKernel();
     const box = new Model();
     await draw.cuboid(box, { base, height: 3 });
     const v0 = copy(saveModel(box));
-    const out: MeshDocument[] = [];
+    const out: ModelDocument[] = [];
     for (const edit of [a, b]) {
         const l = loadModel(copy(v0));
         if (!l.ok) throw new Error(l.error.message);
@@ -133,6 +133,6 @@ describe('running your edits again on my copy', () => {
     it('a copy that does not record its edits cannot be run again', async () => {
         const [v0, mine, yours] = await sides(line(1, 3), line(0.5, 3));
         const { since: _since, ...bare } = yours;
-        expect((await rerunSavedModels(v0, mine, bare as MeshDocument)).failure).toBe('no-edits');
+        expect((await rerunSavedModels(v0, mine, bare as ModelDocument)).failure).toBe('no-edits');
     });
 });

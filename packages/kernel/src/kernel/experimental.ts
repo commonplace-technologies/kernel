@@ -43,8 +43,8 @@ export type {
     SurfaceDef,
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
-export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
-export type { MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
+export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION, MODEL_DOCUMENT_FORMAT, MODEL_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
+export type { LoadOptions, LoadRefusal, MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances, ModelDocument } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,
@@ -55,6 +55,7 @@ export type {
 } from '../core/half-edge/KernelTessellation';
 export type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
 export {
+    History,
     MeshHistory,
     ToleranceContext,
     checkFlatFold,

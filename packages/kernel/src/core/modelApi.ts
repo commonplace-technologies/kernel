@@ -6,7 +6,7 @@
 // release.
 import { kernelQuery, type KernelQuery } from './half-edge/KernelQuery';
 import { kernelTessellation, type KernelTessellation } from './half-edge/KernelTessellation';
-import { loadMesh, saveMesh, type MeshDocument, type MeshEdit, type MeshLoadOptions, type MeshLoadResult, type MeshSince } from './half-edge/MeshDocument';
+import { loadMesh, saveMesh, type ModelDocument, type MeshEdit, type LoadOptions, type MeshLoadResult, type MeshSince } from './half-edge/MeshDocument';
 import { modelOf, type Model } from './Model';
 import { historyOf } from './commands/ModelHistory';
 import { randomUuid } from './half-edge/EntityId';
@@ -53,7 +53,7 @@ export function tessellate(model: Model): KernelTessellation {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function saveModel(model: Model): MeshDocument {
+export function saveModel(model: Model): ModelDocument {
     const mesh = meshOf(model);
     const history = historyOf(mesh);
     const base = history.sinceVersion(mesh);
@@ -77,7 +77,7 @@ export function saveModel(model: Model): MeshDocument {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function loadModel(document: unknown, options?: MeshLoadOptions & {
+export function loadModel(document: unknown, options?: LoadOptions & {
     /** The history the loaded model's verbs commit through, shared with other models; leave out for one of its own. */
     readonly history?: MeshHistory;
 }): {
@@ -93,7 +93,7 @@ export function loadModel(document: unknown, options?: MeshLoadOptions & {
     // A save with a version starts the model's record of what became of
     // its ids: from the version it was copied from, when it says one,
     // else from itself.
-    const d = document as Partial<MeshDocument>;
+    const d = document as Partial<ModelDocument>;
     if (typeof d.version === 'string' && d.version.length > 0) {
         const since = d.since && typeof d.since === 'object' && typeof d.since.version === 'string' ? d.since : null;
         const became = since ? parseBecame(since.became) : null;
@@ -209,7 +209,7 @@ function parseEdits(input: unknown): MeshEdit[] | null {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function diff(before: MeshDocument, after: MeshDocument): VerbBecame {
+export function diff(before: ModelDocument, after: ModelDocument): VerbBecame {
     const since = after.since && typeof before.version === 'string' && after.since.version === before.version ? parseBecame(after.since.became) : null;
     return diffSavedModels(before.mesh as SavedMeshForm, after.mesh as SavedMeshForm, since).became;
 }

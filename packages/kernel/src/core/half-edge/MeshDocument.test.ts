@@ -3,7 +3,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { EditLaneNotLoaded } from './EditLane';
-import { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION, loadMesh, saveMesh } from './MeshDocument';
+import { MODEL_DOCUMENT_FORMAT, MODEL_FORMAT_VERSION, loadMesh, saveMesh } from './MeshDocument';
 
 function cube(): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
@@ -11,13 +11,13 @@ function cube(): HalfEdgeMesh {
     return mesh;
 }
 
-describe('MeshDocument', () => {
+describe('ModelDocument', () => {
     it('round-trips through JSON text with every id kept', () => {
         const mesh = cube();
         const text = JSON.stringify(saveMesh(mesh));
         const doc = JSON.parse(text);
-        expect(doc.format).toBe(MESH_DOCUMENT_FORMAT);
-        expect(doc.formatVersion).toBe(MESH_FORMAT_VERSION);
+        expect(doc.format).toBe(MODEL_DOCUMENT_FORMAT);
+        expect(doc.formatVersion).toBe(MODEL_FORMAT_VERSION);
         const loaded = loadMesh(doc);
         if (!loaded.ok) throw new Error(loaded.error.message);
         expect(new Set(loaded.mesh.faces.keys())).toEqual(new Set(mesh.faces.keys()));
@@ -36,7 +36,7 @@ describe('MeshDocument', () => {
         const code = (x: unknown) => { const r = loadMesh(x); return r.ok ? 'ok' : r.error.code; };
         expect(code(null)).toBe('not-a-mesh');
         expect(code({ vertices: [] })).toBe('not-a-mesh');
-        expect(code({ format: 'something-else', formatVersion: MESH_FORMAT_VERSION, mesh: cube().toJSON() })).toBe('not-a-mesh');
+        expect(code({ format: 'something-else', formatVersion: MODEL_FORMAT_VERSION, mesh: cube().toJSON() })).toBe('not-a-mesh');
         expect(code({ ...saveMesh(cube()), formatVersion: '2999-01-01' })).toBe('newer-format');
         const broken = cube().toJSON();
         broken.vertices = broken.vertices.slice(1);
