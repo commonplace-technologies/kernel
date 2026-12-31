@@ -31,7 +31,7 @@ import type { RailCurveValue, RailPairValue, RailTrimRim } from './RailPairSurfa
 import type { PatchIntersectionCurve } from '../half-edge/EdgeCurve';
 import { ellipseMajorRadius } from './EllipseMath';
 import { railPoint, trimRimEvaluator, patchIntersectionRail } from './RailPairScale';
-import { FLOAT64_EPSILON } from './tolerances/basis';
+import { FLOAT64_EPSILON, RESOLUTION_REL, TINY } from './tolerances/basis';
 import * as libm from './fdlibm';
 
 /**
@@ -203,7 +203,7 @@ export function trigBox(c: Vector3, U: Vector3, V: Vector3, a0: number, a1: numb
         b.lo[k] = mn;
         b.hi[k] = mx;
     }
-    return padBox(b, 8 * FLOAT64_EPSILON * (reachOfBox(b) + Math.abs(c.length()) + 1e-300));
+    return padBox(b, 8 * FLOAT64_EPSILON * (reachOfBox(b) + Math.abs(c.length()) + TINY));
 }
 
 function arcAxes(c: Extract<RailCurveValue, { type: 'arc' | 'ellipse' }>): [Vector3, Vector3, Vector3] {
@@ -379,7 +379,7 @@ export function unitNormalBox(a: Box3, b: Box3): Box3 | null {
 
 /** A rail that does not move (a point rail): its derivative's box is the origin, to rounding of nothing. */
 function isZeroBox(b: Box3): boolean {
-    return b.lo.every((x) => Math.abs(x) <= 1e-290) && b.hi.every((x) => Math.abs(x) <= 1e-290);
+    return b.lo.every((x) => Math.abs(x) <= TINY) && b.hi.every((x) => Math.abs(x) <= TINY);
 }
 
 const UNIT_BOX: Box3 = { lo: [-1, -1, -1], hi: [1, 1, 1] };
@@ -436,7 +436,7 @@ function trimRimBox(c: RailTrimRim, t0: number, t1: number): Box3 {
     const tm = (t0 + t1) / 2;
     const mid = trimRimEvaluator().point(plain, tm);
     const rho = Math.abs(uv.radius * uv.sweepAngle * (t1 - t0)) / 2;
-    const r = rho * (1 + 1e-6) + 64 * FLOAT64_EPSILON * (mid.length() + rho);
+    const r = rho * (1 + RESOLUTION_REL) + 64 * FLOAT64_EPSILON * (mid.length() + rho);
     const ball: Box3 = padBox(boxOfVectors([mid]), r);
     let out: Box3 | null = null;
     const visit = (u0: number, u1: number, v0: number, v1: number, depth: number) => {
@@ -478,7 +478,7 @@ function uPieces(host: RailPairValue, u0: number, u1: number): Array<[number, nu
 function closedHost(host: RailPairValue): boolean {
     const near = (c: RailCurveValue) => {
         const p = railPoint(c, 0), q = railPoint(c, 1);
-        return p.distanceTo(q) <= 1e-9 * (1 + p.length());
+        return p.distanceTo(q) <= RESOLUTION_REL * (1 + p.length());
     };
     return near(host.railA) && near(host.railB);
 }
