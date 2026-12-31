@@ -21,6 +21,7 @@ import { isFirstHalfOfPair } from './CanonicalHalfEdge';
 import { EDGE_INTERIOR_PARAM_MARGIN, ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { splitEdge } from './MeshSplitEdge';
+import { magnitudeFor, relativeCoincidenceTolerance, scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
  * Finds and splits any edges that intersect with the segment [start, end].
@@ -199,7 +200,15 @@ export function splitEdgesByCutter(
     for (const hit of hits) {
         // 3a. Vertex-collision check. If the hit lies within tol of an
         //     existing vertex, reuse it instead of splitting.
-        const existing = mesh.findVertexAt(hit.point, tol);
+        // A vertex this cut made on another edge, within the weld distance
+        // of a crossing of this edge that does not pass through it (a
+        // line crossing an edge and a circle closer together than the weld
+        // distance, fuzz hunt bucket fbad1269e7): this edge is split at its
+        // own crossing too, or the chain would start its next piece on it.
+        const made = mesh.findVertexAt(hit.point, tol);
+        const existing = made && seenVertexIds.has(made.id) && !out.find((o) => o.vertex === made)!.preExisting
+            && mesh.halfEdges.get(hit.edge.id) === hit.edge && passesBeside(hit.edge, made, hit.point)
+            && pointIsOnEdgeInterior(mesh, hit.edge, hit.point) ? null : made;
         if (existing) {
             if (!seenVertexIds.has(existing.id)) {
                 out.push({ vertex: existing, tCutter: hit.tCutter, preExisting: true });
@@ -272,6 +281,12 @@ export function splitEdgesByCutter(
     }
 
     return out;
+}
+
+/** Whether the edge of `h`, crossed at `at`, passes `v` apart from it: farther than the coincidence distance. */
+function passesBeside(h: HalfEdge, v: Vertex, at: Vector3): boolean {
+    const ends = [h.twin!.vertex.position, h.vertex.position];
+    return at.distanceTo(v.position) > relativeCoincidenceTolerance(scaleFor(ends), magnitudeFor(ends));
 }
 
 /**
