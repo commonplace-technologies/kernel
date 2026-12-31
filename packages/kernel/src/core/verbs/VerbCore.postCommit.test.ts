@@ -108,6 +108,23 @@ describe('runVerb after the step commits', () => {
         expect(ctx.commandManager.undoCount()).toBe(0);
     });
 
+    it('a stop that lands inside the imprint takes the verb\'s step back and refuses canceled', async () => {
+        loader.load.mockResolvedValue({});
+        // The signal reads aborted once the imprint starts cutting; the
+        // cut's next new vertex is a checkpoint.
+        let cutting = false;
+        const signal = { get aborted() { return cutting; }, reason: undefined, addEventListener() {}, removeEventListener() {} };
+        loader.impl = imprintCode((m) => { cutting = true; m.addVertex(new Vector3(5, 5, 5)); });
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+        const before = json(mesh);
+        const r = await runMeshVerb(ctx, { name: 'Box', mesh, ...SUBJECT, mutate: box }, { limits: { signal } });
+        expect(r.ok).toBe(false);
+        expect(r.error).toEqual(expect.objectContaining({ code: 'canceled', message: 'Box was canceled before it finished. Nothing was changed.' }));
+        expect(json(mesh)).toBe(before);
+        expect(ctx.commandManager.undoCount()).toBe(0);
+    });
+
     it('an imprint that throws after it was folded into the verb\'s step takes both back', async () => {
         loader.load.mockResolvedValue({});
         // The imprint's step lands and is folded into the verb's; reading its report then throws.

@@ -94,6 +94,8 @@ export {
     unite,
     validate,
 } from '../core/kernelApi';
+export { serveVerbs } from '../core/serveVerbs';
+export type { WorkerLike, WorkerScope, Workers } from '../core/workerApi';
 export type {
     Command,
     CommandExecutor,

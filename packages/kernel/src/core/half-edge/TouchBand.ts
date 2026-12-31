@@ -51,6 +51,7 @@
  * @see ADR-126, ADR-041, ADR-308
  * @internal
  */
+import { checkWork } from '../WorkLimits';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { RingLap } from './VertexRingWalk';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -184,6 +185,8 @@ export function edgeTube(h: HalfEdge): number {
  * @internal
  */
 export function vertexBand(v: Vertex, lent?: ReadonlyMap<Vertex, number>): number {
+    // A checkpoint of a verb its caller may stop (`WorkLimits.ts`): read for every seam the imprint checks.
+    checkWork();
     const r = ringRecords(v);
     return 2 * Math.max(r.tube, lent?.get(v) ?? 0) + Math.max(v.tol ?? 0, r.tol);
 }

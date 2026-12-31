@@ -28,6 +28,8 @@ import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelTessellation, type TessellationFrame, type TessellationOptions } from '../half-edge/KernelTessellation';
 import { activeCameraOf, definitionToEdit, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './VerbCore';
 import { refusalKind } from '../kernelShapes';
+import type { ReadSignal } from '../io/generated-import/readControl';
+import type { Workers } from '../workerApi';
 
 /**
  * The options a public verb takes besides its operands.
@@ -47,6 +49,31 @@ export interface VerbOptions {
      * context answers its own active camera.
      */
     readonly cameraId?: string;
+    /**
+     * Stops the verb: aborted before the verb's work starts, the verb
+     * refuses `canceled` and changes nothing. An `AbortController`'s
+     * `signal` is one. The work runs on the caller's thread without a
+     * pause, so a signal aborted by code on that thread (a click, a timer)
+     * cannot land once the work has begun: use `timeLimit` for that, or
+     * `workers`.
+     */
+    readonly signal?: ReadSignal;
+    /**
+     * The most milliseconds the verb's work may take. A verb not finished
+     * by then stops at its next checkpoint, refuses `timed-out` and
+     * changes nothing.
+     */
+    readonly timeLimit?: number;
+    /**
+     * Run the verb on a worker (the readers' `workers` setting, whose
+     * script calls `serveVerbs`): the page stays live while it works, and
+     * `signal` ends the worker at once, mid-step, so the verb refuses
+     * `canceled` and changes nothing. The model is copied to the worker
+     * and the result copied back as one step. Read only when the subject
+     * is a `Model` and the operands are plain data (another model, a
+     * number, a list); one worker serves the verb, whatever `count` says.
+     */
+    readonly workers?: Workers;
 }
 
 /**
@@ -100,6 +127,7 @@ export async function dryRunVerb<T, C extends string>(
     };
     let mark = -1;
     const result = await verb(host, {
+        limits: { signal: options.signal, timeLimit: options.timeLimit },
         sandbox: {
             enter: () => { mark = entityIdMark(); },
             exit: () => { if (mark >= 0) rewindEntityIds(mark); },
