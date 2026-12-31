@@ -8,6 +8,7 @@ import type { HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import * as libm from '../math/fdlibm';
+import { pointAt } from './TrimmedRailCusp';
 
 /** The angle, counter-clockwise about `n` in [0, 2π), from direction `from` to `to`. */
 function ccwAngleAbout(from: Vector3, to: Vector3, n: Vector3): number {
@@ -43,30 +44,36 @@ export function wireInWedge(w: HalfEdge, s: HalfEdge, p: HalfEdge, a: Vector3, b
 /**
  * Whether the wire `w`, leaving along the wedge's side `side` (its first side
  * counter-clockwise about `n` when `first`, else its last), bends into the
- * wedge: read at a short distance, by secants. Two straight edges tied are
- * one line (outside).
+ * wedge: read by secants at one short distance from the vertex, the same on
+ * both. Read at a fraction of each one's own length, a short cut leaving a
+ * long rim tangent to it was compared nearer the vertex than the rim, and
+ * the rim's own turn outweighed the cut's bend into the wall (fuzz hunt
+ * fb9ff3ce53: a cylinder's rim touching a loft's foot; its wall was left
+ * undivided in one frame). Two straight edges tied are one line (outside).
  * @internal
  */
 export function bendsIntoWedge(w: HalfEdge, side: HalfEdge, n: Vector3, first: boolean): boolean {
     const eps = TOLERANCES.sinThetaDegeneracy;
     if (side.curve.type === 'line' && w.curve.type === 'line') return false;
-    const sw = secantLeaving(w), ss = secantLeaving(side);
+    const from = w.twin?.vertex.position;
+    const d = from ? Math.min(w.vertex.position.distanceTo(from), side.vertex.position.distanceTo(from)) * SECANT_PARAM : 0;
+    const sw = secantLeaving(w, d), ss = secantLeaving(side, d);
     if (!sw || !ss) return false;
     const bent = ccwAngleAbout(ss, sw, n);
     return first ? bent > eps && bent < Math.PI : bent > Math.PI && bent < 2 * Math.PI - eps;
 }
 
-/** Where the outgoing `h` heads a short way along: the secant to its point at {@link SECANT_PARAM}. */
+/** Where the outgoing `h` heads a short way along: the secant to its point `d` from the vertex (at {@link SECANT_PARAM} when that is past its reach). */
 const SECANT_PARAM = 1 / 16;
-function secantLeaving(h: HalfEdge): Vector3 | null {
+function secantLeaving(h: HalfEdge, d: number): Vector3 | null {
     const from = h.twin?.vertex.position;
     if (!from) return null;
     let q: Vector3;
     try {
-        q = h.curve.type === 'line' ? h.vertex.position : sampleHalfEdgeAtParameters(h, [SECANT_PARAM])[0];
+        q = h.curve.type === 'line' ? h.vertex.position : (d > 0 ? pointAt(h, from, d) : null) ?? sampleHalfEdgeAtParameters(h, [SECANT_PARAM])[0];
     } catch {
         return null;
     }
-    const d = q.clone().sub(from);
-    return d.lengthSq() > 0 ? d.normalize() : null;
+    const v = q.clone().sub(from);
+    return v.lengthSq() > 0 ? v.normalize() : null;
 }
