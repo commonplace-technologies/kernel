@@ -78,7 +78,7 @@
  * @module
  */
 import { Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { computeFaceMoments } from './FaceArea';
 import { M_AREA, M_AREA_P } from './SurfaceMoments';

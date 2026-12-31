@@ -38,6 +38,7 @@ import { STL_BAND_MARGIN, STL_CONIC_REACH, STL_CONIC_SAG, STL_CORNER_BAND, STL_E
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { libm } from '@commonplace-technologies/kernel/step-support';
+import { maxOf } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type BrepCurve =
@@ -180,7 +181,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         const p0 = vertexAt(m, v);
         const surfs = surfacesAt(h);
         const p = placeCorner(surfs, p0, tol);
-        if (!p) throw new BrepRefusal(sentences(say('stl-fit.corner-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, p0)))) })), regionsAt(h));
+        if (!p) throw new BrepRefusal(sentences(say('stl-fit.corner-off', { surfaces: surfaceTerms(surfs), off: maxOf(surfs.map((x) => Math.abs(signedDistance(x, p0)))) })), regionsAt(h));
         moved = Math.max(moved, dist(p, p0));
         id = vertices.length;
         vertices.push(p);
@@ -239,7 +240,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         }
     }
     for (const e of edges) { e.from = same(e.from); e.to = same(e.to); }
-    return { vertices, edges, shells, moved: Math.max(0, ...shellMoved), refused, shellComponent, shellMoved };
+    return { vertices, edges, shells, moved: Math.max(0, maxOf(shellMoved)), refused, shellComponent, shellMoved };
 
     /** Region `r` as a face: its boundary cycles, each split into edges at its corners. */
     function faceOf(r: number): BrepFace {
@@ -314,12 +315,12 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
                 const a = vertexAt(m, vs[i]), b = vertexAt(m, vs[i + 1]);
                 const q = scale(add(a, b), 0.5);
                 const mid = ontoAll(surfs, q, tol);
-                if (!mid) throw new BrepRefusal(sentences(say('stl-fit.edge-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, a)))) })), [r, across]);
+                if (!mid) throw new BrepRefusal(sentences(say('stl-fit.edge-off', { surfaces: surfaceTerms(surfs), off: maxOf(surfs.map((x) => Math.abs(signedDistance(x, a)))) })), [r, across]);
                 // A side's middle stands off a curved surface by the side's sag: moved onto both surfaces it may go
                 // that far and the tolerance. Farther, beside an end that slides as far, it has slid along the
                 // contact and says nothing of where the file has the edge; the side's ends do.
                 const slides = (v: V3) => { const e = ontoAll(surfs, v, tol); return !e || dist(e, v) > tol; };
-                if (held && dist(mid, q) > tol + Math.max(...surfs.map((x) => Math.abs(signedDistance(x, q)))) && (slides(a) || slides(b))) { slid = true; dropped.push(q); }
+                if (held && dist(mid, q) > tol + maxOf(surfs.map((x) => Math.abs(signedDistance(x, q)))) && (slides(a) || slides(b))) { slid = true; dropped.push(q); }
                 else pts.push(mid);
                 if (i + 1 < vs.length - 1) {
                     const p = held ? onSeam(surfs, b, tol) : ontoAll(surfs, b, tol);
@@ -399,7 +400,7 @@ function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number, anchored = fa
     let best = p, bestOff = Infinity;
     for (let it = 0; it < 50; it++) {
         const f = surfs.map((s) => signedDistance(s, x));
-        const off = Math.max(...f.map(Math.abs));
+        const off = maxOf(f.map(Math.abs));
         if (off < bestOff) { best = x; bestOff = off; }
         if (f.every((d) => Math.abs(d) <= tol * UNIT_ZERO ** 0.25)) return x;
         const J = surfs.map((s) => surfaceNormal(s, x));
@@ -418,7 +419,7 @@ function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number, anchored = fa
         if (dist(next, x) === 0) break;
         x = next;
     }
-    const off = Math.max(...surfs.map((s) => Math.abs(signedDistance(s, x))));
+    const off = maxOf(surfs.map((s) => Math.abs(signedDistance(s, x))));
     if (off < bestOff) { best = x; bestOff = off; }
     return bestOff <= tol ? best : null;
 }
@@ -506,11 +507,11 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
     let sag = Infinity;
     if (!closed) {
         const d = unit(sub(b, a));
-        sag = Math.max(...pts.map((p) => len(cross(sub(p, a), d))));
+        sag = maxOf(pts.map((p) => len(cross(sub(p, a), d))));
         if (sag <= tol) return { type: 'line' };
     }
     // A conic only where the points bend clearly off their chord and it is no wider than their reach allows.
-    const reach = STL_CONIC_REACH * Math.max(...pts.map((p) => dist(p, a)));
+    const reach = STL_CONIC_REACH * maxOf(pts.map((p) => dist(p, a)));
     const conic = sag >= STL_CONIC_SAG * tol;
     // In one plane?
     let c: V3 = [0, 0, 0];
@@ -615,7 +616,7 @@ interface Ellipse2 { cx: number; cy: number; a: number; b: number; angle: number
 function fitEllipse2(xs: number[], ys: number[]): Ellipse2 | null {
     if (xs.length < 5) return null;
     const M = new Float64Array(36);
-    const sx = Math.max(...xs.map(Math.abs), ...ys.map(Math.abs)) || 1;
+    const sx = Math.max(maxOf(xs.map(Math.abs)), maxOf(ys.map(Math.abs))) || 1;
     for (let i = 0; i < xs.length; i++) {
         const x = xs[i] / sx, y = ys[i] / sx, row = [x * x, x * y, y * y, x, y, 1];
         for (let r = 0; r < 6; r++) for (let k = 0; k < 6; k++) M[r * 6 + k] += row[r] * row[k];

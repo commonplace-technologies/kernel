@@ -13,6 +13,7 @@ import { projectTo } from './paperSurface';
 import { developChart } from './paperDevelop';
 import { topology, vtx, type MeshTopology, type TriMesh } from './paperMesh';
 import { len, cross, dot, sub, type V3 } from '../stlMath';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 const unit = (a: V3): V3 => { const l = hypot3(a[0], a[1], a[2]); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0]; };
 const dist = (a: V3, b: V3): number => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -173,7 +174,7 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
         return [...runsOf(c, i, wi), ...runsOf(c, wi, j)];
     };
     const runs: Run[] = [];
-    chains.forEach((ch, c) => { if (keep(ch.A, ch.B)) runs.push(...runsOf(c, 0, paths[c].length - 1)); });
+    chains.forEach((ch, c) => { if (keep(ch.A, ch.B)) pushAll(runs, runsOf(c, 0, paths[c].length - 1)); });
 
     /** The straight cut from the run's first vertex to its last, through charts A and B only. */
     function march(seg: number[], A: number, B: number): { cross: Crossing[]; along: [number, number][] } | null {
@@ -311,7 +312,7 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
         const tri: number[] = [], lab: number[] = [], par: number[] = [];
         for (let t = 0; t < nT; t++) {
             const sp = split.get(t), v = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]];
-            if (!sp) { tri.push(...v); lab.push(of[t]); par.push(t); continue; }
+            if (!sp) { pushAll(tri, v); lab.push(of[t]); par.push(t); continue; }
             const x = vOf(sp.from), y = vOf(sp.to);
             wall.set(Math.min(x, y) * 1e7 + Math.max(x, y), sp.run);
             const sideOf = (c: CutPoint): number => ('v' in c ? -1 - v.indexOf(c.v) : [0, 1, 2].find((k) => (Math.min(v[k], v[(k + 1) % 3]) === c.a && Math.max(v[k], v[(k + 1) % 3]) === c.b))!);

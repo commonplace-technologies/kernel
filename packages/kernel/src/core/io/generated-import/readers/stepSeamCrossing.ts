@@ -13,6 +13,7 @@ import { fitUvChain } from './stepUvFit';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { STEP_SEAM_BISECTIONS, STEP_SEAM_BRIDGE } from '../../../math/tolerances/io';
 import { hypot3 } from '../../../math/hypot';
+import { pushAll } from '../../../lists';
 
 const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -111,7 +112,7 @@ export function acrossSeam({ walk, breaks, edgeAt, nurbs, closedU, closedV, type
             if ([0, w0 / 2, 1 - w1 / 2, 1].every((g) => off(g) <= cap)) part = fitUvChain(bridged.uvAt, on(bridged.uvAt), nurbs, bridged.breaks, fitTol, aim);
         }
         if (!part) throw new StepUnsupported(type, sentences(say('step-why.trim-not-fit', { tolerance: fitTol })));
-        chain.push(...part);
+        pushAll(chain, part);
     }
     return chain;
 }

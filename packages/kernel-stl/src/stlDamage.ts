@@ -26,6 +26,7 @@
 import { closeSeams, hypot3, IMPORT_SEAM_REL, libm, MESH_REPAIR_REL, PLANARITY_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
 import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import type { StlMesh } from './stlMesh';
+import { maxOf, pushAll } from '@commonplace-technologies/kernel/step-support';
 
 type V3 = [number, number, number];
 
@@ -172,15 +173,15 @@ export function findMeshDamage(mesh: StlMesh): MeshDamage {
     const defects: MeshDefect[] = [];
     let farthestMove = 0;
     const center = (vs: number[]): V3 => { const s: V3 = [0, 0, 0]; for (const v of vs) for (let k = 0; k < 3; k++) s[k] += pos[v * 3 + k] / vs.length; return s; };
-    const reachOf = (c: V3, vs: number[]) => Math.max(...vs.map((v) => len(sub(at(pos, v), c))));
+    const reachOf = (c: V3, vs: number[]) => maxOf(vs.map((v) => len(sub(at(pos, v), c))));
     for (const g of places(foldsOf(pos, tri, nV), (f) => [tri[f.thin * 3], tri[f.thin * 3 + 1], tri[f.thin * 3 + 2]])) {
-        const move = Math.max(...g.map((f) => f.move));
+        const move = maxOf(g.map((f) => f.move));
         const c = center(g.flatMap((f) => [f.a, f.b]));
         defects.push({ kind: 'fold', at: c, size: move, reach: reachOf(c, g.flatMap((f) => [f.a, f.b, f.apex])), inClosedPiece: g.every((f) => mesh.closed[mesh.component[f.thin]]) });
         farthestMove = Math.max(farthestMove, move);
     }
     for (const g of places(cracksOf(pos, tri, nV, size), (c) => [c.v, c.a, c.b])) {
-        const gap = Math.max(...g.map((c) => c.gap));
+        const gap = maxOf(g.map((c) => c.gap));
         const c = center(g.map((x) => x.v));
         defects.push({ kind: 'crack', at: c, size: gap, reach: reachOf(c, g.flatMap((x) => [x.v, x.a, x.b])), inClosedPiece: false });
         farthestMove = Math.max(farthestMove, gap);
@@ -294,14 +295,14 @@ export function repairMeshDamage(mesh: StlMesh, damage: MeshDamage): { corners: 
         for (let t = 0; t < tris.length / 3; t++) {
             if (gone.has(t)) continue;
             const c = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
-            if (c[0] !== c[1] && c[1] !== c[2] && c[0] !== c[2]) kept.push(...c);
+            if (c[0] !== c[1] && c[1] !== c[2] && c[0] !== c[2]) pushAll(kept, c);
         }
         tris = kept.concat(added);
         if (!did) break;
     }
     let joined = 0;
     if (damage.defects.some((d) => d.kind === 'crack')) {
-        const widest = Math.max(...damage.defects.filter((d) => d.kind === 'crack').map((d) => d.size));
+        const widest = maxOf(damage.defects.filter((d) => d.kind === 'crack').map((d) => d.size));
         // Each triangle its own face; the planes are not read by the seam closer's join and split.
         const soup = { positions, tris, triFace: Array.from({ length: tris.length / 3 }, (_, t) => t), triPlane: new Array<number>((tris.length / 3) * 4).fill(0) };
         closeSeams(soup, widest);

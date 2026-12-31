@@ -31,6 +31,7 @@ import type { ShellEdgeCurve, ShellTrim } from './brepShell';
 import { vec } from './stepGeometry';
 import { conicArc, type RevolvedSurface } from './stepSurface';
 import * as libm from '../../../math/fdlibm';
+import { maxOf, minOf, pushAll } from '../../../lists';
 
 const TWO_PI = 2 * Math.PI;
 const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
@@ -121,7 +122,7 @@ export function holedTorusCut(s: RevolvedSurface, loops: readonly SampledLoop[],
         for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; area += a[0] * b[1] - b[0] * a[1]; }
         if (!(area < 0)) return null;
     }
-    const extent = (k: 0 | 1) => pts.map((p): [number, number] => [Math.min(...p.map((x) => x[k])), Math.max(...p.map((x) => x[k]))]);
+    const extent = (k: 0 | 1) => pts.map((p): [number, number] => [minOf(p.map((x) => x[k])), maxOf(p.map((x) => x[k]))]);
     const thetas = cutsBetween(extent(0), tol / md.rc), ms = cutsBetween(extent(1), tol / md.a);
     if (!thetas || !ms) return null;
     const th = [thetas[0], thetas[1], thetas[0] + TWO_PI], mm = [ms[0], ms[1], ms[0] + TWO_PI];
@@ -149,7 +150,7 @@ export function holedTorusCut(s: RevolvedSurface, loops: readonly SampledLoop[],
     for (const j of [0, 1]) for (const i of [0, 1]) cells.push([[run(P(j, i), false), run(M(i + 1, j), false), run(P(j + 1, i), true), run(M(i, j), true)]]);
     const cellOf = (x: number, cut: readonly number[]) => (wrap2Pi(x - cut[0]) < cut[1] - cut[0] ? 0 : 1);
     pts.forEach((p, k) => {
-        const [t, m] = [0, 1].map((a) => (Math.min(...p.map((x) => x[a])) + Math.max(...p.map((x) => x[a]))) / 2);
+        const [t, m] = [0, 1].map((a) => (minOf(p.map((x) => x[a])) + maxOf(p.map((x) => x[a]))) / 2);
         cells[2 * cellOf(m, mm) + cellOf(t, th)].push(loops[k].trims);
     });
     return { vertices, edges, cells };
@@ -182,7 +183,7 @@ export function holedSphereCut(s: RevolvedSurface, loops: readonly SampledLoop[]
         if (!(area < 0)) return null;
     }
     // Clear of the holes by `tol` at the sphere's widest, the equator: nearer the poles the meridians are nearer each other.
-    const thetas = cutsBetween(pts.map((p): [number, number] => [Math.min(...p.map((x) => x[0])), Math.max(...p.map((x) => x[0]))]), tol / md.a);
+    const thetas = cutsBetween(pts.map((p): [number, number] => [minOf(p.map((x) => x[0])), maxOf(p.map((x) => x[0]))]), tol / md.a);
     if (!thetas) return null;
     const th = [thetas[0], thetas[1]];
     // The south pole, the north; a meridian M(i) at θ_i from the one to the other.
@@ -196,7 +197,7 @@ export function holedSphereCut(s: RevolvedSurface, loops: readonly SampledLoop[]
     // Each lune counter-clockwise in (θ, m): up its right meridian, across the north pole, down its left, across the south.
     const cells: ShellTrim[][][] = [0, 1].map((i) => [[run(i + 1, false), run(i, true)]]);
     pts.forEach((p, k) => {
-        const t = (Math.min(...p.map((x) => x[0])) + Math.max(...p.map((x) => x[0]))) / 2;
+        const t = (minOf(p.map((x) => x[0])) + maxOf(p.map((x) => x[0]))) / 2;
         cells[wrap2Pi(t - th[0]) < th[1] - th[0] ? 0 : 1].push(loops[k].trims);
     });
     return { vertices, edges, cells };
@@ -226,7 +227,7 @@ export function cutHoledTorus(
     const cut = s.type === 'TOROIDAL_SURFACE' ? holedTorusCut(s, c.face.loops, tol, host.vertices.length, host.edges.length)
         : s.type === 'SPHERICAL_SURFACE' ? holedSphereCut(s, c.face.loops, tol, host.vertices.length, host.edges.length) : null;
     if (!cut) return 0;
-    host.vertices.push(...cut.vertices);
+    pushAll(host.vertices, cut.vertices);
     for (const e of cut.edges) { host.edgeSource[host.edges.push(e.curve) - 1] = null; host.edgeEnds.push([e.from, e.to]); }
     cut.cells.forEach((trims, k) => {
         const loops = trims.map((l) => ({ trims: l, samples: l.map((t) => samples(t, s)) }));

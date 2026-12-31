@@ -17,6 +17,7 @@ import { cornerBoxCenter, momentVolumeAndArea } from '../../half-edge/ShellVolum
 import { IMPORT_FILL_SIGN_SHARE, IMPORT_THIN_REL } from '../../math/tolerances/io';
 import { hypot3 } from '../../math/hypot';
 import type { BuiltDefinition } from './buildFromImportIR';
+import { maxOf } from '../../lists';
 
 /**
  * A shell's volume and area, `exact` when measured on its faces' own surfaces.
@@ -99,7 +100,7 @@ export function validateImportShells(mesh: HalfEdgeMesh, expectClosed: boolean):
  * @internal
  */
 export function withoutHollow(built: BuiltDefinition[]): BuiltDefinition[] {
-    const size = Math.max(0, ...built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0)));
+    const size = Math.max(0, maxOf(built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0))));
     return built.map((b) => keptUnlessHollow(b, size));
 }
 

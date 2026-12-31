@@ -41,6 +41,7 @@ import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences, type MessageKey } from '@commonplace-technologies/kernel/step-support';
 import { libm } from '@commonplace-technologies/kernel/step-support';
+import { maxOf, minOf } from '@commonplace-technologies/kernel/step-support';
 
 
 /**
@@ -225,7 +226,7 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
         if (coords.some((p) => p.length === 3 && p[2] !== 0)) {
             throw new FoldReadError('unreadable#not-flat');
         }
-        const size = Math.max(...coords.map((p) => Math.abs(p[0])), ...coords.map((p) => Math.abs(p[1])), Number.MIN_VALUE);
+        const size = Math.max(maxOf(coords.map((p) => Math.abs(p[0]))), maxOf(coords.map((p) => Math.abs(p[1]))), Number.MIN_VALUE);
         const split = splitCrossings(coords, fileEdges, FOLD_FILE_PLACE_REL * size);
         if (split.edges.length !== fileEdges.length) {
             ledger.push({ effect: 'changed', subject: 'edges', count: fileEdges.length, reversible: 'exact',
@@ -551,9 +552,9 @@ export function sheetToFold(
         const x = flatPositions[i * 3], y = flatPositions[i * 3 + 1], z = flatPositions[i * 3 + 2];
         unrounded.push([(x * u[0] + y * u[1] + z * u[2]) * perMeter, (x * v[0] + y * v[1] + z * v[2]) * perMeter]);
     }
-    const minX = Math.min(...unrounded.map((p) => p[0]));
-    const minY = Math.min(...unrounded.map((p) => p[1]));
-    const size = Math.max(...unrounded.map((p) => p[0] - minX), ...unrounded.map((p) => p[1] - minY));
+    const minX = minOf(unrounded.map((p) => p[0]));
+    const minY = minOf(unrounded.map((p) => p[1]));
+    const size = Math.max(maxOf(unrounded.map((p) => p[0] - minX)), maxOf(unrounded.map((p) => p[1] - minY)));
     const roundLength = lengthRounder(size);
     const pattern = unrounded.map(([x, y]) => [roundLength(x - minX), roundLength(y - minY)]);
 
@@ -611,7 +612,7 @@ export function sheetToFold(
     }).sort((p, q) => p.a - q.a || p.b - q.b);
     const lowestFirst = (loop: readonly number[]) => {
         const l = loop.map((i) => renumber[i]);
-        const at = l.indexOf(Math.min(...l));
+        const at = l.indexOf(minOf(l));
         return [...l.slice(at), ...l.slice(0, at)];
     };
     const flat = order.map((old) => pattern[old]);
@@ -743,7 +744,7 @@ function patternGround(sheet: FoldSheet, pattern: readonly (readonly number[])[]
         return t + (p[0] * q[1] - q[0] * p[1]) / 2;
     }, 0);
     const areas = sheet.panelVertices.map((f, p) => Math.abs(shoelace(f)) - (sheet.panelHoles?.[p] ?? []).reduce((t, h) => t + Math.abs(shoelace(h)), 0));
-    const most = Math.max(...areas);
+    const most = maxOf(areas);
     const mid = (p: number) => [0, 1].map((a) => sheet.panelVertices[p].reduce((t, i) => t + pattern[i][a], 0) / sheet.panelVertices[p].length);
     let best = -1;
     areas.forEach((area, p) => {

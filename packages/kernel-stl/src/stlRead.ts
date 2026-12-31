@@ -46,6 +46,7 @@ import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { MESH_REPAIR_REL } from '@commonplace-technologies/kernel/step-support';
 import { findMeshDamage, foldOnOpening, repairable, repairMeshDamage } from './stlDamage';
 import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
+import { maxOf, pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlReadOptions {
@@ -220,7 +221,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         const folds = damage.defects.filter((d) => d.kind === 'fold'), cracks = damage.defects.filter((d) => d.kind === 'crack');
         const why = [say('damaged#mesh')];
         if (folds.length) why.push(say('damaged#mesh-folds', { places: folds.length }));
-        if (cracks.length) why.push(say('damaged#mesh-cracks', { cracks: cracks.length, width: Math.max(...cracks.map((c) => c.size)) * meters }));
+        if (cracks.length) why.push(say('damaged#mesh-cracks', { cracks: cracks.length, width: maxOf(cracks.map((c) => c.size)) * meters }));
         why.push(say(repairable(damage) ? 'damaged#mesh-repair' : 'damaged#mesh-too-far', { move: damage.farthestMove * meters }));
         const defects = damage.defects.map((d) => ({ kind: d.kind, at: [d.at[0] * toUnits, d.at[1] * toUnits, d.at[2] * toUnits] as const, size: d.size * toUnits }));
         return { ok: false, ...refusalFields('damaged', why.map((w) => sentences(w, inFileUnit)).join(' ')), defects, ledger: [...ledger] };
@@ -371,7 +372,7 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
             irVersion: 1, units: { unit: stepUnit, basis: `STL carries no unit; taken as ${unit}` }, format: 'stl',
             definitions: [], instances: [], notLoaded: [],
         };
-        for (const f of fitted) if (!dropped.has(f.component)) { ir.definitions.push(f.def); ir.instances.push(...f.instances); }
+        for (const f of fitted) if (!dropped.has(f.component)) { ir.definitions.push(f.def); pushAll(ir.instances, f.instances); }
         const set = new Set([...leftOver, ...dropped]);
         if (!set.size) return ir;
         const idx: number[] = [];

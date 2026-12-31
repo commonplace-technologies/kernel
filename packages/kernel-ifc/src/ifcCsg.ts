@@ -15,6 +15,7 @@ import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
 import { apply, applyDir, det3, IfcUnsupported, mul, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import { boxFaces, extrusionShell, outward, similarityScale } from './ifcSolids';
 import type { PathPiece3 } from './ifcSweptDisk';
+import { maxOf, pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A meridian turned a whole turn about the axis `from` → `to`: an open
@@ -63,7 +64,7 @@ export function loopPieces(loop: Loop2, m: Mat4): PathPiece3[] {
 export function reachesAxis(loops: readonly Loop2[], origin: V3, axis: V3): boolean {
     const d = unit([axis[0], axis[1], 0]);
     const sides = loops.flat().map((seg) => d[0] * (seg.p[1] - origin[1]) - d[1] * (seg.p[0] - origin[0]));
-    const reach = Math.max(...sides.map(Math.abs));
+    const reach = maxOf(sides.map(Math.abs));
     return sides.some((x) => Math.abs(x) <= RESOLUTION_REL * reach);
 }
 
@@ -113,7 +114,7 @@ export function readCsgPrimitive(g: IfcModel, e: StepEntity, m: Mat4, part: CsgP
         case 'IFCBLOCK': {
             // (Position, XLength, YLength, ZLength): from the corner at Position along its +x, +y and +z.
             const x = length(1, 'length'), y = length(2, 'width'), z = length(3, 'height');
-            part.faces.push(...boxFaces(apply(at, [0, 0, 0]), applyDir(at, [x, 0, 0]), applyDir(at, [0, y, 0]), applyDir(at, [0, 0, z])));
+            pushAll(part.faces, boxFaces(apply(at, [0, 0, 0]), applyDir(at, [x, 0, 0]), applyDir(at, [0, y, 0]), applyDir(at, [0, 0, z])));
             return;
         }
         case 'IFCRECTANGULARPYRAMID': {
@@ -122,7 +123,7 @@ export function readCsgPrimitive(g: IfcModel, e: StepEntity, m: Mat4, part: CsgP
             const base: Vec3[] = [[0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0]].map((p) => apply(at, p));
             const apex = apply(at, [x / 2, y / 2, h]);
             const sides = base.map((p, i): ImportFace => ({ outer: [p, base[(i + 1) % 4], apex] }));
-            part.faces.push(...outward([{ outer: [...base].reverse() }, ...sides]));
+            pushAll(part.faces, outward([{ outer: [...base].reverse() }, ...sides]));
             return;
         }
         case 'IFCRIGHTCIRCULARCYLINDER': {

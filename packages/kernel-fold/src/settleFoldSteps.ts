@@ -17,6 +17,7 @@ import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
 import { readFoldSheet } from '@commonplace-technologies/kernel/step-support';
 import { RigidFoldSolver } from '@commonplace-technologies/kernel/step-support';
 import { FOLD_FILE_SETTLE_DEGREES, FOLD_STEP_ANGLE } from '@commonplace-technologies/kernel/step-support';
+import { maxOf } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What settling did: the steps it moved and by how much at most (degrees),
@@ -42,7 +43,7 @@ export function settleFoldSteps(mesh: HalfEdgeMesh): SettledSteps {
     const { sheet } = read;
     const halves = sheet.creases.map((c) => (c.virtual ? undefined : mesh.halfEdges.get(c.edgeId)));
     const records = halves.map((h) => h?.foldSteps);
-    const n = Math.max(0, ...records.map((r) => r?.length ?? 0));
+    const n = Math.max(0, maxOf(records.map((r) => r?.length ?? 0)));
     if (n === 0 || records.some((r) => r !== undefined && r.length !== n)) return out;
     const lists = records.map((r) => (r ? [...r] : new Array<number>(n).fill(0)));
     const keep: number[] = [];

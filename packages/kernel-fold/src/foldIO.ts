@@ -27,6 +27,7 @@ import { FOLD_FILE_PLACE_REL } from '@commonplace-technologies/kernel/step-suppo
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { refusedTerm } from '@commonplace-technologies/kernel/step-support';
+import { maxOf, minOf, pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * Faces that may fail a per-face check (bent, crossed) before the file is
@@ -130,12 +131,12 @@ function vertexIdsAt(mesh: HalfEdgeMesh, points: readonly Vec3[], inside: readon
             }
         }
         if (!found.length) return null;
-        const least = Math.min(...found.map((f) => f.d));
+        const least = minOf(found.map((f) => f.d));
         found = found.filter((f) => f.d === least);
         const at = inside[n];
         if (found.length === 1 || !at) return found[0].id;
         const [ix, iy, iz] = [at[0] * scale, at[1] * scale, at[2] * scale];
-        const far = (id: string) => Math.min(...midsOf(id).map((m) => hypot3(m[0] - ix, m[1] - iy, m[2] - iz)));
+        const far = (id: string) => minOf(midsOf(id).map((m) => hypot3(m[0] - ix, m[1] - iy, m[2] - iz)));
         return found.reduce((a, b) => (far(b.id) < far(a.id) ? b : a)).id;
     });
 }
@@ -179,7 +180,7 @@ export function foldTextFor(
     // A crease pattern is the sheet laid flat: a sheet whose faces round a
     // corner do not add to 360° has none (it is not developable).
     const off = checkFoldSheet(sheet).filter((p) => p.check === 'developable');
-    if (off.length) return { ok: false, message: notFlatMessage(off.length, Math.max(...off.map((p) => Math.abs(p.by)))) };
+    if (off.length) return { ok: false, message: notFlatMessage(off.length, maxOf(off.map((p) => Math.abs(p.by)))) };
     const steps = read.ok && read.steps.length ? read.steps : undefined;
     const doc = sheetToFold(sheet, {
         ground: largestPanel(q, sheet), units: options.units, title: options.title, creator: options.creator, ...(steps ? { steps } : {}),
@@ -236,8 +237,8 @@ function piecesText(
         return ta < tb ? -1 : ta > tb ? 1 : 0;
     });
     const docs = written.map((w) => JSON.parse((w as { text: string }).text) as FoldDocument);
-    const width = (d: FoldDocument) => Math.max(0, ...(d.vertices_coords ?? []).map((p) => p[0]));
-    const gap = Math.max(...docs.map(width)) / 10;
+    const width = (d: FoldDocument) => Math.max(0, maxOf((d.vertices_coords ?? []).map((p) => p[0])));
+    const gap = maxOf(docs.map(width)) / 10;
     const frameCounts = new Set(docs.map((d) => d.file_frames?.length ?? 0));
     const frames = frameCounts.size === 1 ? [...frameCounts][0] : 0;
     const out: FoldDocument = { ...docs[0], vertices_coords: [], edges_vertices: [], edges_assignment: [], edges_foldAngle: [], faces_vertices: [] };
@@ -247,15 +248,15 @@ function piecesText(
     let x = 0;
     for (const d of docs) {
         const v0 = out.vertices_coords!.length;
-        out.vertices_coords!.push(...(d.vertices_coords ?? []).map(([px, py]) => [px + x, py]));
-        out.edges_vertices!.push(...(d.edges_vertices ?? []).map(([a, b]) => [a + v0, b + v0] as [number, number]));
-        out.edges_assignment!.push(...(d.edges_assignment ?? []));
-        out.edges_foldAngle!.push(...(d.edges_foldAngle ?? []));
-        out.faces_vertices!.push(...(d.faces_vertices ?? []).map((f) => f.map((v) => v + v0)));
+        pushAll(out.vertices_coords!, (d.vertices_coords ?? []).map(([px, py]) => [px + x, py]));
+        pushAll(out.edges_vertices!, (d.edges_vertices ?? []).map(([a, b]) => [a + v0, b + v0] as [number, number]));
+        pushAll(out.edges_assignment!, (d.edges_assignment ?? []));
+        pushAll(out.edges_foldAngle!, (d.edges_foldAngle ?? []));
+        pushAll(out.faces_vertices!, (d.faces_vertices ?? []).map((f) => f.map((v) => v + v0)));
         outFrames.forEach((f, k) => {
             const g = d.file_frames![k];
-            f.vertices_coords!.push(...(g.vertices_coords ?? []).map(([px, py, pz]) => [px + x, py, pz ?? 0]));
-            f.edges_foldAngle!.push(...(g.edges_foldAngle ?? []));
+            pushAll(f.vertices_coords!, (g.vertices_coords ?? []).map(([px, py, pz]) => [px + x, py, pz ?? 0]));
+            pushAll(f.edges_foldAngle!, (g.edges_foldAngle ?? []));
         });
         x += width(d) + gap;
     }

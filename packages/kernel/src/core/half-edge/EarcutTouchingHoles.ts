@@ -16,7 +16,7 @@
  * clipped again; whichever triangulation is nearer the region's area is
  * kept.
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 
 /** Twice the signed area of ring `idx` of the flat 2D coordinates. */

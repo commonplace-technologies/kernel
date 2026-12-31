@@ -7,6 +7,7 @@ import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { STEP_SEAM_BISECTIONS, STEP_THETA_BULGE_SAMPLES } from '../../../math/tolerances/io';
 import { StepUnsupported } from './stepGeometry';
 import { say, sentences } from '../../../messages/say';
+import { maxOf, minOf } from '../../../lists';
 
 const TWO_PI = 2 * Math.PI;
 const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
@@ -24,7 +25,7 @@ export interface ThetaSample { theta: number; m: number; pole: boolean }
  */
 export function thetaRange(l: { samples: { theta: number }[][] }): [number, number] {
     const all = l.samples.flat().map((q) => q.theta);
-    return [Math.min(...all), Math.max(...all)];
+    return [minOf(all), maxOf(all)];
 }
 
 /**

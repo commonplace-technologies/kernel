@@ -19,6 +19,7 @@ import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/step-support';
 import { STL_PRINTED_DIGITS, stlDigitsRoundoff, stlPrintedRoundoff, stlWeld } from '@commonplace-technologies/kernel/step-support';
 import { wedgePairs } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlMesh {
@@ -96,14 +97,14 @@ export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name
         if (w[0] === 'vertex') {
             const xyz = [+w[1], +w[2], +w[3]];
             if (!xyz.every(Number.isFinite)) throw new Error(`An STL vertex line does not hold three numbers: "${line.trim()}".`);
-            facet.push(...xyz);
+            pushAll(facet, xyz);
             for (let k = 1; k <= 3; k++) {
                 const d = significantDigits(w[k]);
                 digits = Math.max(digits, d);
                 widths[d] = (widths[d] ?? 0) + 1;
             }
         } else if (w[0] === 'endloop') {
-            for (let k = 1; k + 1 < facet.length / 3; k++) pts.push(...facet.slice(0, 3), ...facet.slice(3 * k, 3 * k + 6));
+            for (let k = 1; k + 1 < facet.length / 3; k++) pushAll(pts, [...facet.slice(0, 3), ...facet.slice(3 * k, 3 * k + 6)]);
             facet = [];
         }
     }
@@ -163,7 +164,7 @@ export function indexStl(corners: Float64Array, name?: string, roundoff = FLOAT3
             ids.push(id);
         }
         if (ids[0] === ids[1] || ids[1] === ids[2] || ids[2] === ids[0]) { degenerate++; continue; }
-        tri.push(...ids);
+        pushAll(tri, ids);
     }
     return meshOf(Float64Array.from(pos), Uint32Array.from(tri), degenerate, roundoff, name);
 }

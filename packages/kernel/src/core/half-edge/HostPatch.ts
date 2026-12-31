@@ -14,6 +14,8 @@
  *   point by index.
  * @internal
  */
+import { WorkTooLarge, withWorkBudget } from '../WorkBudget';
+import { meshWorkBudget } from './faceWorkBudget';
 import { railHostOf } from './RailHostView';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
@@ -222,11 +224,13 @@ export function validateHostPatchFaces(mesh: HalfEdgeMesh): string[] {
  */
 function viewportFill(mesh: HalfEdgeMesh, edit?: FillEdit, deviation: ChordDeviation = OWN_SIZE_DEVIATION): HostPatchViewportFill | null {
     try {
-        return drawMesh(mesh, edit, deviation);
+        // The fill draws every curved face in one pass: a face's budget for each.
+        return withWorkBudget(meshWorkBudget(mesh), () => drawMesh(mesh, edit, deviation));
     } catch (e) {
-        // A face whose loop does not close: no fill, and the viewport's
-        // own path draws every other face (never take the renderer down).
-        if (e instanceof FaceLoopCorruption) return null;
+        // A face whose loop does not close, or a pass past its budget: no
+        // fill, and the viewport's own path draws every other face, each
+        // within its own budget (never take the renderer down).
+        if (e instanceof FaceLoopCorruption || e instanceof WorkTooLarge) return null;
         throw e;
     }
 }

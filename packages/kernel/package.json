@@ -95,7 +95,6 @@
     }
   },
   "dependencies": {
-    "earcut": "3.0.2",
     "zod": "^4.6.7"
   }
 }

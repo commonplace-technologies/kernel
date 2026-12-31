@@ -14,6 +14,7 @@ import { loadKernel } from '../../kernelLoad';
 import { isModel, meshOf } from '../../half-edge/ModelTable';
 import { modelOf } from '../../Model';
 import type { ReadProgress, ReadSignal } from './readControl';
+import { maxOf } from '../../lists';
 
 /**
  * What a reader needs of a worker: a browser `Worker` (or a Node
@@ -296,12 +297,12 @@ export function readOnWorker<R>(
                         const known = per.filter(Boolean);
                         onProgress?.({ stage: p.stage, done: known.reduce((a, x) => a + x.done, 0), total: known.reduce((a, x) => a + x.total, 0) });
                     } else if (answer.type === 'body') {
-                        (onBody as ((...args: unknown[]) => void) | undefined)?.(...answer.args.map(decoders[k]));
+                        (onBody as ((...args: unknown[]) => void) | undefined)?.(...answer.args.map(decoders[k])); // spread-bounded: the arguments of one onBody call, as many as its own parameters
                     } else if (answer.type === 'exchange') {
                         if (answer.kind === 'largest') {
                             largest[k] = { value: answer.value as number, seq: answer.seq };
                             if (largest.every((x) => x !== undefined)) {
-                                const max = Math.max(...largest.map((x) => x!.value));
+                                const max = maxOf(largest.map((x) => x!.value));
                                 largest.forEach((x, j) => reply(j, x!.seq, max));
                             }
                         } else if (answer.kind === 'parts' && k === 0) {

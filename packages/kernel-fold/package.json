@@ -39,8 +39,5 @@
   "types": "./types/index.d.ts",
   "peerDependencies": {
     "@commonplace-technologies/kernel": "0.2.1"
-  },
-  "dependencies": {
-    "earcut": "3.0.2"
   }
 }

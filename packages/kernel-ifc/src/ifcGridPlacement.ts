@@ -19,6 +19,7 @@ import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { IfcUnsupported, isFalse, listOf, mul, num, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, Loop2, P2 } from './ifcProfile';
 import { libm } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /** One piece of an axis: a straight run from `a` to `b`, or an arc of a circle (`c`, `r`) from angle `a0` turning `sweep`. */
 type AxisPiece = { a: P2; b: P2; arc?: { c: P2; r: number; a0: number; sweep: number } };
@@ -159,7 +160,7 @@ export class IfcGrids {
         const pa = offset(a.pieces, offsets[0] ?? 0), pb = offset(b.pieces, offsets[1] ?? 0);
         // Within the pieces first; two single straight axes that meet past their drawn ends still meet.
         let found: P2[] = [];
-        for (const p of pa) for (const q of pb) found.push(...crossings(p, q, this.eps, false));
+        for (const p of pa) for (const q of pb) pushAll(found, crossings(p, q, this.eps, false));
         if (!found.length && pa.length === 1 && pb.length === 1 && !pa[0].arc && !pb[0].arc) found = crossings(pa[0], pb[0], this.eps, true);
         const distinct = found.filter((x, k) => found.findIndex((y) => hypot2(x[0] - y[0], x[1] - y[1]) <= this.eps) === k);
         if (!distinct.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.two-axes-do-not-cross')));

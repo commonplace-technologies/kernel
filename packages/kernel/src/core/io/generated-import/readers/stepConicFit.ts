@@ -10,6 +10,7 @@ import { vec, type Frame } from './stepGeometry';
 import { TOLERANCE_CAP_REL } from '../../../math/tolerances/halfEdge';
 import { WELD_REL } from '../../../math/ScaleRelativeTolerance';
 import { hypot2, hypot3 } from '../../../math/hypot';
+import { maxOf } from '../../../lists';
 
 /**
  * The conic (`frame`, semi-axes `ra`, `rb`; a circle when `type` is
@@ -96,7 +97,7 @@ export function conicThroughVertices(
     }
     // Near the file's own (within the tolerance cap), the one that leaves the vertices nearest it.
     const near = (q: [number, number]) => Math.abs(q[0] - ra) <= TOLERANCE_CAP_REL * ra && Math.abs(q[1] - rb) <= TOLERANCE_CAP_REL * rb;
-    const worst = (q: [number, number]) => Math.max(...ends.map((e) => offOf(e, q[0], q[1])));
+    const worst = (q: [number, number]) => maxOf(ends.map((e) => offOf(e, q[0], q[1])));
     const fit = fits.filter(near).sort((p, q) => worst(p) - worst(q))[0];
     if (!fit) return { f: frame, ra, rb };
     return { f: { ...f, o: vec.add(f.o, vec.mul(f.z, ends.reduce((t, e) => t + e[2], 0) / ends.length)) }, ra: fit[0], rb: fit[1] };

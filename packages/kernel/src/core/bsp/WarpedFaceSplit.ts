@@ -14,7 +14,7 @@
  * the triangles stay in the answer, as the BSP engine's polygons would.
  * @internal
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import { Box3, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { isFaceOuterLoopPlanar } from '../half-edge/PointLocation';

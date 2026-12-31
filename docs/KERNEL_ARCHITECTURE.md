@@ -16,11 +16,11 @@ names; the packages beside the kernel import it by name.
 
 | Package | Entry | Members | Runs with |
 |---|---|---|---|
-| `@commonplace-technologies/kernel` | `packages/kernel/src/kernel/index.ts` | `packages/kernel/src` | `earcut`, `zod`; its vectors and matrices are its own (`packages/kernel/src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code |
-| `@commonplace-technologies/kernel-step` | `packages/kernel-step/src/index.ts` | `packages/kernel-step/src`; the import code it shares with the other readers is the kernel's | the kernel package (peer), `earcut` |
-| `@commonplace-technologies/kernel-ifc` | `packages/kernel-ifc/src/index.ts` | `packages/kernel-ifc/src` | the kernel package (peer), `earcut` |
-| `@commonplace-technologies/kernel-fold` | `packages/kernel-fold/src/index.ts` | `packages/kernel-fold/src` | the kernel package (peer), `earcut` |
-| `@commonplace-technologies/kernel-stl` | `packages/kernel-stl/src/index.ts` | `packages/kernel-stl/src` | the kernel package (peer), `earcut` |
+| `@commonplace-technologies/kernel` | `packages/kernel/src/kernel/index.ts` | `packages/kernel/src` | `zod`; its vectors and matrices are its own (`packages/kernel/src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code |
+| `@commonplace-technologies/kernel-step` | `packages/kernel-step/src/index.ts` | `packages/kernel-step/src`; the import code it shares with the other readers is the kernel's | the kernel package (peer) |
+| `@commonplace-technologies/kernel-ifc` | `packages/kernel-ifc/src/index.ts` | `packages/kernel-ifc/src` | the kernel package (peer) |
+| `@commonplace-technologies/kernel-fold` | `packages/kernel-fold/src/index.ts` | `packages/kernel-fold/src` | the kernel package (peer) |
+| `@commonplace-technologies/kernel-stl` | `packages/kernel-stl/src/index.ts` | `packages/kernel-stl/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-dxf` | `packages/kernel-dxf/src/index.ts` | `packages/kernel-dxf/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-3dm` | `packages/kernel-3dm/src/index.ts` | `packages/kernel-3dm/src` | the kernel package (peer), `rhino3dm` |
 | `@commonplace-technologies/kernel-3mf` | `packages/kernel-3mf/src/index.ts` | `packages/kernel-3mf/src` | the kernel package (peer) |

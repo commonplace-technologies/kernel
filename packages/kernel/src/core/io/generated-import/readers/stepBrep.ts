@@ -71,7 +71,7 @@ import {
     STEP_UV_GAP_REL, STEP_VERTEX_ON_CURVE_FLOOR, STEP_VERTEX_ON_CURVE_UNCERTAINTIES, STEP_OFF_SURFACE_FIT,
     STEP_FACETED_CAP_REL,
 } from '../../../math/tolerances/io';
-import { say, sentences } from '../../../messages/say'; import * as libm from '../../../math/fdlibm';
+import { maxOf, minOf, pushAll, spliceAll } from '../../../lists'; import { say, sentences } from '../../../messages/say'; import * as libm from '../../../math/fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 /** How far, as a fraction of its extent, a face's NURBS form reaches past the samples of a trim off the parameter lines. */
@@ -313,7 +313,7 @@ export class StepBrep {
             if (t - s <= UNIT_ZERO * period) continue;
             const z = nurbsCurvePieces(c, s, t);
             if (!z) throw new StepUnsupported(type, sentences(say('step-why.not-valid-nurbs-curve')));
-            pieces.push(...z);
+            pushAll(pieces, z);
         }
         if (!pieces.length) throw new StepUnsupported(type, sentences(say('step-why.edge-no-length')));
         const joined = joinPieces(pieces);
@@ -374,8 +374,8 @@ export class StepBrep {
             const along = (p: Vec3) => vec.dot(p, V) / vv;
             const pts = bounds.flatMap((b) => this.loopPoints(this.loop(b))).map(along);
             const cs = c.controls.map(along);
-            const pad = (Math.max(...pts) - Math.min(...pts)) * EXTENT_PAD;
-            const vLo = Math.min(...pts) - Math.max(...cs) - pad, vHi = Math.max(...pts) - Math.min(...cs) + pad;
+            const pad = (maxOf(pts) - minOf(pts)) * EXTENT_PAD;
+            const vLo = minOf(pts) - maxOf(cs) - pad, vHi = maxOf(pts) - minOf(cs) + pad;
             const controls: Vec3[] = [], weights: number[] = [];
             for (let i = 0; i < n; i++) for (const v of [vLo, vHi]) { controls.push(vec.add(c.controls[i], vec.mul(V, v))); weights.push(c.weights[i]); }
             const raw: ImportNurbsSurface = { degreeU: c.degree, degreeV: 1, countU: n, countV: 2, controls, weights, knotsU: [...c.knots], knotsV: [vLo, vLo, vHi, vHi] };
@@ -460,7 +460,7 @@ export class StepBrep {
         // face read from its edge loops.
         if (vertexLoops.length && !tip && bounds.length > vertexLoops.length) {
             const kept = new Set(vertexLoops);
-            bounds.splice(0, bounds.length, ...bounds.filter((b) => !kept.has(b)));
+            spliceAll(bounds, 0, bounds.length, bounds.filter((b) => !kept.has(b)));
             vertexLoops = [];
         }
         const swept = revolved ? null : this.sweptSurface(basis, bounds, bool(f.args[3]));
@@ -1198,10 +1198,10 @@ export class StepBrep {
             }
         }
         // A torus's loops each within a turn of the tube of the first's (each was unwrapped from its own start).
-        const mMid = (l: CurvedFace['loops'][number]) => { const ms = l.samples.flat().map((q) => q.m); return (Math.min(...ms) + Math.max(...ms)) / 2; };
+        const mMid = (l: CurvedFace['loops'][number]) => { const ms = l.samples.flat().map((q) => q.m); return (minOf(ms) + maxOf(ms)) / 2; };
         if (s.periodicM) for (const l of face.loops.slice(1)) { const k = TWO_PI * Math.round((mMid(l) - mMid(face.loops[0])) / TWO_PI); for (const q of l.samples.flat()) q.m -= k; }
-        let mLo = Math.min(...face.loops.flatMap((l) => l.samples.flat().map((q) => q.m)));
-        let mHi = Math.max(...face.loops.flatMap((l) => l.samples.flat().map((q) => q.m)));
+        let mLo = minOf(face.loops.flatMap((l) => l.samples.flat().map((q) => q.m)));
+        let mHi = maxOf(face.loops.flatMap((l) => l.samples.flat().map((q) => q.m)));
         // θ along each loop, from a trim that does not start at a pole.
         const loops = face.loops.map((l) => unwrapTheta(l, (mLo + mHi) / 2, angTol));
         // Each loop within one turn of the widest's start.
@@ -1217,7 +1217,7 @@ export class StepBrep {
         if (s.periodicM) orderElbowBand(loops, extent, angTol);
         const offIso = loops.some((l) => l.samples.some((q) => isoOf(q, angTol, mTol) === null));
         const bulge = offIso ? loops.map((l) => thetaBulge(l, (k, f) => { const c = this.edges[l.trims[k].edge], [a, b] = c.domain, x = s.local(c.pointAt(l.trims[k].rev ? b - (b - a) * f : a + (b - a) * f) as Vec3); return c.isLinear() || x.rho <= poleTol ? null : x.theta; })) : extent;
-        let tLo = Math.min(...extent.map((r) => r[0])), tHi = Math.max(...extent.map((r) => r[1])); const [bLo, bHi] = [Math.min(...bulge.map((r) => r[0])), Math.max(...bulge.map((r) => r[1]))];
+        let tLo = minOf(extent.map((r) => r[0])), tHi = maxOf(extent.map((r) => r[1])); const [bLo, bHi] = [minOf(bulge.map((r) => r[0])), maxOf(bulge.map((r) => r[1]))];
         // A face round the surface more than once (a helical strip between two helices), or loops that lie
         // either side of the seam however they are turned: the loops are wrapped into one turn, each trim cut
         // where it crosses the seam, its runs jumping across the domain there ({@link fitTrim}); the shell's
@@ -1419,7 +1419,7 @@ export class StepBrep {
             chains.push(cs);
             areas.push(Math.abs(area));
         }
-        if (!outLoops.some((l) => l.outer)) outLoops[areas.indexOf(Math.max(...areas))].outer = true;
+        if (!outLoops.some((l) => l.outer)) outLoops[areas.indexOf(maxOf(areas))].outer = true;
         const out: Partial<ShellFaceInput> = { loops: outLoops, nurbs, closedU, closedV, at };
         this.sideTrims.set(outLoops, chains);
         return natural && !poles ? out : { ...out, trimChains: chains };
@@ -1535,7 +1535,7 @@ export class StepBrep {
             const c = pc.nurbs;
             const [d0, d1] = nurbsCurveDomain(c);
             const period = d1 - d0;
-            const uvClosed = Math.hypot(...vec.sub(nurbsCurvePoint(c, d0), nurbsCurvePoint(c, d1))) <= UNIT_ZERO * Math.max(1, ...c.controls.flat().map(Math.abs));
+            const uvClosed = Math.hypot(...vec.sub(nurbsCurvePoint(c, d0), nurbsCurvePoint(c, d1))) <= UNIT_ZERO * Math.max(1, maxOf(c.controls.flat().map(Math.abs)));
             let ta = paramNearest(c, (x) => dist(S(x), P)), tb = paramNearest(c, (x) => dist(S(x), Q));
             if (ring && !uvClosed) {
                 [ta, tb] = [d0, d1];
@@ -1556,7 +1556,7 @@ export class StepBrep {
                     part = fitUvChain(uvAt, (f) => S(uvAt(f)), nurbs, [0, ...knots, 1], fitTol, this.fitAim());
                 }
                 if (!part) return null;
-                chain.push(...part);
+                pushAll(chain, part);
             }
             if (!chain.length) return null;
         }
@@ -1703,7 +1703,7 @@ export class StepBrep {
             const out = fitUvChain(uvAt, onSurface, nurbs, [0, ...inner, 1], fitTol, this.fitAim());
             if (off > this.capTol()) throw new StepUnsupported(s.type, sentences(say('step-why.edge-off-surface', { distance: off })));
             if (!out) throw new StepUnsupported(s.type, sentences(say('step-why.trim-not-fit', { tolerance: fitTol })));
-            chain.push(...out);
+            pushAll(chain, out);
         }
         return chain;
     }

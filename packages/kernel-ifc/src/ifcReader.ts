@@ -35,6 +35,7 @@ import { IFC_LENGTH_FLOOR } from '@commonplace-technologies/kernel/step-support'
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What the reader found and did, for the ledger and the corpus.
@@ -307,7 +308,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             case 'IFCSHELLBASEDSURFACEMODEL': {
                 // (FbsmFaces) / (SbsmBoundary)
                 if (holdsAdvancedFaces(file, item)) {
-                    part.shells.push(...readAdvancedBrep(file, item, m, scale, g.radians, eps));
+                    pushAll(part.shells, readAdvancedBrep(file, item, m, scale, g.radians, eps));
                     stats.advancedBreps++;
                     return;
                 }
@@ -322,14 +323,14 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             }
             case 'IFCTRIANGULATEDFACESET': {
                 const set = new IfcFacets(g).triangulated(item, m);
-                part.faces.push(...set.faces);
+                pushAll(part.faces, set.faces);
                 stats.faceSets++;
                 stats.trianglesMissingPoints += set.missing;
                 return;
             }
             case 'IFCTRIANGULATEDIRREGULARNETWORK': {
                 const tin = new IfcFacets(g).tin(item, m);
-                part.faces.push(...tin.faces);
+                pushAll(part.faces, tin.faces);
                 stats.faceSets++;
                 stats.terrainHoles += tin.holes;
                 stats.breaklines += tin.breaklines;
@@ -337,7 +338,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 return;
             }
             case 'IFCPOLYGONALFACESET':
-                part.faces.push(...new IfcFacets(g).polygonal(item, m));
+                pushAll(part.faces, new IfcFacets(g).polygonal(item, m));
                 stats.faceSets++;
                 return;
             case 'IFCMAPPEDITEM': {
@@ -382,7 +383,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             case 'IFCSECTIONEDSOLIDHORIZONTAL':
             case 'IFCSECTIONEDSURFACE': {
                 const { shells, fitted } = sectionedShells(g, profiles, alignmentCurves, item, m, eps);
-                part.shells.push(...shells);
+                pushAll(part.shells, shells);
                 stats.sectioned++;
                 stats.fittedCurvePieces += fitted;
                 return;
@@ -398,7 +399,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 // (SweptArea, Position, Directrix, StartParam, EndParam, FixedReference | ReferenceSurface)
                 if (sweepsAlongAlignment(g, item)) {
                     const { shells, fitted } = alignmentSweepShells(g, profiles, alignmentCurves, item, m, eps);
-                    part.shells.push(...shells);
+                    pushAll(part.shells, shells);
                     stats.areaSweeps++;
                     stats.fittedCurvePieces += fitted;
                     return;
@@ -413,7 +414,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             case 'IFCADVANCEDBREP':
             case 'IFCADVANCEDBREPWITHVOIDS':
                 // Read by the STEP reader's B-rep code: its faces exact on their planes, quadrics and B-spline surfaces.
-                part.shells.push(...readAdvancedBrep(file, item, m, scale, g.radians, eps));
+                pushAll(part.shells, readAdvancedBrep(file, item, m, scale, g.radians, eps));
                 stats.advancedBreps++;
                 return;
             case 'IFCCSGSOLID':
@@ -476,7 +477,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
         const seen = new Set<number>();
         for (let at: number | undefined = id; at !== undefined && !seen.has(at); at = parentOf.get(at)) {
             seen.add(at);
-            out.push(...(openingsOf.get(at) ?? []));
+            pushAll(out, (openingsOf.get(at) ?? []));
         }
         return out;
     };

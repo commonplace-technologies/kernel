@@ -34,6 +34,7 @@ import { cross, dot, len, solveDense, type V3 } from '../stlMath';
 import { topology, type TriMesh } from './paperMesh';
 import { largestOver, MEASURE_SHARE, NearestTree } from './paperMeasure';
 import { libm } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface SimplifySettings {
@@ -100,7 +101,7 @@ function openEdges(m: TriMesh): number[] {
         if (top.twin[h] >= 0) continue;
         const a = m.tri[h], b = m.tri[3 * Math.floor(h / 3) + ((h % 3) + 1) % 3];
         const pa = [m.pos[3 * a], m.pos[3 * a + 1], m.pos[3 * a + 2]], pb = [m.pos[3 * b], m.pos[3 * b + 1], m.pos[3 * b + 2]];
-        out.push(...pa, ...pb, ...pb);
+        pushAll(out, [...pa, ...pb, ...pb]);
     }
     return out;
 }
@@ -243,7 +244,7 @@ function collapse(input: TriMesh, settings: SimplifySettings, budget: number, in
     for (let t = 0; t < nT; t++) {
         const c = [0, 0, 0];
         for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) c[j] += pos[3 * tri[3 * t + k] + j] / 3;
-        owned[t].push(held.length / 3); held.push(...c);
+        owned[t].push(held.length / 3); pushAll(held, c);
         for (let k = 0; k < 3; k++) {
             const h = 3 * t + k;
             if (top.twin[h] >= 0 && top.twin[h] < h) continue;

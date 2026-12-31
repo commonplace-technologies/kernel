@@ -19,6 +19,7 @@ import { drawPoints } from '@commonplace-technologies/kernel/step-support';
 import { halves } from './ifcSweptDiskBuild';
 import type { V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What {@link buildCurveSets} made: one mesh of wires and point marks (null
@@ -39,7 +40,7 @@ function runs(path: readonly PathPiece3[]): PathPiece3[][] {
     for (const p of path) {
         const last = out[out.length - 1];
         if (!p.arc && !p.bezier && last && !last[0].arc && !last[0].bezier) last.push(p);
-        else if (p.arc && p.arc.sweep > Math.PI) out.push(...halves(p).map((h) => [h]));
+        else if (p.arc && p.arc.sweep > Math.PI) pushAll(out, halves(p).map((h) => [h]));
         else out.push([p]);
     }
     return out;

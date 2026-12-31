@@ -25,6 +25,7 @@ import { normalAt, projectTo, type Developable } from './paperSurface';
 import { developChart } from './paperDevelop';
 import { topology, vtx, type MeshTopology, type TriMesh } from './paperMesh';
 import type { V3 } from '../stlMath';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface Crossed {
@@ -241,12 +242,12 @@ export function crossingSeams(top: MeshTopology, of: Int32Array, count: number, 
         const tri: number[] = [], lab: number[] = [], par: number[] = [], bandT: number[] = [];
         for (let t = 0; t < nT; t++) {
             const b = bandOf[t], v = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]];
-            if (b < 0 || !liveBands.has(b)) { tri.push(...v); lab.push(of[t]); par.push(t); bandT.push(-1); continue; }
+            if (b < 0 || !liveBands.has(b)) { pushAll(tri, v); lab.push(of[t]); par.push(t); bandT.push(-1); continue; }
             const { A, B } = bandList[b], gb = g.get(b)!;
             const gv = v.map((x) => gb.get(x)!);
             const pos3 = gv.some((x) => x > 0), neg3 = gv.some((x) => x < 0);
             if (!(pos3 && neg3)) {
-                tri.push(...v); lab.push(pos3 ? A : neg3 ? B : of[t]); par.push(t); bandT.push(b);
+                pushAll(tri, v); lab.push(pos3 ? A : neg3 ? B : of[t]); par.push(t); bandT.push(b);
                 continue;
             }
             // Clip the triangle by the sign of g (Sutherland–Hodgman on a scalar): A's polygon and B's.

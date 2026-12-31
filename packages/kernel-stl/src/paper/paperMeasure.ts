@@ -26,6 +26,7 @@ import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, perpendicular, type V3 } from '../stlMath';
 import { distanceTo as distanceToSurface, tighten, type Developable } from './paperSurface';
 import { libm } from '@commonplace-technologies/kernel/step-support';
+import { maxOf, minOf, pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /** A point laid on a flat patch's plane within this share of the set's size of the patch counts as on it. */
 const FLAT_SHARE = RESOLUTION_REL;
@@ -234,7 +235,7 @@ export class NearestTree {
                 for (let c = 0; c < 3; c++) {
                     if (bySide.get(sideKey(i, c))!.filter((j) => inPatch.has(j)).length !== 1) continue;
                     const a = 9 * m + 3 * c, b = 9 * m + 3 * ((c + 1) % 3);
-                    outline.push(...flatCorners.slice(a, a + 3), ...flatCorners.slice(b, b + 3), ...flatCorners.slice(b, b + 3));
+                    pushAll(outline, [...flatCorners.slice(a, a + 3), ...flatCorners.slice(b, b + 3), ...flatCorners.slice(b, b + 3)]);
                 }
             });
             this.patches.push({
@@ -650,10 +651,10 @@ export function surfaceCellBound(s: Developable, cell: Float64Array, k: number):
         x.push(dot(q, e1)); y.push(dot(q, e2)); h.push(dot(q, a)); r.push(hypot2(x[c], y[c]));
     }
     const least = originTo2D(x, y, k);
-    if (s.kind === 'cylinder') return Math.max(Math.max(...r) - s.radius, s.radius - least, 0);
+    if (s.kind === 'cylinder') return Math.max(maxOf(r) - s.radius, s.radius - least, 0);
     const ca = libm.cos(s.halfAngle), sa = libm.sin(s.halfAngle);
     // In front of the apex throughout: h cos α + ρ sin α ≥ 0 at every point of the cell.
-    if (ca * Math.min(...h) + sa * least < 0) return Infinity;
+    if (ca * minOf(h) + sa * least < 0) return Infinity;
     let most = -Infinity;
     for (let c = 0; c < k; c++) most = Math.max(most, r[c] * ca - h[c] * sa);
     // g = ρ cos α − h sin α is convex, so it lies above its tangent plane at the centroid: its least over the cell
@@ -661,7 +662,7 @@ export function surfaceCellBound(s: Developable, cell: Float64Array, k: number):
     let gx = 0, gy = 0, gh = 0;
     for (let c = 0; c < k; c++) { gx += x[c] / k; gy += y[c] / k; gh += h[c] / k; }
     const gr = hypot2(gx, gy);
-    let least2 = ca * least - sa * Math.max(...h);
+    let least2 = ca * least - sa * maxOf(h);
     if (gr > 0) {
         let tangent = Infinity;
         for (let c = 0; c < k; c++) tangent = Math.min(tangent, gr * ca - gh * sa + (ca * ((x[c] - gx) * gx + (y[c] - gy) * gy)) / gr - sa * (h[c] - gh));

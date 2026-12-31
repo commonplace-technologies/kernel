@@ -36,6 +36,7 @@ import { add, cross, dist, dot, eigenVector3, fitCircle2, len, reject, scale, su
 import { fitSurface, type FitSample } from './stlFit';
 import { sameSurface, signedDistance, surfaceNormal, type FitSurface, type FitSurfaceType } from './stlSurface';
 import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
+import { maxOf, pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /**
 
@@ -290,7 +291,7 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
 
     function dominated(gs: number[]): boolean {
         const areas = gs.map((g) => groups.list[g].reduce((a, t) => a + m.area[t], 0));
-        return Math.max(...areas) > MAX_GROUP_SHARE * areas.reduce((a, b) => a + b, 0);
+        return maxOf(areas) > MAX_GROUP_SHARE * areas.reduce((a, b) => a + b, 0);
     }
 
     /** The unclaimed groups within `k` smooth steps of `g`. */
@@ -429,7 +430,7 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
                     const ax = commonAxis(A, regions[others[0]])!;
                     const fit = unionFit([A, ...others.map((o) => regions[o])], ax);
                     if (!fit) continue;
-                    for (const o of others) { for (const t of regions[o].tris) owner[t] = a; A.tris.push(...regions[o].tris); regions[o].tris = []; }
+                    for (const o of others) { for (const t of regions[o].tris) owner[t] = a; pushAll(A.tris, regions[o].tris); regions[o].tris = []; }
                     A.surface = fit.surface; A.sense = fit.sense;
                     merged = true;
                     break;
@@ -487,7 +488,7 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
             const A = regions[a], B = regions[b];
             if (!A.tris.length || !B.tris.length || A.sense !== B.sense || !sameSurface(A.surface, B.surface, tol, size) || !touches(B, a)) continue;
             for (const t of B.tris) owner[t] = a;
-            A.tris.push(...B.tris); B.tris = []; merged = true;
+            pushAll(A.tris, B.tris); B.tris = []; merged = true;
         }
     }
     mergeTurnedBands();
@@ -615,7 +616,7 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
         const p = [0, 1, 2].map((k) => vertexAt(m, m.tri[3 * t + k]));
         return [triCentroid(m, t), ...[0, 1, 2].map((k) => scale(add(p[k], p[(k + 1) % 3]), 0.5))];
     };
-    const sagOff = (x: number, t: number) => Math.max(...probes(t).map((q) => Math.abs(signedDistance(kept[x].surface, q))));
+    const sagOff = (x: number, t: number) => maxOf(probes(t).map((q) => Math.abs(signedDistance(kept[x].surface, q))));
     const tessellationSag = (x: number): number => {
         let s = ownSag.get(x);
         if (s === undefined) { s = 0; for (const t of kept[x].tris) s = Math.max(s, sagOff(x, t)); ownSag.set(x, s); }
@@ -692,7 +693,7 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
             const A = kept[a], B = kept[b];
             if (!A.tris.length || !B.tris.length || A.surface.type === 'plane' || A.sense !== B.sense || !sameSurface(A.surface, B.surface, tol, size) || !touchesKept(B, a)) continue;
             for (const t of B.tris) regionOf[t] = a;
-            A.tris.push(...B.tris); B.tris = []; gone = merged = true;
+            pushAll(A.tris, B.tris); B.tris = []; gone = merged = true;
         }
     }
     if (gone) {

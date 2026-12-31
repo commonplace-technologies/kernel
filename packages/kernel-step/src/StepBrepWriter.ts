@@ -31,6 +31,7 @@ import { isNurbsGridKind } from '@commonplace-technologies/kernel/step-support';
 import type { FaceSource } from '@commonplace-technologies/kernel/step-support';
 import { largestStretch } from '@commonplace-technologies/kernel/step-support';
 import { libm } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What one mesh came out as, and what the summary (D4) counts.
@@ -306,7 +307,7 @@ class BrepWriter {
             // Scale each piece's weights so it starts on the last one's end weight.
             const k = i === 0 ? 1 : w[w.length - 1] / p.weights[0];
             for (let j = i === 0 ? 0 : 1; j < 4; j++) { ctrl.push(p.controls[j]); w.push(p.weights[j] * k); }
-            knots.push(...(i === ordered.length - 1 ? [i + 1, i + 1, i + 1, i + 1] : [i + 1, i + 1, i + 1]));
+            pushAll(knots, (i === ordered.length - 1 ? [i + 1, i + 1, i + 1, i + 1] : [i + 1, i + 1, i + 1]));
         });
         const pts = stepList(ctrl.map((c) => this.data.add(`CARTESIAN_POINT('',${stepList([stepReal(c[0]), stepReal(c[1])])})`)));
         const { mults, values } = compressKnots(knots);

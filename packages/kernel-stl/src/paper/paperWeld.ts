@@ -22,6 +22,7 @@ import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
 import { apexCapPlan, capPlan, railFrame, unwrap, uvCrossings, windingOf } from './paperCap';
 import { libm } from '@commonplace-technologies/kernel/step-support';
+import { maxOf, minOf, pushAll } from '@commonplace-technologies/kernel/step-support';
 
 const FORMAT_VERSION = '2026-05-06';
 /** The most a face's rails turn about its axis (nine tenths of a turn); a wider part goes as strips. */
@@ -128,7 +129,7 @@ function railPlan(pts: V3[], s: Developable & { kind: 'cylinder' | 'cone' }, k: 
     { const t = libm.atan2(dot(sub(pts[0], base), e2), dot(sub(pts[0], base), e1)); let x = t; while (x - tg[tg.length - 1][0] > Math.PI) x -= 2 * Math.PI; while (tg[tg.length - 1][0] - x > Math.PI) x += 2 * Math.PI; w = x - tg[0][0]; }
     if (Math.abs(w) > 1) return 'it wraps round its axis';
     // A hole lies inside the outline: its angles are taken on the branch nearest the outline's middle, then unwrapped along it.
-    const mid = (Math.min(...tg.map((x) => x[0])) + Math.max(...tg.map((x) => x[0]))) / 2;
+    const mid = (minOf(tg.map((x) => x[0])) + maxOf(tg.map((x) => x[0]))) / 2;
     const holeTg = holes.map((h) => {
         let prev = mid;
         return h.map((p): V2 => {
@@ -140,7 +141,7 @@ function railPlan(pts: V3[], s: Developable & { kind: 'cylinder' | 'cone' }, k: 
         });
     });
     const ts = tg.map((x) => x[0]), gs = tg.map((x) => x[1]);
-    const tMin = Math.min(...ts), tMax = Math.max(...ts), gMin = Math.min(...gs), gMax = Math.max(...gs);
+    const tMin = minOf(ts), tMax = maxOf(ts), gMin = minOf(gs), gMax = maxOf(gs);
     if (tMax - tMin > MAX_RAIL_TURN) return 'it turns too far round its axis';
     if (s.kind === 'cone' && gMin <= APPROXIMATION_REL * (gMax || 1)) return 'it reaches its cone\'s apex';
     const tPad = 0.02, gPad = 0.02 * (gMax - gMin) + APPROXIMATION_REL;
@@ -326,13 +327,13 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         const fr = railFrame(s), tg = unwrap(loop.map((v) => project(pos.get(v)!, s)), fr);
         const w = windingOf(tg, loop.map((v) => pos.get(v)!), fr);
         // A cone piece whose outline reaches the apex at a corner is a cap slit there, whichever way it winds.
-        const tip = s.kind === 'cone' && loops.length === 1 && loop.some((v) => dist(project(pos.get(v)!, s), s.apex) <= APPROXIMATION_REL * Math.max(...tg.map((x) => x[1])));
+        const tip = s.kind === 'cone' && loops.length === 1 && loop.some((v) => dist(project(pos.get(v)!, s), s.apex) <= APPROXIMATION_REL * maxOf(tg.map((x) => x[1])));
         if ((Math.abs(w) > 1 || tip) && s.kind === 'cone') {
             if (loops.length > 1) return { facet: [i, 'it has a hole and goes round its cone\'s apex'] };
             caps.add(ki); continue;
         }
         if (Math.abs(w) > 1) return { facet: [i, 'it wraps round its axis'] };
-        const ts = tg.map((x) => x[0]), tMin = Math.min(...ts), tMax = Math.max(...ts);
+        const ts = tg.map((x) => x[0]), tMin = minOf(ts), tMax = maxOf(ts);
         if (tMax - tMin <= MAX_RAIL_TURN) continue;
         outlineTurn.set(ki, new Map(loop.map((v, j) => [v, tg[j][0]])));
         const n = Math.ceil((tMax - tMin) / (0.9 * MAX_RAIL_TURN));
@@ -379,7 +380,7 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
                 const p = pos.get(a)!, d = sub(pos.get(b)!, p);
                 ids.sort((x, y) => dot(sub(pos.get(x)!, p), d) - dot(sub(pos.get(y)!, p), d));
             }
-            out.push(...ids);
+            pushAll(out, ids);
         }
         return out;
     };
@@ -428,7 +429,7 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         // either way of the branch nearest the middle of the outline's angles.
         const s = parts[i].surface as Developable & { kind: 'cylinder' | 'cone' }, fr = railFrame(s), turnAt = outlineTurn.get(ki)!;
         const flat = (l: number[], near: number): V2[] => unwrap(l.map((v) => project(pos.get(v)!, s)), fr, near);
-        const ts = [...turnAt.values()], mid = (Math.min(...ts) + Math.max(...ts)) / 2;
+        const ts = [...turnAt.values()], mid = (minOf(ts) + maxOf(ts)) / 2;
         const stripTg = strips.map((l) => flat(l, cutLine.get(l[0])?.t ?? turnAt.get(l[0]) ?? mid)), holesOf = strips.map((): number[][] => []);
         const inside = ([t, g]: V2, poly: V2[]): boolean => {
             let r = false;
@@ -534,7 +535,7 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
     const copyOf = new Map<string, number>();
     for (const f of plans) for (const l of loopsOf(f)) l.forEach((v, j) => {
         const g = groupAt.get(v)!, root = find(g, f.part);
-        if (root === Math.min(...[...g.keys()].map((x) => find(g, x)))) return;
+        if (root === minOf([...g.keys()].map((x) => find(g, x)))) return;
         const key = `${v}:${root}`;
         let c = copyOf.get(key);
         if (c === undefined) { c = nextId++; copyOf.set(key, c); originOf.set(c, v); pos.set(c, facets.has(f.part) ? pos.get(v)! : project(pos.get(v)!, parts[f.part].surface)); }

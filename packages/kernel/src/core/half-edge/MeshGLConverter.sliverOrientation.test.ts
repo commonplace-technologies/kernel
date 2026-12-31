@@ -1,7 +1,7 @@
 // The edit lane, registered at load: this file builds meshes as it is collected (its first-paint rule).
 import '../kernel';
 import { describe, it, expect } from 'vitest';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import { Vector3 } from '../math/linear';
 import { earcutPlanarRing, halfEdgeToMeshGL, meshGLToHalfEdge } from './MeshGLConverter';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';

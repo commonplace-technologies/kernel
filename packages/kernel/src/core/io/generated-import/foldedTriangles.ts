@@ -33,6 +33,7 @@ import { ZERO_AREA_REL } from '../../half-edge/DegeneracyRules';
 import { FOLD_PATCH_AREA_REL } from '../../math/tolerances/io';
 import { hypot3 } from '../../math/hypot';
 import * as libm from '../../math/fdlibm';
+import { maxOf, pushAll } from '../../lists';
 
 /** The soup arrays this pass reads and rewrites (`buildFromImportIR`'s `Soup`). */
 interface FoldSoup {
@@ -153,7 +154,7 @@ export function unfoldFlatPatches(s: FoldSoup, triangulate: Triangulate, planeTo
     for (const a of added) for (let k = 0; k < a.tris.length; k += 3) {
         tris.push(a.tris[k], a.tris[k + 1], a.tris[k + 2]);
         triFace.push(a.face);
-        triPlane.push(...a.plane);
+        pushAll(triPlane, a.plane);
     }
     s.tris = tris;
     s.triFace = triFace;
@@ -302,7 +303,7 @@ function ringTriangles(
             if (sides.has(`${x}|${y}`) || !edgeFree(x, y)) return null;
             sides.add(`${x}|${y}`);
         }
-        out.push(...t);
+        pushAll(out, t);
     }
     if (Math.abs(area - want) > FOLD_PATCH_AREA_REL * Math.abs(want)) return null;
     return out;
@@ -725,7 +726,7 @@ function mendFoldedEdgesWith(s: FoldSoup, planeTol: number, group: ArrayLike<num
             }
             // The triangle across a split side may be neither removed, spent, nor already mended this pass.
             const blocked = (x: number) => touched[x] === 1 || gone[x] === 1 || spent(x);
-            const gen = (...xs: number[]) => Math.max(...xs.map((x) => born[x])) + 1;
+            const gen = (...xs: number[]) => maxOf(xs.map((x) => born[x])) + 1;
             const lens = spent(t) || spent(o) ? null : lensOf(P, T, byEdge, n, blocked, planeTol, t, o, a, b, c, d);
             if (lens) {
                 // Two slivers along one line, each tip on the other's base:

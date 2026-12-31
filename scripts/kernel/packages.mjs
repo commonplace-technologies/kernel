@@ -110,10 +110,9 @@ export const KERNEL_LICENSE = 'Apache-2.0';
  * It names the packages beside it at that exact version (the packages beside
  * the kernel import its `./step-support` names, which are internal and may
  * change in any release), and any other npm package at the range every
- * package names it by. The kernel's triangulation is pinned by its tests to
- * earcut's output: earcut 3.2 triangulates differently and six of them fail,
- * one leaving a STEP part's shell open (2026-11-30). A consumer installs
- * whatever the range allows, so earcut's range is one version.
+ * package names it by. The kernel's triangulation carries its own copy of
+ * earcut 3.0.2 (`core/math/earcut.ts`), so no range lets a consumer install
+ * another.
  * @param {{ version: string, devDependencies?: Record<string, string> }} [repository] the root package.json
  */
 export function manifestProblems(repository = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))) {
@@ -142,8 +141,6 @@ export function manifestProblems(repository = JSON.parse(readFileSync(join(ROOT,
         const own = repository.devDependencies?.[name];
         if (own !== undefined && own !== range) out.push(`package.json names ${name} at ${own}, ${at} at ${range}`);
     }
-    const earcut = ranges.get('earcut')?.range;
-    if (!/^\d+\.\d+\.\d+$/.test(earcut ?? '')) out.push(`earcut is ${earcut} in the manifests; pin it to the version the kernel's tests pass on`);
     return out;
 }
 

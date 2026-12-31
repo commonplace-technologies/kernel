@@ -12,6 +12,7 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { UvPoint } from '../math/RuledStripTrim';
+import { spendWork } from '../WorkBudget';
 
 /**
  * How the triangles of a {@link SampledFace} carry planes:
@@ -66,6 +67,7 @@ export class SampledFaceBuilder {
     point(p: Vector3, uv: UvPoint | null = null): number {
         let i = this.byPoint.get(p);
         if (i === undefined) {
+            spendWork(1);
             i = this.positions.length;
             this.positions.push(p);
             this.uv.push(uv);
@@ -80,6 +82,7 @@ export class SampledFaceBuilder {
         if (byV === undefined) this.byUV.set(uv[0], (byV = new Map()));
         let i = byV.get(uv[1]);
         if (i === undefined) {
+            spendWork(1);
             i = this.positions.length;
             this.positions.push(evaluate(uv));
             this.uv.push(uv);
@@ -95,6 +98,7 @@ export class SampledFaceBuilder {
 
     /** A triangle `(a, b, c)`, or `(a, c, b)` when `orientation` is −1. */
     triangle(a: number, b: number, c: number, orientation: 1 | -1 = 1): void {
+        spendWork(1);
         if (orientation > 0) this.triangles.push(a, b, c);
         else this.triangles.push(a, c, b);
     }

@@ -14,6 +14,7 @@ import { hypot3 } from '../../../math/hypot';
 import type { FaceSource } from '../../../half-edge/FaceSource';
 import { say, sentences } from '../../../messages/say';
 import * as libm from '../../../math/fdlibm';
+import { maxOf, minOf } from '../../../lists';
 
 /**
  * How deep a curve's basis may nest (a `TRIMMED_CURVE` of a `SURFACE_CURVE`
@@ -161,8 +162,8 @@ function emptyEnds(knots: readonly number[], degree: number): { knots: number[];
     if ((!a && !b) || count - a - b < order) return null;
     const kept = knots.slice(a, n - b);
     // The end's knots one value, the one nearest the curve's own spans.
-    if (a) kept.fill(Math.max(...knots.slice(0, lead)), 0, order);
-    if (b) kept.fill(Math.min(...knots.slice(n - tail)), kept.length - order);
+    if (a) kept.fill(maxOf(knots.slice(0, lead)), 0, order);
+    if (b) kept.fill(minOf(knots.slice(n - tail)), kept.length - order);
     return { knots: kept, from: a, to: count - b };
 }
 
