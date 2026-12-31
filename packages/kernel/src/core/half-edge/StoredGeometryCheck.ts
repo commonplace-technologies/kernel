@@ -15,6 +15,7 @@
  * @internal
  */
 
+import { STORED_NUMBER_FLOOR, STORED_WEIGHT_MIN } from '../math/tolerances/halfEdge';
 import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
@@ -50,16 +51,13 @@ const MAX_REACH = 1e4;
 export const MAX_COORDINATE = 1e12;
 
 /** The range of a rational weight: past it a curve's evaluation divides to nothing or overflows. */
-const MIN_WEIGHT = 1e-6, MAX_WEIGHT = 1e6;
+const MIN_WEIGHT = STORED_WEIGHT_MIN, MAX_WEIGHT = 1 / STORED_WEIGHT_MIN;
 
 /** Keys of knot vectors: parameters, not lengths, so not held to the model's size; they never decrease. */
 const KNOT_KEYS = new Set(['knots', 'knotsU', 'knotsV']);
 
-/**
- * The smallest a stored number may be without being zero. Below it a
- * weight or radius divides to infinity.
- */
-const MIN_MAGNITUDE = 1e-150;
+/** The smallest a stored number may be without being zero. */
+const MIN_MAGNITUDE = STORED_NUMBER_FLOOR;
 
 /** How deep a stored curve or surface may nest objects and lists. */
 const MAX_NESTING = 32;

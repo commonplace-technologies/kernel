@@ -133,10 +133,10 @@ describe('loadMesh refuses stored geometry whose numbers would make drawing or m
     it('refuses a sweep of many turns, a number that is not finite, and a number left out', () => {
         const turns = withArc({ sweepAngle: 2 * Math.PI * 1000 });
         expect(message(turns.doc)).toBe(`unreadable: The curve of half-edge ${turns.edge} turns 1,000 times; a stored curve turns once at most.`);
-        const radius = withArc({ radius: Infinity });
-        expect(message(radius.doc)).toBe(`unreadable: The curve of half-edge ${radius.edge} holds Infinity where it needs a finite number in range.`);
+        const radius = withArc({ radius: -Infinity });
+        expect(message(radius.doc)).toBe(`unreadable: The curve of half-edge ${radius.edge} holds -Infinity where it needs a finite number in range.`);
         // As JSON.parse reads an overflowing number.
-        expect(message(JSON.parse(JSON.stringify(withArc().doc).replace('"radius":1', '"radius":1e999')))).toMatch(/holds Infinity/);
+        expect(message(JSON.parse(JSON.stringify(withArc().doc).replace('"radius":1', '"radius":1e400')))).toMatch(/holds Infinity/);
         const center = withArc({ center: [0, NaN, 0] });
         expect(message(center.doc)).toBe(`unreadable: The curve of half-edge ${center.edge} holds NaN where it needs a finite number in range.`);
         for (const field of ['radius', 'sweepAngle', 'startAngle']) {
