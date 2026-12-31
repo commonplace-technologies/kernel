@@ -11,6 +11,7 @@ import { modelOf, type Model } from './Model';
 import { historyOf } from './commands/ModelHistory';
 import { randomUuid } from './half-edge/EntityId';
 import { meshOf, storeHistory } from './half-edge/ModelTable';
+import { copyOwnTolerances, keepTolerancesInForce, scopedToModel } from './ModelTolerances';
 import type { MeshHistory } from './commands/MeshHistory';
 import { parseBecame } from './verbs/BecameSince';
 import { say, sentences } from './messages/say';
@@ -29,7 +30,7 @@ import type { VerbBecame } from './verbs/VerbBecame';
  * @experimental — stable-by target: 2027-Q2
  */
 export function query(model: Model): KernelQuery {
-    return kernelQuery(model);
+    return scopedToModel(meshOf(model), kernelQuery(model));
 }
 
 /**
@@ -42,7 +43,7 @@ export function query(model: Model): KernelQuery {
  * @experimental — stable-by target: 2027-Q2
  */
 export function tessellate(model: Model): KernelTessellation {
-    return kernelTessellation(model);
+    return scopedToModel(meshOf(model), kernelTessellation(model));
 }
 
 /**
@@ -89,6 +90,10 @@ export function loadModel(document: unknown, options?: MeshLoadOptions & {
     const { history: shared, ...read } = options ?? {};
     const loaded = loadMesh(document, read);
     if (!loaded.ok) return loaded;
+    // The model keeps the tolerances the load put in force as its own, so
+    // loading another model does not change them (`ModelTolerances.ts`).
+    // Loaded under `'keep'`, it has none of its own, as a new model.
+    if (read.tolerances !== 'keep') keepTolerancesInForce(loaded.mesh);
     if (shared) storeHistory(loaded.mesh, shared);
     // A save with a version starts the model's record of what became of
     // its ids: from the version it was copied from, when it says one,
@@ -176,6 +181,7 @@ export function extract(model: Model, operands: {
         for (const id of map.keys()) if (!keep.has(id)) drop.add(id);
     }
     if (drop.size > 0) copy.deleteEntities(drop);
+    copyOwnTolerances(mesh, copy);
     if (options.history) storeHistory(copy, options.history);
     return { ok: true, model: modelOf(copy) };
 }

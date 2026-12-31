@@ -4,6 +4,7 @@
  * writes made in place that it reads anyway (a hole pushed into a face's list).
  */
 import { describe, it, expect } from 'vitest';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
@@ -54,7 +55,7 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         reader.read();
         const prev = mesh.toJSON();
         // The test run freezes a curve record when it is assigned.
-        expect(() => { (h.curve as { radius: number }).radius *= 2; }).toThrow(TypeError);
+        if (KERNEL_SELF_CHECKS) expect(() => { (h.curve as { radius: number }).radius *= 2; }).toThrow(TypeError);
         const arc = h.curve as ArcCurve;
         setEdgeCurve(h, { ...arc, radius: arc.radius * 2 });
         const written = reader.read().entities;

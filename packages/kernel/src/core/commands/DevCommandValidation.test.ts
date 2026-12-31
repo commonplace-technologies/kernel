@@ -15,7 +15,7 @@
  *       (no rollback), suppressed on identical repeats, and re-armed
  *       when the mesh validates clean again.
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterAll, afterEach, beforeAll } from 'vitest';
 import { Vector3 } from '../math/linear';
 import type { Command } from './Command';
 import { SnapshotCommand } from './MeshCommands';
@@ -34,6 +34,7 @@ import {
     _resetDevCommandValidation,
     type CommandValidationFailure,
 } from './DevCommandValidation';
+import { _resetMeshPostconditionGate, setMeshPostconditionGate } from './MeshPostconditionGate';
 
 // Wrap the real validateMesh in a spy so tests can assert it is (not)
 // called without changing its behavior. The DevCommandValidation
@@ -43,6 +44,12 @@ vi.mock('../half-edge/MeshValidator', async (importOriginal) => {
     return { ...actual, validateMesh: vi.fn(actual.validateMesh) };
 });
 const validateMeshSpy = vi.mocked(validateMesh);
+
+// The postcondition gate validates too, and refuses the corrupting
+// commands before this hook could report them; the file counts this hook's
+// calls alone, so the gate is off here whatever the suite's settings.
+beforeAll(() => { setMeshPostconditionGate(false); });
+afterAll(() => { _resetMeshPostconditionGate(); });
 
 afterEach(() => {
     _resetDevCommandValidation();
