@@ -145,7 +145,7 @@ use (solvers, evaluators, the exact Boolean, validator rules); await it once
 before the first edit, and nothing after it waits for a load. Coordinates are Z-up and unitless; the STEP
 package reads and writes meters.
 
-Every point the kernel holds is its own `Vector3`. The signatures name the structural `Vec3Like` (`{ x, y, z }`), so you can pass plain objects or three.js vectors, the points you get back are typed as `Vec3Like`, and `move` takes any `{ elements }` in `Matrix4` order (the kernel's `Matrix4`, three's, or a plain object).
+Every point the kernel holds is its own `Vector3`. The signatures name the structural `Vector3Like` (`{ x, y, z }`), so you can pass plain objects or three.js vectors, the points you get back are typed as `Vector3Like`, and `move` takes any `{ elements }` in `Matrix4` order (the kernel's `Matrix4`, three's, or a plain object).
 
 A `Model` is a handle: make one with `new Model()`, copy it with
 `clone()`, read it with `query(model)`, change it with the verbs, take a

@@ -21,7 +21,7 @@ import {
     Vector3 as ThreeVector3,
 } from 'three';
 import type { TessellationFrame } from '../core/half-edge/KernelTessellation';
-import type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
+import type { Matrix4Like, Vector3Like } from '../core/math/Vec3Like';
 
 /**
  * A three.js `Vector3` with the coordinates of a kernel point (or any
@@ -31,7 +31,7 @@ import type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function toThreeVector3(p: Vec3Like, target: ThreeVector3 = new ThreeVector3()): ThreeVector3 {
+export function toThreeVector3(p: Vector3Like, target: ThreeVector3 = new ThreeVector3()): ThreeVector3 {
     return target.set(p.x, p.y, p.z);
 }
 
@@ -43,7 +43,7 @@ export function toThreeVector3(p: Vec3Like, target: ThreeVector3 = new ThreeVect
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function toThreeMatrix4(m: Mat4Like, target: ThreeMatrix4 = new ThreeMatrix4()): ThreeMatrix4 {
+export function toThreeMatrix4(m: Matrix4Like, target: ThreeMatrix4 = new ThreeMatrix4()): ThreeMatrix4 {
     return target.fromArray(Array.from(m.elements));
 }
 
@@ -80,9 +80,9 @@ export function toThreeQuaternion(
  */
 export function toThreeBox3(box: {
     /** The corner with the smallest coordinates. */
-    readonly min: Vec3Like;
+    readonly min: Vector3Like;
     /** The corner with the largest coordinates. */
-    readonly max: Vec3Like;
+    readonly max: Vector3Like;
 }, target: ThreeBox3 = new ThreeBox3()): ThreeBox3 {
     target.min.set(box.min.x, box.min.y, box.min.z);
     target.max.set(box.max.x, box.max.y, box.max.z);
