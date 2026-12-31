@@ -666,6 +666,12 @@ describe('kernel-dxf — what blocks place is bounded', () => {
         expect(loose.ok && loose.drawing.entities.length).toBe(50_000);
     }, 60_000);
 
+    it('leaves out an entity with a coordinate past 1e12, and counts it', async () => {
+        const r = await readDxf(drawing([], [...line(0), 0, 'LINE', 8, '0', 10, 0, 20, 1e308, 11, 1, 21, 0]));
+        expect(r.ok && r.drawing.entities.length).toBe(1);
+        expect(r.ok && leftOut(r)).toEqual({ 'LINE (a number past 1e12)': 1 });
+    });
+
     it('writes a drawing of many entities', async () => {
         const entities: DxfEntity[] = Array.from({ length: 50_000 }, (_, i) => ({ kind: 'line' as const, layer: '0', from: [i, 0] as const, to: [i + 1, 0] as const }));
         const back = await readDxf(written({ units: 'mm', layers: [], entities }));
