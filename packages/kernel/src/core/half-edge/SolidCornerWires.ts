@@ -125,8 +125,10 @@ export function wireFaceSector(
         if (!strict && !tied) continue;
         if (at >= 0) return null;
         at = i;
-        // A tie with the wedge's first side read just past it, past its last side just short of it.
-        key = strict ? ang : ang > sec.span ? ang - 2 * Math.PI : ang;
+        // A tie with the wedge's first side read just past it, with its last side just short of it: by
+        // the side it is tied with, not by which side of the span the angle fell (a wire tied with the
+        // last side of a straight wedge, read a rounding past it, was put before one tied with the first).
+        key = strict ? ang : first ? (ang > Math.PI ? ang - 2 * Math.PI : ang) : ang;
         wasTied = !strict;
     }
     return at < 0 ? null : { at, key, tied: wasTied };

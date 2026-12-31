@@ -645,8 +645,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     // pieces' points and crossings while the test is held (ABC 00069438's
     // carve: a flat face bounded by hundreds of `patch-intersection` edges,
     // whose every containment query re-solved their samples).
-    const testA = shellBoundaryTest(a, { tol }, true);
-    const testB = shellBoundaryTest(b, { tol }, true);
+    const testA = shellBoundaryTest(a, { tol }, true), testB = shellBoundaryTest(b, { tol }, true);
     if (typeof testA === 'string') return refuse('surface-unresolved', testA);
     if (typeof testB === 'string') return refuse('surface-unresolved', testB);
     // A seam of one operand lying along a longer edge of the other (two
@@ -712,6 +711,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) + dropCopies() > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
     if (lonelyA.length + lonelyB.length === 0 && wireEndsOntoCorners(a, b, partners, tol) > 0) ({ partners, lonelyA, lonelyB } = reseam()); // a cut that stops short of a corner on one operand only
     if (lonelyA.length + lonelyB.length === 0 && foldTwinHairs(a, b, partners, tol) > 0) ({ partners, lonelyA, lonelyB } = pair()); // a cut beside a tolerant edge, on both (`TwinHairFaces.ts`)
+    if (lonelyA.length > 0 && lonelyB.length > 0 && contractTangentCorners(a, b, partners, { a: lonelyA, b: lonelyB }, tol, { a: testA.on, b: testB.on }, true) > 0) { memoA.clear(); memoB.clear(); ({ partners, lonelyA, lonelyB } = reseam()); } // a tangent crossing solved once on each operand, apart
     const edgeTouches = edgeLineContacts(a, lonelyA, b, lonelyB, tol); // Edges of one solid the other only touches along (`edgeLineContacts`).
     if (edgeTouches.length === 0 && (lonelyA.length > 0 || lonelyB.length > 0)) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
