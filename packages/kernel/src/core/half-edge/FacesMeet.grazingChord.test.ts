@@ -6,8 +6,13 @@
  * than the walls' corner lies inside it: that is the fill's stray, not a
  * crossing (ABC part 00067941 with a box cut from it).
  */
-import { describe, expect, it } from 'vitest';
-import { holdsShifted } from './FacesMeet';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Vector3 } from '../math/linear';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { addCurvedPolygonPrismShell } from './CuboidBuilder';
+import type { EdgeCurveJSON } from './EdgeCurve';
+import { checkFacesMeet, holdsShifted } from './FacesMeet';
+import { loadFacesMeet } from './FacesMeetCore';
 import { trianglesCross } from './SurfaceSelfCrossing';
 
 // The triangles rule 45 read crossing in that part: one of the round
@@ -28,7 +33,35 @@ const WALL = [
 const DEPTH = 1.5584629517185006e-7;
 const PAD = 8.560118199214653e-5;
 
+/**
+ * A half disc of radius 2 with a notch from its flat side whose two walls
+ * rise to a tip `out` past the round wall at 60°, from points `inset`
+ * inside it at 30° and 90°: each wall meets the round wall at about 6°
+ * (`inset` 0.1) or 0.6° (0.01).
+ */
+function notchThroughRound(out: number, inset: number): HalfEdgeMesh {
+    const at = (deg: number, r: number) => new Vector3(r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180), 0);
+    const corners = [new Vector3(2, 0, 0), new Vector3(-2, 0, 0), new Vector3(-0.1, 0, 0), at(90, 2 - inset), at(60, 2 + out), at(30, 2 - inset), new Vector3(0.1, 0, 0)];
+    const round: EdgeCurveJSON = { type: 'arc', center: [0, 0, 0], normal: [0, 0, 1], radius: 2, startAngle: 0, sweepAngle: Math.PI, refAxis: [1, 0, 0] };
+    const m = new HalfEdgeMesh();
+    addCurvedPolygonPrismShell(m, corners, [round, ...Array.from({ length: 6 }, () => ({ type: 'line' as const }))], 1);
+    return m;
+}
+
 describe('rule 45: a chord under the corner of two walls at a grazing angle', () => {
+    beforeAll(async () => { await loadFacesMeet(); });
+
+    it('still reports flat walls that pass through a round wall at a shallow angle', () => {
+        // The tip 0.003 past the round wall (radius 2), a few times the
+        // round fill's sag (about 1e-3; main's rule read no crossing at
+        // 0.001 either): reported at either angle.
+        for (const inset of [0.1, 0.01]) {
+            expect(checkFacesMeet(notchThroughRound(0.003, inset)).length).toBeGreaterThan(0);
+            // The same notch with its tip inside the round wall is no crossing.
+            expect(checkFacesMeet(notchThroughRound(-0.003, inset))).toEqual([]);
+        }
+    });
+
     it('is the fill straying, not a crossing', () => {
         const P = Float64Array.from([...CHORD, ...WALL]);
         // The overlap along the crossing line is longer than the stray allowed...
