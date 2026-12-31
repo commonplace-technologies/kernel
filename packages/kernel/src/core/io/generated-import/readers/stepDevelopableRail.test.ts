@@ -74,7 +74,8 @@ describe('a paper face through STEP', () => {
         expect(after.kinds.filter((k) => k === 'tangent-developable')).toHaveLength(2);
         expect(after).toMatchObject({ refused: 0, exact: before.exact, pieces: before.pieces });
         expect(Math.abs(after.area / before.area - 1)).toBeLessThan(SAME_AREA);
-    });
+        // A push and two STEP round trips: about 10 s on a desktop, past a host's 5 s default.
+    }, 60_000);
 });
 
 describe('developableRailsOf', () => {
