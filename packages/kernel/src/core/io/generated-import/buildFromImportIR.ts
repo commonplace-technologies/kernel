@@ -485,7 +485,6 @@ function splitVertexFans(s: Soup, pair = true): number {
     return copies;
 }
 
-/** Whether an opening of an open piece passes through one vertex twice. */
 /** Whether an edge of the soup is used by one triangle only. */
 function hasBorder(s: Soup): boolean {
     const uses = new Map<string, number>();
@@ -498,6 +497,7 @@ function hasBorder(s: Soup): boolean {
     return false;
 }
 
+/** Whether an opening of an open piece passes through one vertex twice. */
 function openingPinched(s: Soup): boolean {
     const directed = new Set<string>();
     for (let t = 0; t < s.tris.length; t += 3) for (let k = 0; k < 3; k++) {
@@ -818,6 +818,8 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
     }
     unfolded = unfoldFlatPatches(kept, triangulateRings, weldTol * 10, mergeGroups?.(kept.triFace));
     mendFoldedEdges(kept, weldTol * 10, mergeGroups?.(kept.triFace));
+    // A corner the unfolded triangles held two sheets together at comes apart, as at a left-out face below.
+    if (open && openingPinched(kept)) splitCorners += splitVertexFans(kept, pair);
     // A face the validator refuses is refused alone: its triangles are
     // first built unmerged, then left out, and the rest of the piece is
     // built without them. Which triangles made which face is tracked
