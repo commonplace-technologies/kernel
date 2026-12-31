@@ -20,7 +20,9 @@
 import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
-import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { writeRingFromThreading } from './VertexRing';
+import { retargetEnd, setOutgoing } from './LinkSplice';
 import { isDegenerateAxis, revolveOpenProfile, revolveProfileFaceted } from './Revolve';
 import { recordRevolve } from './RecordRevolution';
 import { faceHasSharedEdge } from './RadialRingCore';
@@ -596,6 +598,7 @@ export function applyRevolve(mesh: HalfEdgeMesh, plan: RevolvePlan, sweep: Revol
         recordRevolve(mesh, split.points, axis, stations, sweepRadians);
         return { simple: revolveMeridianIsSimple(split.points, axis, false, split.curves) };
     }
+    if (mesh.getFaceHalfEdges(face, 'outer').every((h) => !h.twin?.face)) splitRepeatedCorners(mesh, face);
     const touches = profileTouchesAxis(mesh.getFaceVertices(face).map((v) => v.position), axis);
     // Slice 3: arcs and ellipses (slice 4: cubic Béziers) are cut to
     // quarter-turn pieces and come back as patches; where that is not
@@ -619,6 +622,32 @@ export function applyRevolve(mesh: HalfEdgeMesh, plan: RevolvePlan, sweep: Revol
             ? revolveMeridianIsSimple(segs.map((g) => g.a), axis, true, segs.map((g) => g.curve))
             : revolveMeridianIsSimple(points, axis, true),
     };
+}
+
+/**
+ * A loose profile whose outline passes through one corner twice (a hole
+ * touching the outline there, threaded into one loop): each later visit
+ * gets its own vertex at the same point, so every station copies the
+ * corner once per visit. The solid then touches itself along the circle
+ * the corner sweeps, its two edges kept apart, as solids that only touch
+ * are. Before, the stations shared the one corner and the revolve threw
+ * (fuzz hunt bucket 5ec1b3e312, run 112).
+ */
+function splitRepeatedCorners(mesh: HalfEdgeMesh, face: Face): void {
+    const firstOut = new Map<Vertex, HalfEdge>();
+    const touched: HalfEdge[] = [];
+    for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
+        const v = h.vertex, out = h.next!;
+        const first = firstOut.get(v);
+        if (!first) { firstOut.set(v, out); continue; }
+        const corner = mesh.addVertex(v.position.clone());
+        retargetEnd(h, corner);
+        if (out.twin) retargetEnd(out.twin, corner);
+        setOutgoing(corner, out);
+        if (v.halfEdge === out) setOutgoing(v, first);
+        touched.push(h, out);
+    }
+    if (touched.length > 0) writeRingFromThreading(touched);
 }
 
 /**
