@@ -218,10 +218,21 @@ const isRealCode = (code: number): boolean =>
 const holdsBadNumber = (e: RawEntity, vertices: readonly RawEntity[] = []): boolean =>
     [e, ...vertices].some((r) => r.groups.some((g) => isRealCode(g.code) && !(g.value.trim() !== '' && Number.isFinite(Number(g.value.trim())))));
 
+/**
+ * The most a DXF real may be, as a saved model's coordinates: a far
+ * georeferenced point in millimeters with room to spare. Past it, drawing
+ * an entity takes without end.
+ */
+const MAX_REAL = 1e12;
+/** Whether the entity (or its vertices) holds a real past {@link MAX_REAL}. */
+const holdsFarNumber = (e: RawEntity, vertices: readonly RawEntity[] = []): boolean =>
+    [e, ...vertices].some((r) => r.groups.some((g) => isRealCode(g.code) && Math.abs(Number(g.value.trim())) > MAX_REAL));
+
 /** One raw entity (with the VERTEX entities after a POLYLINE) placed by `m`, as drawing entities. */
 function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLayer: string, ctx: Context): DxfEntity[] {
     if (numOf(e, 67) === 1) { skip(ctx, /* internal */ 'paper space'); return []; }
     if (holdsBadNumber(e, vertices)) { skip(ctx, /* internal */ `${e.type} (a number that is not finite)`); return []; }
+    if (holdsFarNumber(e, vertices)) { skip(ctx, /* internal */ `${e.type} (a number past 1e12)`); return []; }
     const own = readString(first(e, 8) ?? '0');
     // An entity on layer 0 inside a block takes the layer of the INSERT that places it.
     const layer = own === '0' && ctx.depth > 0 ? parentLayer : own;
@@ -434,7 +445,7 @@ export function readDxfText(source: string): DxfReadOutcome {
     let current: { name: string; base: DxfPoint; entities: RawEntity[] } | null = null;
     for (const e of split(sections.get('BLOCKS') ?? [])) {
         // A block whose base is not a finite point is not kept: an INSERT of it reads as one of no such block.
-        if (e.type === 'BLOCK') current = holdsBadNumber(e) ? null : { name: first(e, 2) ?? '', base: [numOf(e, 10), numOf(e, 20)], entities: [] };
+        if (e.type === 'BLOCK') current = holdsBadNumber(e) || holdsFarNumber(e) ? null : { name: first(e, 2) ?? '', base: [numOf(e, 10), numOf(e, 20)], entities: [] };
         else if (e.type === 'ENDBLK') { if (current) ctx.blocks.set(current.name, current); current = null; }
         else current?.entities.push(e);
     }
