@@ -83,4 +83,18 @@ describe('buildDefinitions — allowOpen', () => {
         expect(b.builtFaces).toBeGreaterThanOrEqual(7);
         expect(validateMesh(b.mesh!, '+1')).toEqual([]);
     });
+
+    it('cuts sheets apart at a corner that only the triangles of an unfolded patch joined', () => {
+        // Five corners of a flat strip whose triangles fold onto each other, and a wall under it from `c` to `b`:
+        // unfolded, the strip and the wall meet at `b` alone.
+        const a: Vec3 = [11, -2, 0], b: Vec3 = [9, -1, 0], c: Vec3 = [0, 0, 0], d: Vec3 = [12, 0, 0], e: Vec3 = [2, 1, 0];
+        const wall = quad([0, 0, -18], b, c);
+        const [r] = buildDefinitions(ir([quad(b, a, c), quad(d, e, a), quad(d, b, e), quad(e, c, a), wall]), { allowOpen: true });
+        expect(r).toMatchObject({ status: 'built', open: true, unfolded: 1 });
+        expect(r.refusedPieces).toEqual([]);
+        expect(validateMesh(r.mesh!, '+1')).toEqual([]);
+        // The wall is still there, whole.
+        const areas = [...r.mesh!.faces.values()].map((f) => calculateNewellVector(r.mesh!, r.mesh!.getFaceVertices(f)).length() / 2);
+        expect(areas.some((x) => Math.abs(x - 81.49846624) < 1e-6)).toBe(true);
+    });
 });
