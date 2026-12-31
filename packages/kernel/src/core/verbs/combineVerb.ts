@@ -131,7 +131,7 @@ function combine(
             // The model edited governs (John, 2026-12-31): the Boolean runs
             // under its tolerances, never the other's, and says so when the
             // other was made to coarser ones (`ModelTolerances.ts`).
-            const coarser = coarserThanInForce(other, operandExtentOf(Array.from(other.vertices.values(), (v) => v.position)));
+            const coarser = other ? coarserThanInForce(other, operandExtentOf(Array.from(other.vertices.values(), (v) => v.position))) : null;
             if (coarser) {
                 const said = say('other-coarser', coarser);
                 notify({ level: 'warning', code: said.code, message: sentences(said) });
