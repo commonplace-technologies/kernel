@@ -52,6 +52,7 @@ import {
     layOutNet,
     loft,
     MeshHistory,
+    mirror,
     move as combineMove,
     offset,
     revolve,
@@ -150,6 +151,13 @@ export type VerbStep =
     | { op: 'loft'; size: P3; top: P3; turn: number; circle?: boolean }
     | { op: 'combine'; kind: 'unite' | 'subtract' | 'intersect'; a: number; b: number }
     | { op: 'move'; solid: number; turn: number; by: P3; scale: boolean }
+    /**
+     * Mirror a mesh in a plane: in place, through grid point `by` with normal
+     * axis `axis` (3: the x–y diagonal); or, with `copy`, a copy in the plane
+     * `gap` grid steps past the mesh's far side on that axis, so the copy
+     * touches it (`gap` 0) or stands apart.
+     */
+    | { op: 'mirror'; solid: number; axis: number; by: P3; copy: boolean; gap: number }
     /** `near` picks `face` among the faces next to a revolve's (`revolveNeighborhood`), not the document's. */
     /**
      * `facing` picks `face` among the flat faces whose normal points that
@@ -609,6 +617,33 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 if (doc.crossing.has(mesh)) return [];
                 const after = closedVolume(mesh);
                 return Math.abs(after - before) > VOLUME_REL * Math.max(1, Math.abs(before)) ? [`a rigid move changed the volume: ${before} -> ${after}`] : [];
+            };
+            return { result, check };
+        }
+        case 'mirror': {
+            const meshes = doc.placed();
+            if (meshes.length === 0) return null;
+            const { mesh, path } = meshes[step.solid % meshes.length];
+            if (mesh.vertices.size === 0) return null;
+            const before = closedVolume(mesh);
+            const normal: P3 = ([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0]] as P3[])[step.axis % 4];
+            const n = new Vector3(...normal).normalize();
+            let origin: P3 = [step.by[0] * GRID, step.by[1] * GRID, step.by[2] * GRID];
+            if (step.copy) {
+                let far = -Infinity;
+                for (const v of mesh.vertices.values()) far = Math.max(far, v.position.dot(n));
+                const at = n.clone().multiplyScalar(far + step.gap * GRID);
+                origin = [at.x, at.y, at.z];
+            }
+            doc.markVerb();
+            const result = await mirror(doc.ctx(path), { plane: { origin, normal }, copy: step.copy });
+            const check = () => {
+                if (doc.crossing.has(mesh)) return [];
+                const after = closedVolume(mesh);
+                const want = step.copy ? 2 * before : before;
+                // Touching copies may be read as one solid; only apart ones must double.
+                if (step.copy && step.gap === 0) return after > want + VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirrored copy more than doubled the volume: ${before} -> ${after}`] : [];
+                return Math.abs(after - want) > VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirror ${step.copy ? 'copy' : 'in place'} changed the volume: ${before} -> ${after} (want ${want})`] : [];
             };
             return { result, check };
         }

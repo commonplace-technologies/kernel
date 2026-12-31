@@ -117,5 +117,6 @@ export function modelSummary(scene: Scene, name: string): Record<string, unknown
         volume: mass?.closed ? round(mass.volume) : null,
         area: mass ? round(mass.area) : 0,
         bounds: boundsOf(model),
+        bodyIds: q.bodies().map((b) => b.id),
     };
 }

@@ -6,7 +6,7 @@ title: "MCP server: every tool"
 
 <!-- Written by scripts/kernel/mcp-reference.ts from what the server lists. Do not edit by hand. -->
 
-The kernel's MCP server offers 37 tools, 2 resources and 1 prompt. Started with `--read-only`, it offers the 9 tools marked "read-only too". How the server works, what every reply and refusal carries, and how a host embeds it: [MCP.md](MCP.md).
+The kernel's MCP server offers 38 tools, 2 resources and 1 prompt. Started with `--read-only`, it offers the 9 tools marked "read-only too". How the server works, what every reply and refusal carries, and how a host embeds it: [MCP.md](MCP.md).
 
 In the tables, a field is `required`, `optional`, or shows the value it takes when left out. Coordinates are `[x, y, z]` in scene units with Z up. A field that takes one of several shapes names the shape in `kind`, and each shape's own fields say which shape they belong to.
 
@@ -42,6 +42,7 @@ In the tables, a field is `required`, `optional`, or shows the value it takes wh
 | [`intersect`](#intersect) | Intersect |  |
 | [`transform_model`](#transform_model) | Move, turn or copy a model |  |
 | [`transform_entities`](#transform_entities) | Move, turn or scale parts of a model |  |
+| [`mirror`](#mirror) | Mirror |  |
 | [`mark_crease`](#mark_crease) | Mark creases |  |
 | [`fold`](#fold) | Fold |  |
 | [`delete_model`](#delete_model) | Delete a model |  |
@@ -436,6 +437,22 @@ Changes the scene; undo takes it back.
 | `scale` | [number, > 0, number, > 0, number, > 0] | optional | Scale factors along x, y and z, [s, s, s] to scale evenly. |
 | `about` | [x, y, z] | optional | The point rotation and scale are about. Default the origin. |
 | `bend` | `twist`, `flat`, `fold` | `twist` | What a flat face that would bend does: twist (ruled), flat (neighbors re-solve), fold (creased). |
+| `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
+
+### mirror
+
+**Mirror.** Turn bodies over in a plane, as a mirror shows them: a left hand becomes a right hand. With `copy`, the bodies stay and their mirror images are added (draw one half of a symmetric part, then mirror a copy). The model summary lists the bodies.
+
+Changes the scene; undo takes it back.
+
+| Field | Type | Given | What it is |
+|---|---|---|---|
+| `model` | string | `main` | The model to work on. Default "main". |
+| `plane` | object | required | The plane to mirror in. |
+| `plane.origin` | [x, y, z] | required | A point on the plane, [x, y, z] in scene units. |
+| `plane.normal` | [x, y, z] | required | The plane's normal, [x, y, z]. Any length but zero. |
+| `bodyIds` | list of ids (at least 1) | optional | The bodies to mirror. Left out, the whole model. |
+| `copy` | boolean | optional | Keep the bodies and add their mirror images. Default false. |
 | `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### mark_crease

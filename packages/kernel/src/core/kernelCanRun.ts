@@ -13,7 +13,7 @@ import type { FoldLayersParams } from './kernelLayerFold';
 import type {
     CombineParams, DevelopParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawCircleParams, DrawCuboidParams,
     DrawCurveParams, DrawEllipseParams, DrawLineParams, DrawPointsParams, DrawRectangleParams, FilletCornerParams, FilletEdgeParams,
-    FilletParams, ImprintParams, LoftParams, MergeParams, MoveParams, InsertParams, OffsetParams, PatchParams, RegrainParams, RevolveParams, SkinParams, SweepParams,
+    FilletParams, ImprintParams, LoftParams, MergeParams, MoveParams, InsertParams, MirrorParams, OffsetParams, PatchParams, RegrainParams, RevolveParams, SkinParams, SweepParams,
     TransformEntitiesParams,
 } from './verbTypes';
 import { drawArc, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc, type DrawCenterRadiusArcInput } from './verbs/arcVerb';
@@ -43,6 +43,7 @@ import { offsetCheckParams, offsetVerb, type OffsetOutcome } from './verbs/offse
 import { toMatrix4, type Mat4Like } from './math/Vec3Like';
 import { mergeTriangles } from './verbs/mergeTrianglesVerb';
 import { insertModel } from './verbs/insertVerb';
+import { mirror as mirrorImpl } from './verbs/mirrorVerb';
 import { patchFill, type PatchFillParams } from './verbs/patchFillVerb';
 import { pathSweep } from './verbs/pathSweepVerb';
 import { drawPoints } from './verbs/pointVerb';
@@ -60,7 +61,7 @@ import {
 import {
     ARC_CODES, CIRCLE_CODES, COMBINE_CODES, CUBOID_CODES, CURVE_CODES, DEVELOP_CODES, ELLIPSE_CODES, FILLET_CODES,
     FOLD_CODES, FOLD_CURVED_CREASE_CODES, FOLD_LAYERS_CODES, FOLD_UP_NET_CODES, GRAIN_CODES, IMPRINT_CODES, LAY_OUT_NET_CODES, LINE_CODES, LOFT_CODES, MARK_CREASE_CODES,
-    ANNOTATE_CODES, ERASE_CODES, MERGE_CODES, MOVE_CODES, INSERT_CODES, OFFSET_CODES, PATCH_CODES, POINT_CODES, RECTANGLE_CODES, REVOLVE_CODES, SKIN_CODES, SWEEP_CODES,
+    ANNOTATE_CODES, ERASE_CODES, MERGE_CODES, MOVE_CODES, INSERT_CODES, MIRROR_CODES, OFFSET_CODES, PATCH_CODES, POINT_CODES, RECTANGLE_CODES, REVOLVE_CODES, SKIN_CODES, SWEEP_CODES,
 } from './verbs/verbCodes';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
@@ -106,6 +107,7 @@ const VERB_CODES = {
     intersect: COMBINE_CODES,
     move: MOVE_CODES,
     insert: INSERT_CODES,
+    mirror: MIRROR_CODES,
     transformEntities: TRANSFORM_REFUSAL_CODES,
     offset: OFFSET_CODES,
     develop: DEVELOP_CODES,
@@ -192,6 +194,7 @@ const VERB_CHECKS = {
     intersect: intersectImpl,
     move: (ctx: MeshVerbContextImpl, params: { matrix: Mat4Like }, run?: VerbRunOptions) => moveImpl(ctx, { matrix: toMatrix4(params.matrix) }, run),
     insert: (ctx: MeshVerbContextImpl, params: InsertParams, run?: VerbRunOptions) => insertModel(ctx, params, run),
+    mirror: (ctx: MeshVerbContextImpl, params: MirrorParams, run?: VerbRunOptions) => mirrorImpl(ctx, params, run),
     transformEntities: (ctx: MeshVerbContextImpl, params: TransformParams, run?: VerbRunOptions) => transformEntitiesImpl(ctx, params, run),
     offset: (ctx: MeshVerbContextImpl, params: OffsetParams, run?: VerbRunOptions) => {
         const parsed = offsetCheckParams.safeParse(params);
@@ -316,6 +319,8 @@ export interface VerbParamsMap {
     move: MoveParams;
     /** The operands of `insert`. */
     insert: InsertParams;
+    /** The operands of `mirror`. */
+    mirror: MirrorParams;
     /** The operands of `transformEntities`. */
     transformEntities: TransformEntitiesParams;
     /** The operands of `offset`. */

@@ -18,6 +18,7 @@ import {
     intersect,
     loft,
     markCrease,
+    mirror,
     move,
     offset,
     patch,
@@ -140,7 +141,7 @@ function needModel(scene: Scene, name: string): ToolResult | null {
 /** The edit tools that are one kernel verb each, and so take `dryRun`. */
 const DRY_RUN_TOOLS: ReadonlySet<string> = new Set([
     'make_box', 'make_cylinder', 'draw_line', 'draw_rectangle', 'draw_circle', 'draw_arc', 'draw_curve', 'offset', 'revolve',
-    'loft', 'sweep', 'skin', 'develop', 'fillet', 'patch', 'erase', 'unite', 'subtract', 'intersect', 'transform_entities',
+    'loft', 'sweep', 'skin', 'develop', 'fillet', 'patch', 'erase', 'unite', 'subtract', 'intersect', 'transform_entities', 'mirror',
     'mark_crease', 'fold',
 ]);
 
@@ -739,6 +740,23 @@ export function buildTools(session: Session): ToolDefinition[] {
                 const m = placement({ translate, rotate, scale, about });
                 return runVerb(session, 'Transform', model, false, (ctx, dry) => transformEntities(ctx, { entityIds, matrix: matrixOf(m) }, { ...dry, bend }));
             },
+        }),
+        defineTool({
+            name: 'mirror',
+            title: 'Mirror',
+            description: 'Turn bodies over in a plane, as a mirror shows them: a left hand becomes a right hand. With `copy`, the '
+                + 'bodies stay and their mirror images are added (draw one half of a symmetric part, then mirror a copy). The '
+                + 'model summary lists the bodies.',
+            input: z.object({
+                model: existingModel,
+                plane: z.object({
+                    origin: vec3.describe('A point on the plane, [x, y, z] in scene units.'),
+                    normal: vec3.describe('The plane\'s normal, [x, y, z]. Any length but zero.'),
+                }).describe('The plane to mirror in.'),
+                bodyIds: z.array(id).min(1).optional().describe('The bodies to mirror. Left out, the whole model.'),
+                copy: z.boolean().optional().describe('Keep the bodies and add their mirror images. Default false.'),
+            }),
+            run: ({ model, plane, bodyIds, copy }) => runVerb(session, 'Mirror', model, false, (ctx, dry) => mirror(ctx, { plane, bodyIds, copy }, dry)),
         }),
         defineTool({
             name: 'mark_crease',

@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { Model } from '../Model';
 import { meshOf } from '../half-edge/ModelTable';
 import { MeshHistory } from '../commands/MeshHistory';
-import { draw, fold, markCrease, meshVerbContext, revolve, validate } from '../kernelApi';
+import { draw, fold, loft, markCrease, meshVerbContext, revolve, skin, sweep, validate } from '../kernelApi';
+import { sweepProfileAlongPath } from '../half-edge/Sweep';
+import { addCuboidShell } from '../half-edge/CuboidBuilder';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
+import { fillFrameWithPatch } from '../half-edge/PatchFill';
+import type { ArcCurve } from '../half-edge/EdgeCurve';
+import { SnapshotCommand } from '../commands/MeshCommands';
+import { validateMesh } from '../half-edge/MeshValidator';
 import { foldCurvedCrease } from '../kernelCurvedFold';
 import { kernelQuery as query } from '../half-edge/KernelQuery';
 import { loadKernel } from '../kernelLoad';
@@ -92,6 +99,8 @@ describe('mirror (prototype)', () => {
         expect(mesh.faces.size).toBe(2 * faces);
         expect(computeMassProperties(mesh).volume).toBeCloseTo(2 * volume, 9);
         expect(done.became!.faces.every((l) => l.kind === 'made' && l.from.length === 1 && l.fromOther === undefined)).toBe(true);
+        const sources = new Set(query(model).bodies().map((b) => b.id).filter((id) => !done.value!.bodyIds.includes(id)));
+        expect(done.became!.bodies.map((l) => [l.kind, l.from.length, sources.has(l.from[0])])).toEqual(done.value!.bodyIds.map(() => ['made', 1, true]));
     });
 
     it.each(['cubic', 'arc'] as const)('a mirrored %s curved fold lays flat again, as the mirror image of the flat sheet', async (kind) => {
@@ -164,9 +173,7 @@ async function arcSheet(): Promise<Model> {
 }
 
 describe('feature records', () => {
-    // Known gap: the Revolve record is dropped by the mirror (its reconcile fits
-    // a similarity), so the solid stays exact but stops re-deriving from its profile.
-    it('a revolved solid mirrors validly', async () => {
+    it('a revolved solid mirrors validly and keeps its Revolve record', async () => {
         await loadKernel();
         const model = new Model();
         const profile = await draw.line(model, { points: [[2, 0, 0], [3, 0, 0], [3, 0, 2], [2, 0, 1]], closed: true });
@@ -178,6 +185,127 @@ describe('feature records', () => {
         expect(done.ok, done.error?.message).toBe(true);
         expect(validate(model).ok).toBe(true);
         expect(computeMassProperties(mesh).volume).toBeCloseTo(volume, 9);
+        expect(mesh.records.revolutions.size).toBe(1);
+    });
+});
+
+describe('feature records follow an edit after a mirror', () => {
+    /** A square ring swept along an L, one station per path edge, as `SweepRecord.test.ts` makes it. */
+    const sweptL = (): HalfEdgeMesh => {
+        const mesh = new HalfEdgeMesh();
+        const v0 = mesh.addVertex(new Vector3(-1, -1, 0));
+        const v1 = mesh.makeEdgeVertex(v0, new Vector3(1, -1, 0)).vertex;
+        const v2 = mesh.makeEdgeVertex(v1, new Vector3(1, 1, 0)).vertex;
+        const v3 = mesh.makeEdgeVertex(v2, new Vector3(-1, 1, 0)).vertex;
+        const face = mesh.makeFaceEdge(v3, v0).face!;
+        const p = new HalfEdgeMesh();
+        const a = p.addVertex(new Vector3(0, 0, 0));
+        const first = p.makeEdgeVertex(a, new Vector3(10, 0, 0));
+        const second = p.makeEdgeVertex(first.vertex, new Vector3(10, 10, 0));
+        sweepProfileAlongPath(mesh, face, [first.edge, second.edge], 2);
+        return mesh;
+    };
+    const build = {
+        revolve: async (): Promise<HalfEdgeMesh> => {
+            await loadKernel();
+            const model = new Model();
+            const profile = await draw.line(model, { points: [[2, 0, 0], [3, 0, 0], [3, 0, 2], [2, 0, 1]], closed: true });
+            expect((await revolve(model, { profile: { kind: 'face', faceId: profile.created.faces[0] }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 250 })).ok).toBe(true);
+            return meshOf(model);
+        },
+        sweep: async (): Promise<HalfEdgeMesh> => sweptL(),
+    };
+    it.each(['revolve', 'sweep'] as const)('%s: mirrored, then a profile corner moved in its plane: the record re-fits, as unmirrored', async (kind) => {
+        const run = async (mirrored: boolean) => {
+            const mesh = await build[kind]();
+            const history = new MeshHistory();
+            if (mirrored) expect((await mirror(meshVerbContext(mesh, history), { plane: { origin: [0, 0, 0], normal: [1, 0.3, 0] } })).ok).toBe(true);
+            const records = () => mesh.records.revolutions.size + mesh.records.sweeps.size;
+            expect(records()).toBe(1);
+            const ring = ([...mesh.records.revolutions.values()][0] ?? [...mesh.records.sweeps.values()][0]).rings[0];
+            const at = (i: number) => mesh.vertices.get(ring[i])!.position;
+            const step = at(1).clone().sub(at(0)).multiplyScalar(0.25);
+            const before = mesh.toJSON() as { vertices: { id: string; position: number[] }[] };
+            history.execute(new SnapshotCommand(mesh, () => { at(1).add(step); }, 'Move'));
+            const moved = [...mesh.vertices.values()].filter((v) => {
+                const was = before.vertices.find((w) => w.id === v.id)!.position;
+                return v.position.distanceTo(new Vector3(...was)) > 1e-9;
+            }).length;
+            return { records: records(), moved, valid: validateMesh(mesh) };
+        };
+        const plain = await run(false);
+        expect(plain.records).toBe(1);
+        expect(plain.moved).toBeGreaterThan(1);
+        expect(await run(true)).toEqual(plain);
+    });
+});
+
+/** An arc from `a` to `b` bowed up by `sweep` (as `PatchFillRecord.test.ts` makes it). */
+function bowedArc(a: Vector3, b: Vector3, sweep: number): ArcCurve {
+    const up = new Vector3(0, 0, 1);
+    const half = sweep / 2;
+    const r = a.distanceTo(b) / (2 * Math.sin(half));
+    const center = a.clone().add(b).multiplyScalar(0.5).addScaledVector(up, -r * Math.cos(half));
+    const ref = a.clone().sub(center).divideScalar(r);
+    const toB = b.clone().sub(center).divideScalar(r);
+    const bin = toB.addScaledVector(ref, -Math.cos(sweep)).divideScalar(Math.sin(sweep));
+    return { type: 'arc', center, normal: ref.clone().cross(bin).normalize(), radius: r, startAngle: 0, sweepAngle: sweep, refAxis: ref };
+}
+
+describe('every feature record kind, mirrored: nothing follows, the image is exact', () => {
+    const build: Record<string, (model: Model) => Promise<unknown>> = {
+        'loft': async (model) => {
+            const base = await draw.rectangle(model, { corners: [[10, 0, 0], [12, 0, 0], [12, 2, 0], [10, 2, 0]] });
+            const head = await draw.rectangle(model, { corners: [[10.5, 0.5, 3], [11.5, 0.5, 3], [11.5, 1.5, 3], [10.5, 1.5, 3]] });
+            return loft(model, { sourceFaceId: base.created.faces[0], targetFaceIds: [head.created.faces[0]] });
+        },
+        'sweep of a circle': async (model) => {
+            const ring = await draw.circle(model, { center: [0, 10, 0], radius: 0.2, normal: [1, 0, 0] });
+            const rail = await draw.line(model, { points: [[0, 10, 0], [3, 10, 0], [3, 13, 0]] });
+            return sweep(model, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value!.halfEdgeIds });
+        },
+        'loft along a rail': async (model) => {
+            const base = await draw.rectangle(model, { corners: [[-4, -1, 0], [-2, -1, 0], [-2, 1, 0], [-4, 1, 0]] });
+            const head = await draw.rectangle(model, { corners: [[2, -1, 5], [4, -1, 5], [4, 1, 5], [2, 1, 5]] });
+            const rail = await draw.arc(model, { start: [-4, -1, 0], through: [-1.5, -1, 4.2], end: [2, -1, 5] });
+            return loft(model, { sourceFaceId: base.created.faces[0], targetFaceIds: [head.created.faces[0]], railEdgeIds: rail.value!.halfEdgeIds });
+        },
+        'patch fill': async (model) => {
+            const mesh = meshOf(model);
+            addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+            const lid = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > 0.5))!;
+            const frame = mesh.getFaceHalfEdges(lid, 'outer');
+            frame.forEach((h) => setEdgeCurve(h, bowedArc(h.twin!.vertex.position, h.vertex.position, Math.PI * 40 / 180)));
+            for (const h of frame) h.twin!.face!.surface = { kind: 'planar' };
+            for (const h of frame) h.face = null;
+            mesh.faces.delete(lid.id);
+            mesh.spatialIndex.remove(lid.id);
+            return { ok: typeof fillFrameWithPatch(mesh, frame[0]) !== 'string' };
+        },
+        'skin': async (model) => {
+            const a = await draw.curve(model, { controls: [[6, 10, 0], [7, 10, 1], [8, 10, 1], [9, 10, 0]] });
+            const b = await draw.curve(model, { controls: [[6, 12, 0], [7, 12, 1], [8, 12, 1], [9, 12, 0]] });
+            return skin(model, { firstRailEdgeId: a.created.halfEdges[0], secondRailEdgeId: b.created.halfEdges[0] });
+        },
+    };
+    it.each(Object.keys(build))('%s', async (kind) => {
+        await loadKernel();
+        const model = new Model();
+        expect((await build[kind](model) as { ok: boolean }).ok).toBe(true);
+        const mesh = meshOf(model);
+        const count = () => Object.fromEntries(Object.entries(mesh.records).filter(([, m]) => m instanceof Map).map(([k, m]) => [k, (m as Map<string, unknown>).size]));
+        const records = count();
+        const before = new Map([...mesh.vertices].map(([id, v]) => [id, v.position.clone()]));
+        const n = new Vector3(1, 0.3, 0.2).normalize();
+        const r = await mirror(meshVerbContext(mesh, new MeshHistory()), { plane: { origin: [1, 2, 0], normal: [n.x, n.y, n.z] } });
+        expect(r.ok, r.error?.message).toBe(true);
+        expect(validate(model).ok).toBe(true);
+        expect(count()).toEqual(records);
+        const o = new Vector3(1, 2, 0);
+        for (const [id, p] of before) {
+            const image = p.clone().sub(n.clone().multiplyScalar(2 * p.clone().sub(o).dot(n)));
+            expect(mesh.vertices.get(id)!.position.distanceTo(image)).toBeLessThan(1e-9);
+        }
     });
 });
 

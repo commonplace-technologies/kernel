@@ -173,6 +173,7 @@ holds this table to the code, so it is the list the kernel returns.
 | `intersect` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
 | `move` | `not-rigid` |
 | `transformEntities` | `nothing-to-transform`, `unknown-entity`, `not-affine`, `reflects`, `degenerate-matrix`, `too-far`, `no-change`, `would-stretch`, `face-inverts`, `edge-collapses`, `needs-new-edge`, `ill-conditioned`, `over-constrained`, `curved-neighbor`, `holed-face`, `cannot-fold`, `face-kind-invariant` |
+| `mirror` | `zero-normal`, `unknown-body`, `shared-edge`, `would-stretch` |
 | `offset` | `unknown-face`, `unknown-edge`, `unknown-vertex`, `nothing-to-offset`, `curved-pull-unsupported`, `cannot-slant`, `inset-not-flat`, `not-a-chain`, `mixed-selection`, `edge-between-curved-faces`, `through-void-wall`, `too-far`, `meets-wall`, `self-crossing-solid`, `degenerate-face`, `undercuts`, `outset-off-face`, `removes-solid`, `through-unsupported`, `not-in-build`, `surface-cannot-offset`, `past-center`, `reaches-far-wall`, `boundary-would-change`, `boundary-unsupported` |
 | `develop` | `degenerate-rail`, `degenerate-ruling`, `degenerate-directrix` |
 | `regrain` | `nothing-to-flip`, `unknown-face`, `no-ruled-quads` |

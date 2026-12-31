@@ -67,6 +67,9 @@ const mat4 = z.object({
     ),
 });
 
+/** A point or direction: three finite numbers. */
+const point3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+
 const combineParams = z.object({ other: mesh, exactOnly: z.boolean().optional() });
 
 const transformMove = {
@@ -110,6 +113,11 @@ export const VERB_OPERANDS = {
     intersect: combineParams,
     move: z.object({ matrix: mat4 }),
     insert: z.object({ other: mesh, matrix: mat4.optional() }),
+    mirror: z.object({
+        plane: z.object({ origin: point3, normal: point3 }),
+        bodyIds: z.array(z.string()).optional(),
+        copy: z.boolean().optional(),
+    }),
     transformEntities: transformEntitiesParams,
     offset: offsetParams,
     develop: z.union([makeDevelopableParams, tangentDevelopableParams]),

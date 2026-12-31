@@ -392,12 +392,19 @@ export function readBodyLines(changes: BodyChanges | null, faces: readonly FaceB
     if (!changes) return [];
     const after = changes.after.map(({ id, from }) => ({ id, from: new Set(from) }));
     const byId = new Map(after.map((a) => [a.id, a]));
+    // A body made wholly new can be the image of one that stays (a mirrored
+    // copy): its faces are `made` from faces still in the model.
+    const imageOf = new Map<string, Set<string>>();
     for (const line of faces) {
         const a = byId.get(changes.bodyOfFace(line.face) ?? '');
         if (!a) continue;
         for (const f of line.from) {
             const b = changes.removedFaces.get(f);
             if (b !== undefined) a.from.add(b);
+            else if (line.kind === 'made') {
+                const source = changes.bodyOfFace(f);
+                if (source !== null && source !== a.id) imageOf.set(a.id, (imageOf.get(a.id) ?? new Set()).add(source));
+            }
         }
     }
     const pieces = new Map<string, number>();
@@ -406,7 +413,7 @@ export function readBodyLines(changes: BodyChanges | null, faces: readonly FaceB
     for (const a of [...after].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))) {
         const from = [...a.from].sort();
         if (from.length === 0) {
-            lines.push({ body: a.id, kind: 'made', from: [] });
+            lines.push({ body: a.id, kind: 'made', from: [...(imageOf.get(a.id) ?? [])].sort() });
         } else if (from.length > 1) {
             lines.push({ body: a.id, kind: 'merged', from: a.from.has(a.id) ? [a.id, ...from.filter((b) => b !== a.id)] : from });
         } else {

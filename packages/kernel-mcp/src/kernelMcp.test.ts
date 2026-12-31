@@ -149,6 +149,22 @@ describe('kernel MCP server', () => {
         expect(typeof missing.structuredContent?.message).toBe('string');
     });
 
+    it('mirrors a copy of a body: two bodies, twice the volume, and the summary lists them', async () => {
+        await ok('make_cylinder', { model: 'half', center: [3, 0, 0], radius: 1, height: 2 });
+        const before = (await ok('scene_summary')).models.find((b: { name: string }) => b.name === 'half');
+        expect(before.bodyIds).toHaveLength(1);
+        const dry = await ok('mirror', { model: 'half', plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, copy: true, dryRun: true });
+        expect(dry).toBeDefined();
+        await ok('mirror', { model: 'half', plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, bodyIds: before.bodyIds, copy: true });
+        const after = (await ok('scene_summary')).models.find((b: { name: string }) => b.name === 'half');
+        expect(after.bodyIds).toHaveLength(2);
+        expect(after.volume).toBeCloseTo(2 * before.volume, 4);
+        expect(after.bounds.min[0]).toBeCloseTo(-4, 2);
+        const zero = await call('mirror', { model: 'half', plane: { origin: [0, 0, 0], normal: [0, 0, 0] } });
+        expect(zero.structuredContent).toMatchObject({ code: 'zero-normal' });
+        await ok('delete_model', { model: 'half' });
+    });
+
     it('reads a cylinder\'s caps and side at their true areas', async () => {
         const made = await ok('make_cylinder', { model: 'drum', center: [20, 0, 0], radius: 1, height: 2 });
         const faces = await ok('list_faces', { model: 'drum' });
@@ -441,7 +457,7 @@ describe('kernel MCP server, ids listed as enums (opt-in)', () => {
 const MIRRORS: Record<string, keyof typeof VERB_OPERANDS> = {
     draw_line: 'draw.line', draw_rectangle: 'draw.rectangle', draw_circle: 'draw.circle', draw_arc: 'draw.arc',
     offset: 'offset', revolve: 'revolve', loft: 'loft', sweep: 'sweep', skin: 'skin', develop: 'develop', fillet: 'fillet',
-    patch: 'patch', erase: 'erase', transform_entities: 'transformEntities', mark_crease: 'markCrease', fold: 'fold',
+    patch: 'patch', erase: 'erase', transform_entities: 'transformEntities', mirror: 'mirror', mark_crease: 'markCrease', fold: 'fold',
 };
 
 /**

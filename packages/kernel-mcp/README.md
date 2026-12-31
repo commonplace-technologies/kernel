@@ -47,6 +47,7 @@ edit.
 | `revolve`, `loft`, `sweep`, `skin`, `develop` | Solids and surfaces from profiles; ruled and developable sheets |
 | `unite`, `subtract`, `intersect` | Booleans between two models: `model` becomes the result, `other` stays |
 | `transform_model`, `transform_entities` | Move, turn and copy models; move, turn and scale faces, edges and corners |
+| `mirror` | Turn bodies over in a plane, or add their mirror images |
 | `fillet`, `patch`, `erase`, `mark_crease`, `fold`, `delete_model` | Round, fill, remove, crease and fold |
 | `scene_summary`, `list_faces`, `list_edges`, `describe`, `pick`, `measure` | Find ids, read geometry, measure volume and area, check validity |
 | `view` | A picture of the scene, so the agent can see what it built |

@@ -19,9 +19,10 @@
  * `made` from the entity it is the image of.
  * @internal
  */
-import { Matrix4, Vector3 } from '../math/linear';
+import { Matrix3, Matrix4, Vector3 } from '../math/linear';
 import { hypot3 } from '../math/hypot';
 import type { Point3 } from '../half-edge/KernelQuery';
+import type { MirrorParams, MirrorValue } from '../verbTypes';
 import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { HalfEdgeMesh as HalfEdgeMeshClass } from '../half-edge/HalfEdgeMesh';
 import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
@@ -40,23 +41,7 @@ import { say, sentences } from '../messages/say';
  * The operands of {@link mirror}.
  * @internal
  */
-export interface MirrorRun {
-    /** The plane to reflect in: a point on it and its normal (need not be unit length). */
-    readonly plane: { readonly origin: Point3; readonly normal: Point3 };
-    /** The bodies to reflect (`query(model).bodies()` ids). Left out, the whole model. */
-    readonly bodyIds?: readonly string[];
-    /** Leave the bodies where they are and add their mirror images. Default `false`. */
-    readonly copy?: boolean;
-}
-
-/**
- * What {@link mirror} reflected.
- * @internal
- */
-export interface MirrorValue {
-    /** The ids of the mirrored bodies: the same bodies in place, the new ones for a copy. */
-    readonly bodyIds: readonly string[];
-}
+export type MirrorRun = MirrorParams;
 
 /**
  * The reflection in the plane through `origin` square to `normal`:
@@ -97,12 +82,57 @@ function reflectPieces(mesh: HalfEdgeMesh, vertices: ReadonlySet<string>, matrix
     const report = carryGeometryWithVertices(mesh, vertices, matrix);
     if (report.stretched > 0) throw new VerbOperandError(say('would-stretch', { why: report.refusal ? 'circle' : 'curve' }));
     rewindPiecesForMirror(mesh, vertices);
+    reflectRecords(mesh, vertices, matrix);
     const seen = new Set<CurvedFoldRecord>();
     for (const h of mesh.halfEdges.values()) {
         if (!h.curvedFold || !vertices.has(h.vertex.id)) continue;
         if (seen.has(h.curvedFold)) continue;
         h.curvedFold = reflectCurvedFold(h.curvedFold, h);
         seen.add(h.curvedFold);
+    }
+}
+
+/**
+ * The Revolve and Sweep records of the pieces, carried through the
+ * reflection so they still describe their solids. A ring turned by `a`
+ * about direction `d` mirrors to the mirrored ring turned by `a` about
+ * `−R·d` (a reflection reverses every turn's sense), so a revolution keeps
+ * its angles and takes the reflected point and the reversed reflected
+ * direction. A sweep's station placements each take the reflection.
+ *
+ * Each record carried goes under a new key: the step's reconcile reads a
+ * record it holds a before-state for against that state, and the reflected
+ * record no longer describes the vertices as they were, so it would be
+ * dropped as stale. Under a key the step did not capture, it is this step's
+ * own record, as a Revolve's or a Sweep's is.
+ */
+/** `id` with a mirror count after it, one no record in `map` has. */
+function freshKey(map: ReadonlyMap<string, unknown>, id: string): string {
+    const base = id.replace(/~\d+$/, '');
+    let n = 1;
+    while (map.has(`${base}~${n}`)) n++;
+    return `${base}~${n}`;
+}
+
+function reflectRecords(mesh: HalfEdgeMesh, vertices: ReadonlySet<string>, matrix: Matrix4): void {
+    const inPieces = (rings: readonly (readonly string[])[]) => rings.every((ring) => ring.every((id) => vertices.has(id)));
+    const linear = new Matrix3().setFromMatrix4(matrix);
+    const { revolutions, sweeps } = mesh.records;
+    for (const [id, r] of [...revolutions]) {
+        if (!inPieces(r.rings)) continue;
+        revolutions.delete(id);
+        revolutions.set(freshKey(revolutions, id), {
+            ...r,
+            axis: {
+                origin: r.axis.origin.clone().applyMatrix4(matrix),
+                direction: r.axis.direction.clone().applyMatrix3(linear).negate().normalize(),
+            },
+        });
+    }
+    for (const [id, r] of [...sweeps]) {
+        if (!inPieces(r.rings)) continue;
+        sweeps.delete(id);
+        sweeps.set(freshKey(sweeps, id), { ...r, placements: r.placements.map((p) => matrix.clone().multiply(p)) });
     }
 }
 
