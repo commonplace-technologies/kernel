@@ -153,7 +153,11 @@ export function homSplit(ctrl: readonly Hom[], s: number): [Hom[], Hom[]] {
  */
 export function homBox(ctrl: readonly Hom[]): Box3 {
     const b = emptyBox();
-    for (const h of ctrl) addToBox(b, h[0] / h[3], h[1] / h[3], h[2] / h[3]);
+    for (const h of ctrl) {
+        // A weight run through zero past an end: no hull holds the curve there.
+        if (!(h[3] > 0)) return padBox(boxOfVectors([new Vector3()]), Infinity);
+        addToBox(b, h[0] / h[3], h[1] / h[3], h[2] / h[3]);
+    }
     return b;
 }
 
@@ -168,8 +172,15 @@ export function subBezier(
 ): Hom[] {
     const weights = 'weights' in c ? c.weights : null;
     let ctrl: Hom[] = c.controls.map((p, i) => homOf(p, weights ? weights[i] : 1));
-    if (u1 < 1) ctrl = homSplit(ctrl, u1)[0];
-    if (u0 > 0) ctrl = homSplit(ctrl, u0 / u1)[1];
+    // de Casteljau's steps hold past the ends too (a rim on an open host can run past them, `TrimRimRail`).
+    if (u0 === 0 && u1 === 1) return ctrl;
+    if (u1 !== 0) {
+        if (u1 !== 1) ctrl = homSplit(ctrl, u1)[0];
+        if (u0 !== 0) ctrl = homSplit(ctrl, u0 / u1)[1];
+    } else {
+        ctrl = homSplit(ctrl, u0)[1];
+        ctrl = homSplit(ctrl, (u1 - u0) / (1 - u0))[0];
+    }
     return ctrl;
 }
 
@@ -428,7 +439,8 @@ function trimRimBox(c: RailTrimRim, t0: number, t1: number): Box3 {
                 uv.startAngle + t0 * uv.sweepAngle, uv.startAngle + t1 * uv.sweepAngle);
             [u0, u1, v0, v1] = [b.lo[0], b.hi[0], b.lo[1], b.hi[1]];
         }
-        return hostPiecesBox(host, c.offset, uPieces(host, u0, u1), Math.max(0, v0), Math.min(1, v1));
+        // `v` is not clamped: a row can lie past the host's rails (`TrimRimRail` reads `(1 − v)·A + v·B` there).
+        return hostPiecesBox(host, c.offset, uPieces(host, u0, u1), v0, v1);
     }
     // A developed arc (or a geodesic circle): a ball on the host.
     const plain = onHost.get(c) ?? (c.offset === 0 ? c : { ...c, offset: 0 });
@@ -464,12 +476,12 @@ function boxesTouch(a: Box3, b: Box3): boolean {
 /**
  * `[u0, u1]` as pieces of the host's domain `[0, 1]`: a closed band's
  * row runs on past an end by whole turns (`TrimRimRail` reads it there),
- * so a stretch past an end comes back round; on an open host the rail
- * stays on the face, inside the domain.
+ * so a stretch past an end comes back round; on an open host it is read
+ * past the end as it is.
  */
 function uPieces(host: RailPairValue, u0: number, u1: number): Array<[number, number]> {
     if (u0 >= 0 && u1 <= 1) return [[u0, u1]];
-    if (!closedHost(host)) return [[Math.max(0, u0), Math.min(1, u1)]];
+    if (!closedHost(host)) return [[u0, u1]];
     if (u1 - u0 >= 1) return [[0, 1]];
     const a = u0 - Math.floor(u0), b = a + (u1 - u0);
     return b <= 1 ? [[a, b]] : [[a, 1], [0, b - 1]];

@@ -211,11 +211,18 @@ describe('a crossing on an offset surface', () => {
 describe('trim-rim rail boxes', () => {
     const arc = (z: number): RailCurveValue => ({ type: 'arc', center: v(0, 0, z), normal: v(0, 0, 1), refAxis: v(1, 0, 0), radius: 1, startAngle: 0.3, sweepAngle: 2.2 });
     const host: RailPairValue = { railA: arc(0), railB: arc(2) };
+    const cubic = (z: number): RailCurveValue => ({ type: 'bezier-cubic', controls: [v(0, 0, z), v(1, 1, z), v(2, -1, z + 0.5), v(3, 0, z)] });
+    const cubicHost: RailPairValue = { railA: cubic(0), railB: cubic(2) };
     const rims: RailCurveValue[] = [];
     for (const offset of [0, 0.4, -0.3]) {
         rims.push({ type: 'trim-rim', host, offset, uvCurve: { type: 'uv-line', start: [0.1, 0.2], end: [0.9, 0.7] } });
         rims.push({ type: 'trim-rim', host, offset, uvCurve: { type: 'uv-arc', center: [0.5, 0.5], radius: 0.3, startAngle: 1, sweepAngle: -4 } });
         rims.push({ type: 'trim-rim', host, offset, uvCurve: { type: 'developed-arc', center: [0.5, 0.5], radius: 0.6, startAngle: 0.5, sweepAngle: 2 * Math.PI } });
+        // Rows past the host's rails and ends (an Offset of a lofted wall reads them there): a box clamped to the
+        // host's domain held none of these, and the solver ran out its budget on them.
+        rims.push({ type: 'trim-rim', host, offset, uvCurve: { type: 'uv-line', start: [0, -0.16], end: [1, -0.16] } });
+        rims.push({ type: 'trim-rim', host, offset, uvCurve: { type: 'uv-line', start: [-0.1, 1.2], end: [1.15, 1.2] } });
+        rims.push({ type: 'trim-rim', host: cubicHost, offset, uvCurve: { type: 'uv-line', start: [-0.2, 0.5], end: [1.2, -0.1] } });
     }
 
     it('hold every point of the rim over any piece, and shrink with it', () => {
