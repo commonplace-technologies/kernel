@@ -20,7 +20,7 @@ import { say, sentences } from '../messages/say';
 import { SnapshotCommand, restoreCheckpoint } from './MeshCommands';
 import { diffIsLocal, innerChangeIndex, type CollectionDelta, type MeshDelta } from './MeshDelta';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
-import { lastStepOf, type Command, type CommandExecutor } from './Command';
+import { lastStepOf, type Command, type CommandExecutor, type CommandRefusal } from './Command';
 import { toleranceContext } from '../ToleranceContext';
 import { pointSetDiameter } from '../math/PointSetDiameter';
 import { isMeshClosed } from '../half-edge/MeshValidator';
@@ -189,6 +189,63 @@ function notifySelf(
         return;
     }
     out.notify({ level: 'warning', code: `selfCrossing.${self.reported[0].kind}`, message });
+}
+
+/**
+ * After `command`, the newest step, committed on `mesh`, imprint what it
+ * made or moved, all or nothing: the edit and its imprint land together,
+ * or `command` is taken back with them (`CommandExecutor.withdraw`) and
+ * the model is as it was before it. Returns `null` when the imprint
+ * landed, there was nothing to cut, or the check after the cut refused
+ * it (then `command` stands without it, and `out` hears the warning
+ * `imprint.not-cut`); otherwise why the imprint could
+ * not run (it threw, or `impl` is `null`: its code is not loaded),
+ * `command` taken back. A history that
+ * cannot take a step back keeps it, and hears through `out` that the
+ * crossings were not cut; the answer is then `null`.
+ * @internal
+ */
+export function imprintOrTakeBack(
+    impl: CommitImprintImpl | null,
+    cm: CommandExecutor,
+    mesh: HalfEdgeMesh,
+    command: Command,
+    opts: CommitImprintOptions,
+    out: CommitImprintOutput,
+): CommandRefusal | null {
+    if (lastStepOf(cm) !== command) return null;
+    let refusal: CommandRefusal | null;
+    if (!impl) {
+        refusal = { kind: 'threw', error: new Error('the commit imprint is not loaded') };
+    } else {
+        try {
+            runCommitImprint(impl, cm, mesh, command, opts, out);
+            // No step runs after `command` but the imprint's: a refusal now is the imprint's.
+            refusal = cm.lastRefusal();
+            // A cut the check after it refuses (it would have left the model
+            // invalid) is no answer, and `command` stands without it, with a
+            // warning that says so: a solid pushed beside a sheet joined to it
+            // keeps the sheet where it was (`OffsetSheetsAside.test.ts`).
+            if (refusal?.kind === 'postcondition') {
+                out.notify({ level: 'warning', code: 'imprint.not-cut', message: sentences(say('imprint.not-run', { verb: opts.name })) });
+                refusal = null;
+            }
+        } catch (error) {
+            refusal = { kind: 'threw', error: error instanceof Error ? error : new Error(String(error)) };
+        }
+    }
+    if (!refusal) return null;
+    // The newest step is `command`, or `command` and the imprint folded into one.
+    const top = lastStepOf(cm);
+    if (cm.withdraw && top) {
+        try {
+            if (cm.withdraw(top)) return refusal;
+        } catch {
+            // It could not be undone: it stands, as the notice says.
+        }
+    }
+    out.notify({ level: 'error', code: 'imprint.failed', message: sentences(say('imprint.not-run', { verb: opts.name })) });
+    return null;
 }
 
 /**

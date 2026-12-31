@@ -51,14 +51,14 @@ function joined(mesh: HalfEdgeMesh): number {
     return sum;
 }
 
-const CASES: { name: string; from: [Point, Point]; to: [Point, Point]; face: [number, Point, Point]; distance: number; change: number; joined: number }[] = [
+const CASES: { name: string; from: [Point, Point]; to: [Point, Point]; face: [number, Point, Point]; distance: number; change: number; joined: number; notCut: boolean }[] = [
     // A corner of the sheet lies inside the pushed side.
-    { name: 'a side pulled out, a corner of the sheet in it', from: [[0, 2, 0], [0, 0, 0]], to: [[7, 3, 0], [7, 3, 3]], face: [5, [2, 2, 0], [2, 0, 2]], distance: 0.5, change: 2, joined: 7.020305 },
+    { name: 'a side pulled out, a corner of the sheet in it', from: [[0, 2, 0], [0, 0, 0]], to: [[7, 3, 0], [7, 3, 3]], face: [5, [2, 2, 0], [2, 0, 2]], distance: 0.5, change: 2, joined: 7.020305, notCut: false },
     // The sheet divides the pushed side.
-    { name: 'the part of a side below the sheet pushed in', from: [[0, 2, 0], [0, 0, 0]], to: [[7, 0.5, 3], [7, 3, 3]], face: [3, [0, 2, 0], [2, 2, 0]], distance: -0.5, change: -0.5 * 6 / 7, joined: 6.675935 },
-    { name: 'the part of a side above the sheet pushed in', from: [[0, 2, 0], [0, 0, 0]], to: [[7, 0.5, 3], [7, 3, 3]], face: [4, [0, 2, 2], [2, 2, 2]], distance: -0.5, change: -0.5 * (4 - 6 / 7), joined: 6.675935 },
+    { name: 'the part of a side below the sheet pushed in', from: [[0, 2, 0], [0, 0, 0]], to: [[7, 0.5, 3], [7, 3, 3]], face: [3, [0, 2, 0], [2, 2, 0]], distance: -0.5, change: -0.5 * 6 / 7, joined: 6.675935, notCut: true },
+    { name: 'the part of a side above the sheet pushed in', from: [[0, 2, 0], [0, 0, 0]], to: [[7, 0.5, 3], [7, 3, 3]], face: [4, [0, 2, 2], [2, 2, 2]], distance: -0.5, change: -0.5 * (4 - 6 / 7), joined: 6.675935, notCut: true },
     // One of the sheet's joins is no answer here; the others stay.
-    { name: 'a corner of the bottom pushed in, cutting the sheet', from: [[2, 2, 0], [0, 2, 0]], to: [[7, 0.5, 0], [7, 0.5, 3]], face: [3, [7, 0.5, 0], [5, 0.5, 0]], distance: -0.5, change: -0.3, joined: 6.588061 },
+    { name: 'a corner of the bottom pushed in, cutting the sheet', from: [[2, 2, 0], [0, 2, 0]], to: [[7, 0.5, 0], [7, 0.5, 3]], face: [3, [7, 0.5, 0], [5, 0.5, 0]], distance: -0.5, change: -0.3, joined: 6.588061, notCut: true },
 ];
 
 describe('a push of a solid with an open sheet joined to it', () => {
@@ -68,6 +68,8 @@ describe('a push of a solid with an open sheet joined to it', () => {
             const face = faceAt(mesh, ...c.face), alone = solids(mesh);
             const r = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [face.id], distance: c.distance });
             expect(r.ok ? 'ok' : r.error.code).toBe('ok');
+            // Where the sheet could not be cut, the push says so.
+            expect(r.notices.some((n) => n.level === 'warning' && n.code === 'imprint.not-cut')).toBe(c.notCut);
             expect(validateMesh(mesh, '+1', { checkFacesMeet: true })).toEqual([]);
             expect(volume(mesh) - before).toBeCloseTo(c.change, 9);
             // As the push of the solids alone.
