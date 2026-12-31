@@ -1,4 +1,4 @@
-import { AmbientLight, BackSide, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, FrontSide, GreaterDepth, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoToneMapping, OrthographicCamera, PCFShadowMap, PlaneGeometry, Matrix4, PerspectiveCamera, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector3, WebGLRenderer, type Camera, type Object3D, } from 'three';
+import { AmbientLight, BackSide, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, FrontSide, GreaterDepth, Group, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoToneMapping, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector3, WebGLRenderer, type Camera, type Object3D } from 'three';
 import { LineMaterial, LineSegments2, LineSegmentsGeometry } from 'three-stdlib';
 import { HAIRLINE_CSS_PX, PAPER_FACE_FLOOR, PAPER_FACE_KEY, TECHNICAL, objectStrokeCssPx, penMmToCssPx, type DisplayStyle } from '../../render/src/displayStyles';
 import { RightPressArbiter, isSecondaryPress } from '../../navigation/src/rightPressArbiter';
@@ -10,6 +10,7 @@ import { CLICK_SLOP_PX, applyDrag, applyWheel, dragAction, retarget, type Gestur
 import { EMPTY_DISTANCE_M, VIEW_PRESETS, basis, clipPlanes, distance, dot, fitInClearRegion, initialCamera, orbitBy, panBy, parallelHalfExtents, sub, toNdc, withProjection, worldPerPixel, zoomAt, type OrbitCamera, type ViewInsets, type Projection, type Ray, type Vec3, type ViewPresetName, type Viewport, } from './orbitCamera';
 import { pickAt, pickFace } from './pick';
 import { orbitAbout, reseatTarget, resolveOrbitPivot } from './pivotOrbit';
+import { hazeRange, type HazeOptions } from './haze';
 import { constrainToFloor, type GroundFloor } from './groundFloor';
 import { TouchCamera, getTouchCameraModel, type Finger, type TouchCameraModel, type TouchCameraOptions } from './touch';
 import { isEmbedded } from '../../web/src/embed';
@@ -20,6 +21,7 @@ import { originCatch } from './originCatch';
 import { ViewNameHud, viewNameLabel } from './viewName';
 import { DEFAULT_PAPER_KEY, paperKeyDirection, type PaperKeyOffset } from './paperKey';
 import { dashSegment, edgeStrokes, styledStrokes } from './styledEdges';
+import { intersectionSearch, polylinesAsEdges, profileCandidates, type ProfileCandidates } from './derivedEdges';
 import { PerVertexWidthLineGeometry, PerVertexWidthLineMaterial } from '../../render/src/perVertexWidthLine';
 export { dashSegment, edgeStrokes } from './styledEdges';
 import { createGroundGridMaterial, groundGridRaycast, setGroundGridUnits, updateGroundGridView, type GroundUnits } from './groundGrid';
@@ -57,6 +59,8 @@ export interface StageOptions extends GestureOptions {
     units?: GroundUnits;
     projection?: Projection;
     hiddenEdges?: boolean;
+    profileEdges?: boolean;
+    intersectionEdges?: boolean;
 }
 export interface SunLight {
     readonly azimuth: number;
@@ -93,6 +97,27 @@ function lifted(material: LineMaterial, lift: {
     material.customProgramCacheKey = () => `view3d-lifted-${key}`;
     return material;
 }
+function profiled(material: LineMaterial, key: string): LineMaterial {
+    const before = material.onBeforeCompile.bind(material);
+    material.onBeforeCompile = (shader, renderer) => {
+        before(shader, renderer);
+        shader.vertexShader = shader.vertexShader
+            .replace('void main() {', 'attribute vec3 instanceNormal0;\nattribute vec3 instanceNormal1;\nvoid main() {')
+            .replace('vec4 start = modelViewMatrix * vec4( instanceStart, 1.0 );', `vec4 start = modelViewMatrix * vec4( instanceStart, 1.0 );
+            {
+                vec3 toEye = projectionMatrix[ 2 ][ 3 ] == - 1.0
+                    ? - 0.5 * ( start.xyz + ( modelViewMatrix * vec4( instanceEnd, 1.0 ) ).xyz )
+                    : vec3( 0.0, 0.0, 1.0 );
+                float s0 = dot( normalMatrix * instanceNormal0, toEye );
+                float s1 = dot( normalMatrix * instanceNormal1, toEye );
+                if ( ( s0 > 0.0 ) == ( s1 > 0.0 ) ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }
+            }`);
+    };
+    material.customProgramCacheKey = () => `view3d-profile-${key}`;
+    return material;
+}
+const CROSS_SLICE_MS = 8;
+const CROSS_LIFT = 5e-4;
 const BACK_FACE_SHADE = 0.9;
 const DOUBLE_MS = 400;
 const DOUBLE_PX = 6;
@@ -160,6 +185,17 @@ export class View3D {
     private readonly softInk = lifted(new LineMaterial({ linewidth: penMmToCssPx(PEN.hair) }), this.lift, 'soft');
     private readonly emphasisInk = lifted(new PerVertexWidthLineMaterial({ linewidth: penMmToCssPx(PEN.object) }), this.lift, 'emphasis');
     private readonly entityInks = T.categorical.map((_, i) => lifted(new LineMaterial({ linewidth: HAIRLINE_CSS_PX }), this.lift, `entity-${i}`));
+    private readonly profileInk = profiled(lifted(new LineMaterial({ linewidth: penMmToCssPx(PEN.object) }), this.lift, 'profile'), 'ink');
+    private readonly profileEntityInks = T.categorical.map((_, i) => profiled(lifted(new LineMaterial({ linewidth: HAIRLINE_CSS_PX }), this.lift, `profile-entity-${i}`), `entity-${i}`));
+    private readonly crossLift = { value: 0 };
+    private readonly crossInk = lifted(new LineMaterial({ linewidth: penMmToCssPx(PEN.object) }), this.crossLift, 'cross');
+    private readonly crossEmphasisInk = lifted(new PerVertexWidthLineMaterial({ linewidth: penMmToCssPx(PEN.object) }), this.crossLift, 'cross-emphasis');
+    private derived: {
+        list: DisplayList;
+        profiles: (ProfileCandidates | null)[];
+        intersections: ReturnType<typeof polylinesAsEdges> | null;
+    } | null = null;
+    private crossTimer: ReturnType<typeof setTimeout> | undefined;
     private readonly flatFaces = new MeshBasicMaterial({ side: DoubleSide, vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     private style: DisplayStyle | null = null;
     private listLift = 0;
@@ -189,6 +225,7 @@ export class View3D {
     private pivot: Vec3 | null = null;
     private cam: OrbitCamera;
     private floor: GroundFloor | null = null;
+    private haze: HazeOptions | null = null;
     private center: Vec3 = [0, 0, 0];
     private radius = 1;
     private softLines: LineSegments2[] = [];
@@ -301,12 +338,12 @@ export class View3D {
         const first = this.list.length === 0;
         this.list = list;
         this.listLift = Math.max(0, ...list.map((b) => b.edgeLift ?? 0));
-        this.liftEdges();
         this.selected = null;
         this.hovered = null;
         const sphere = boundingSphere(boundsOf(list));
         this.center = sphere.center;
         this.radius = sphere.radius;
+        this.liftEdges();
         this.hasModel = list.length > 0;
         this.rebuild();
         if (opts.fit ?? first)
@@ -360,6 +397,10 @@ export class View3D {
         this.hiddenInk.color = css(T.ink);
         this.emphasisInk.color = css(T.ink);
         this.entityInks.forEach((m, i) => { m.color = css(T.categorical[i]); });
+        this.profileInk.color = css(T.ink);
+        this.crossInk.color = css(T.ink);
+        this.crossEmphasisInk.color = css(T.ink);
+        this.profileEntityInks.forEach((m, i) => { m.color = css(T.categorical[i]); });
         this.worldFrame.recolor(T.axes.map(css), css(T.ink), paper);
         this.contextAxes?.recolor(T.axes.map(css), css(T.ink), paper);
         this.selectInk.color = css(T.selection);
@@ -382,6 +423,24 @@ export class View3D {
     }
     setFloor(floor: GroundFloor | null): void {
         this.floor = floor;
+    }
+    setHaze(haze: HazeOptions | null): void {
+        this.haze = haze;
+        if (!haze) {
+            if (this.scene.fog instanceof Fog)
+                this.scene.fog = null;
+        }
+        else if (this.scene.fog instanceof Fog) {
+            this.scene.fog.color = new Color(haze.color);
+        }
+        else {
+            this.scene.fog = new Fog(new Color(haze.color), 1, 2);
+        }
+        for (const m of this.appInks) {
+            m.fog = !!haze;
+            m.needsUpdate = true;
+        }
+        this.requestDraw();
     }
     private floorNear(): number {
         const h = this.floor?.heightAt?.(this.cam.eye[0], this.cam.eye[1]);
@@ -613,6 +672,9 @@ export class View3D {
         const hair = style ? (style.pen ? penMmToCssPx(style.pen.hair) : HAIRLINE_CSS_PX) : penMmToCssPx(PEN.hair);
         this.ink.linewidth = object;
         this.emphasisInk.linewidth = object;
+        this.profileInk.linewidth = object;
+        this.crossInk.linewidth = object;
+        this.crossEmphasisInk.linewidth = object;
         this.softInk.linewidth = hair;
         this.hiddenInk.linewidth = hair;
         this.setFrame({ grid: style?.grid ?? true, axes: style?.axes ?? true, scaleBar: style ? style.grid && style.scaleBar : true });
@@ -623,6 +685,7 @@ export class View3D {
     private liftEdges(): void {
         const wobble = this.style?.wobble;
         this.lift.value = Math.max(this.listLift, wobble ? wobble.roughness / (this.opts.metersPerUnit ?? 1) : 0);
+        this.crossLift.value = this.lift.value + this.radius * CROSS_LIFT;
     }
     get displayStyle(): DisplayStyle | null {
         return this.style;
@@ -711,10 +774,11 @@ export class View3D {
         for (const off of this.cleanup)
             off();
         clearTimeout(this.settleTimer);
+        clearTimeout(this.crossTimer);
         for (const group of [this.model, this.overlay, this.ground])
             disposeChildren(group);
         this.groundMaterial.dispose();
-        for (const m of [this.front, this.frontColored, this.back, this.ink, this.softInk, this.hiddenInk, this.emphasisInk, ...this.entityInks, this.flatFaces, this.selectInk, this.selectFill, ...this.appInks])
+        for (const m of [this.front, this.frontColored, this.back, this.ink, this.softInk, this.hiddenInk, this.emphasisInk, ...this.entityInks, this.profileInk, ...this.profileEntityInks, this.crossInk, this.crossEmphasisInk, this.flatFaces, this.selectInk, this.selectFill, ...this.appInks])
             m.dispose();
         this.worldFrame.dispose();
         this.daylight.shadow.map?.dispose();
@@ -736,7 +800,7 @@ export class View3D {
     private resize(): void {
         const { width, height } = this.viewport;
         this.renderer.setSize(width, height, false);
-        for (const m of [this.ink, this.softInk, this.hiddenInk, this.emphasisInk, ...this.entityInks, this.selectInk, ...this.appInks])
+        for (const m of [this.ink, this.softInk, this.hiddenInk, this.emphasisInk, ...this.entityInks, this.profileInk, ...this.profileEntityInks, this.crossInk, this.crossEmphasisInk, this.selectInk, ...this.appInks])
             m.resolution.set(width, height);
         this.worldFrame.setResolution(width, height);
         this.contextAxes?.setResolution(width, height);
@@ -759,6 +823,7 @@ export class View3D {
             lifted(m, lift, `app-${this.appInks.length}`);
         const { width, height } = this.viewport;
         m.resolution.set(width, height);
+        m.fog = !!this.haze;
         this.appInks.push(m);
         return m;
     }
@@ -813,6 +878,8 @@ export class View3D {
         three.up.set(...this.toScene(up));
         three.lookAt(...this.toScene(c.target));
         this.three = three;
+        if (this.haze && this.scene.fog instanceof Fog)
+            Object.assign(this.scene.fog, hazeRange(d, this.haze));
         three.updateProjectionMatrix();
         three.updateMatrixWorld();
         return three;
@@ -851,6 +918,7 @@ export class View3D {
         disposeChildren(this.model);
         this.softLines = [];
         const dash = this.radius / 40;
+        const derived = this.derivedEdges();
         this.list.forEach((body, index) => {
             if (body.faces) {
                 let geometry = new BufferGeometry();
@@ -899,18 +967,65 @@ export class View3D {
             }
             if (body.edges)
                 this.addEdges(body.edges, index, dash);
+            const profile = derived.profiles[index];
+            if (profile && profile.positions.length > 0)
+                this.addProfile(profile, index);
         });
+        if (derived.intersections && derived.intersections.kinds.length > 0)
+            this.addEdges(derived.intersections, -1, dash, { ink: this.crossInk, emphasis: this.crossEmphasisInk });
         this.worldFrame.setReach(this.radius);
         this.rebuildGround();
         this.rebuildOverlay();
     }
-    private addEdges(edges: DisplayEdges, index: number, dash: number): void {
+    private derivedEdges(): NonNullable<View3D['derived']> {
+        if (this.derived?.list === this.list)
+            return this.derived;
+        const profiles = this.opts.profileEdges === false ? [] : this.list.map((b) => (b.faces ? profileCandidates(b.faces, b.edges) : null));
+        const derived = { list: this.list, profiles, intersections: null };
+        this.derived = derived;
+        clearTimeout(this.crossTimer);
+        if (this.opts.intersectionEdges !== false) {
+            const search = intersectionSearch(this.list);
+            const slice = (): void => {
+                const until = performance.now() + CROSS_SLICE_MS;
+                for (;;) {
+                    const step = search.next();
+                    if (step.done) {
+                        if (this.derived !== derived || step.value.length === 0)
+                            return;
+                        this.derived = { ...derived, intersections: polylinesAsEdges(step.value) };
+                        this.rebuild();
+                        this.requestDraw();
+                        return;
+                    }
+                    if (performance.now() > until)
+                        break;
+                }
+                this.crossTimer = setTimeout(slice, 0);
+            };
+            this.crossTimer = setTimeout(slice, 0);
+        }
+        return derived;
+    }
+    private addProfile(profile: ProfileCandidates, index: number): void {
+        const geometry = new LineSegmentsGeometry();
+        geometry.setPositions(profile.positions);
+        const normals = new InstancedInterleavedBuffer(profile.normals, 6, 1);
+        geometry.setAttribute('instanceNormal0', new InterleavedBufferAttribute(normals, 3, 0));
+        geometry.setAttribute('instanceNormal1', new InterleavedBufferAttribute(normals, 3, 3));
+        const material = this.style?.inkPolicy === 'entity' ? this.profileEntityInks[index % this.profileEntityInks.length] : this.profileInk;
+        this.model.add(new LineSegments2(geometry, material));
+    }
+    private addEdges(edges: DisplayEdges, index: number, dash: number, pens?: {
+        ink: LineMaterial;
+        emphasis: LineMaterial;
+    }): void {
         const style = this.style;
         const styled = style && (style.wobble || style.vertexEmphasis)
             ? styledStrokes(edges.positions, edges.kinds, edges.entity, style, { dash, objectPenPx: objectStrokeCssPx(style), metersPerUnit: this.opts.metersPerUnit })
             : { ...edgeStrokes(edges.positions, edges.kinds, dash), inkWidths: null };
         const { ink, soft, inkWidths } = styled;
-        const entityInk = style?.inkPolicy === 'entity' ? this.entityInks[index % this.entityInks.length] : null;
+        const entityInk = style?.inkPolicy === 'entity' && index >= 0 ? this.entityInks[index % this.entityInks.length] : null;
         if (this.opts.hiddenEdges) {
             const hidden = hiddenStrokes(edges.positions, edges.kinds, dash);
             if (hidden.length > 0) {
@@ -924,10 +1039,10 @@ export class View3D {
                 const geometry = new PerVertexWidthLineGeometry();
                 geometry.setPositions(ink);
                 geometry.setWidths(inkWidths);
-                this.model.add(new LineSegments2(geometry, this.emphasisInk));
+                this.model.add(new LineSegments2(geometry, pens?.emphasis ?? this.emphasisInk));
             }
             else
-                this.model.add(this.lines(ink, entityInk ?? this.ink));
+                this.model.add(this.lines(ink, entityInk ?? pens?.ink ?? this.ink));
         }
         if (soft.length > 0) {
             const lines = this.lines(soft, entityInk ?? this.softInk);
