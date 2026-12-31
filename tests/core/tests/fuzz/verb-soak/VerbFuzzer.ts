@@ -67,6 +67,7 @@ import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core
 import { findSolidShells, solidPartOf } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
 import { computeFaceSurfaceArea } from '../../../../../packages/kernel/src/core/half-edge/FaceArea';
 import { computeSignedVolume, validateMesh } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
+import { facesMeetImplOrNull, loadFacesMeet } from '../../../../../packages/kernel/src/core/half-edge/FacesMeetCore';
 import { clearSoupMemo, soupVolume } from './soupVolume';
 import { sortInMeshOrder } from '../../../../../packages/kernel/src/core/half-edge/LocalReach';
 import { isCurvedFaceDescription } from '../../../../../packages/kernel/src/core/scene/IntersectionOverlay';
@@ -302,6 +303,24 @@ export function chordGap(kernel: number, coarse: number, finer: number, floor = 
     const left = Math.abs(kernel - finer);
     if (left > Math.abs(kernel - coarse) / 2) return 'diverges';
     return left <= Math.max(floor, MEASURE_REL * Math.max(Math.abs(kernel), Math.abs(finer))) ? 'agrees' : 'closing';
+}
+
+/**
+ * Rule 45's problems in the document after a step, by signature: no two
+ * faces of a shell that share no edge pass through each other, which
+ * `validateMesh` leaves out unless asked. A step
+ * that leaves one fails its sequence, so the document before a step has
+ * none and is not read again. A mesh whose verb kept a shape crossing
+ * itself and said so (`selfCrossing.*`, `doc.crossing`) is not held to it.
+ */
+function crossingsIn(doc: FuzzDocument): string[] {
+    const meet = facesMeetImplOrNull();
+    if (!meet) return [];
+    const out = new Set<string>();
+    for (const mesh of doc.meshes().values()) {
+        if (!doc.crossing.has(mesh)) for (const e of meet.checkFacesMeet(mesh)) out.add(problemSignature(e));
+    }
+    return [...out];
 }
 
 /** The validator's problems in `mesh`, by signature; checked as closed when every half-edge has a face. */
@@ -822,6 +841,9 @@ export async function runVerbSequence(
     } = {},
 ): Promise<VerbRun> {
     clearSoupMemo();
+    // Rule 45 reports nothing until its reading has loaded: a run that could not load it has not checked it.
+    await loadFacesMeet();
+    if (!facesMeetImplOrNull()) throw new Error('verb fuzzer: rule 45 (FacesMeet) did not load');
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
     const outcomes = new Map<string, number>();
@@ -886,6 +908,7 @@ export async function runVerbSequence(
             const was = before.get(mesh) ?? new Set<string>();
             for (const e of now) if (!was.has(e)) problems.push(e);
         }
+        if (problems.length === 0) problems.push(...crossingsIn(doc));
         if (problems.length) return fail(i, step, 'invalid', problems);
         const wrong = check?.() ?? [];
         if (wrong.length) return fail(i, step, 'volume', wrong);
