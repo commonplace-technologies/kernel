@@ -131,7 +131,7 @@ export const MESSAGES_EN = {
     },
     'workers/invalid-operands': {
         message: '{$verb}: {$operand} is a function, and a function cannot be sent to a worker. Run it without workers.',
-        note: 'The option workers runs the verb on a worker, and every operand and option must be copied there. verb: the verb\'s name; operand: where the function is, such as operands.where.',
+        note: 'The option workers runs the verb on a worker, and every operand and option must be copied there. verb: the verb\'s name, as written in code; operand: where the function is, such as operands.where.',
         params: { verb: 'text', operand: 'text' },
     },
     // Boolean refusals.

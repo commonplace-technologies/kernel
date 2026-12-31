@@ -152,7 +152,7 @@ export function verbOnWorker<T, C extends string>(name: string, model: Model, pa
     const title = titleOf(name);
     if (signal?.aborted) return Promise.resolve(refused<T, C>('canceled', sentences(say('canceled', { verb: title }))));
     const fn = functionIn(params, 'operands') ?? functionIn(rest, 'options');
-    if (fn) return Promise.resolve(refused<T, C>('invalid-operands', sentences(say('workers/invalid-operands', { verb: title, operand: fn }))));
+    if (fn) return Promise.resolve(refused<T, C>('invalid-operands', sentences(say('workers/invalid-operands', { verb: name, operand: fn }))));
     const mesh = meshOf(model);
     const history = historyOf(mesh);
     const before = history.lastStep();

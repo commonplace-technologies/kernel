@@ -121,14 +121,16 @@ describe('a verb on a worker', () => {
         const after = json(model);
         const r = await pending;
         expectRefused(r, 'model-changed', 'stopped');
+        expect(r.error?.message).toBe('Unite finished after the model had changed, so its result was not kept. Nothing was changed.');
         expect(json(model)).toBe(after);
     });
 
-    it('refuses an operand that is a function, before any worker starts', async () => {
+    it('refuses an operand or option that is a function, before any worker starts', async () => {
         const model = await cylinder(0);
         const workers = fakeWorkers();
-        const r = await unite(model, { other: model, where: () => true } as never, { workers });
+        const r = await unite(model, { other: model }, { workers, onProgress: () => undefined } as never);
         expectRefused(r, 'invalid-operands', 'operands');
+        expect(r.error?.message).toBe('unite: options.onProgress is a function, and a function cannot be sent to a worker. Run it without workers.');
         expect(workers.made).toHaveLength(0);
     });
 
