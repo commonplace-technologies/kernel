@@ -129,8 +129,13 @@ export const CORE_EN = {
     },
     'unreadable#geometry-not-finite': {
         message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} holds {$value} where a finite number belongs.}} face {{The surface of face {$id} holds {$value} where a finite number belongs.}} * {{A surface the faces share holds {$value} where a finite number belongs.}}",
-        note: 'place: edge, face or shared; id: the record\'s id (empty for shared); value: as JavaScript writes it (NaN, Infinity, undefined for a number left out).',
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared); value: as JavaScript writes it (NaN, Infinity, -Infinity).',
         params: { place: 'text', id: 'id', value: 'text' },
+    },
+    'unreadable#geometry-missing': {
+        message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} leaves out a number it needs.}} face {{The surface of face {$id} leaves out a number it needs.}} * {{A surface the faces share leaves out a number it needs.}}",
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared).',
+        params: { place: 'text', id: 'id' },
     },
     'unreadable#many-turns': {
         message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}} face {{A curve in the surface of face {$id} turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}} * {{A curve in a surface the faces share turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}}",
