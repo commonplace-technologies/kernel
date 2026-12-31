@@ -77,7 +77,7 @@
 
 import { say, sentences } from '../messages/say';
 import { Matrix4, Vector3 } from '../math/linear';
-import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
+import { toVector3, type Vector3Like, type Vec3Out } from '../math/Vec3Like';
 import { HalfEdgeMesh as HalfEdgeMeshClass, type Face, type HalfEdge, type HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from './CuboidBuilder';
 import type { EdgeCurveJSON } from './EdgeCurve';
@@ -192,7 +192,7 @@ export function cutterFrame(corners: ReadonlyArray<Vector3>): Matrix4 | undefine
  */
 export function carveSubRegionThroughHost(
     host: HalfEdgeMesh,
-    cornersIn: ReadonlyArray<Vec3Like>,
+    cornersIn: ReadonlyArray<Vector3Like>,
     depth: number,
     composeIn: 'cutter-frame' | 'model-frame' = 'cutter-frame',
     curves?: ReadonlyArray<EdgeCurveJSON>,

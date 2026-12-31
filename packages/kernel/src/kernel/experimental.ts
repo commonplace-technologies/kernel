@@ -54,6 +54,7 @@ export type {
     TessellationFrame,
 } from '../core/half-edge/KernelTessellation';
 export type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
+export type { Matrix4Like, Vector3Like } from '../core/math/linear/likeTypes';
 export {
     MeshHistory,
     ToleranceContext,
@@ -163,6 +164,8 @@ export type {
     MergeValue,
     MoveParams,
     InsertParams,
+    MirrorParams,
+    MirrorValue,
     OffsetParams,
     OffsetValue,
     PatchBicubicParams,
@@ -190,6 +193,7 @@ export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, 
 export { canRun, refusalCodes } from '../core/kernelCanRun';
 export { annotate } from '../core/kernelAnnotate';
 export { insert } from '../core/kernelInsert';
+export { mirror } from '../core/kernelMirror';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
 export type { DryRunResult, DryRunValue, Verb, VerbOptions } from '../core/kernelDryRun';
 export type { EraseParams, EraseValue } from '../core/verbs/eraseEntitiesVerb';

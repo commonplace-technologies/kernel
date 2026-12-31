@@ -18,6 +18,7 @@ import {
     intersect,
     loft,
     markCrease,
+    mirror,
     move,
     offset,
     patch,
@@ -140,7 +141,7 @@ function needModel(scene: Scene, name: string): ToolResult | null {
 /** The edit tools that are one kernel verb each, and so take `dryRun`. */
 const DRY_RUN_TOOLS: ReadonlySet<string> = new Set([
     'make_box', 'make_cylinder', 'draw_line', 'draw_rectangle', 'draw_circle', 'draw_arc', 'draw_curve', 'offset', 'revolve',
-    'loft', 'sweep', 'skin', 'develop', 'fillet', 'patch', 'erase', 'unite', 'subtract', 'intersect', 'transform_entities',
+    'loft', 'sweep', 'skin', 'develop', 'fillet', 'patch', 'erase', 'unite', 'subtract', 'intersect', 'transform_entities', 'mirror',
     'mark_crease', 'fold',
 ]);
 
@@ -240,30 +241,50 @@ const rotateParam = z.object({
 }).describe('A rotation about `about` (default the origin).');
 
 /**
- * A Boolean between two models, named by its verb: `model` becomes the
- * result and `other` is left as it was (it names a model the call reads,
- * never one it removes; delete_model removes one).
+ * A Boolean named by its verb: `model` becomes the result. The tool is
+ * `other`, a model the call reads and leaves as it was (delete_model
+ * removes one), or for subtract bodies of `model` itself
+ * (`cutterBodyIds`). `bodyIds` names the bodies of `model` that change.
  */
 function booleanTool(name: 'unite' | 'subtract' | 'intersect', title: string, description: string, destructive: boolean): (session: Session) => ToolDefinition {
     const verb = name === 'unite' ? unite : name === 'subtract' ? subtract : intersect;
+    const base = z.object({
+        model: existingModel.describe('The model that becomes the result.'),
+        other: z.string().min(1).optional().describe('The other model, left as it was.'),
+        bodyIds: z.array(id).min(1).optional().describe(
+            'The bodies of `model` that change, from the model summary; every other body is left as it was. Left out, the whole model.'),
+    });
+    const input = name === 'subtract'
+        ? base.extend({
+            cutterBodyIds: z.array(id).min(1).optional().describe(
+                'Bodies of `model` that cut the others, in place of `other`. They are used up unless `keepCutter` is true.'),
+            keepCutter: z.boolean().optional().describe('Keep the cutter bodies after the cut. Default false.'),
+        })
+        : base;
     return (session) => defineTool({
         name,
         title,
         description,
-        input: z.object({
-            model: existingModel.describe('The model that becomes the result.'),
-            other: z.string().min(1).describe('The other model, left as it was.'),
-        }),
+        input,
         destructive,
-        run: async ({ model, other }) => {
+        run: async (args: z.infer<typeof base> & { cutterBodyIds?: string[]; keepCutter?: boolean }) => {
+            const { model, other, bodyIds, cutterBodyIds, keepCutter } = args;
             const { scene } = session;
-            const missing = needModel(scene, model) ?? needModel(scene, other);
+            const missing = needModel(scene, model) ?? (other === undefined ? null : needModel(scene, other));
             if (missing) return missing;
             if (model === other) {
                 const message = `A model cannot be ${name === 'unite' ? 'united with' : name === 'subtract' ? 'subtracted from' : 'intersected with'} itself.`;
                 return errorResult(message, { code: 'same-operand', message, kind: 'reference' });
             }
-            return runVerb(session, title, model, false, (ctx, dry) => verb(ctx, { other: scene.get(other)!.model }, dry));
+            const params = {
+                ...(other === undefined ? {} : { other: scene.get(other)!.model }),
+                ...(bodyIds ? { bodyIds } : {}),
+                ...(cutterBodyIds ? { cutterBodyIds } : {}),
+            };
+            return runVerb(session, title, model, false, (ctx, dry) =>
+                name === 'subtract'
+                    ? subtract(ctx, params, keepCutter === undefined ? dry : { ...dry, keepCutter })
+                    : verb(ctx, params, dry));
         },
     });
 }
@@ -686,9 +707,12 @@ export function buildTools(session: Session): ToolDefinition[] {
             destructive: true,
             run: ({ model, entityIds }) => runVerb(session, 'Erase', model, false, (ctx, dry) => erase(ctx, { entityIds }, dry)),
         }),
-        booleanTool('unite', 'Unite', 'Join `other` into `model`: `model` becomes the union. `other` stays as it was; delete it with delete_model when it is no longer wanted.', false)(session),
-        booleanTool('subtract', 'Subtract', 'Cut `other` out of `model`: `model` becomes what is left. `other` stays as it was. To cut a hole, make the cutter in its own model (e.g. make_cylinder with model "cutter"), subtract it, then delete it with delete_model.', true)(session),
-        booleanTool('intersect', 'Intersect', 'Keep only what `model` and `other` share: `model` becomes the common part. `other` stays as it was.', true)(session),
+        booleanTool('unite', 'Unite', 'Join `other` into `model`: `model` becomes the union. `other` stays as it was; delete it with delete_model when it is no longer wanted. '
+            + 'Without `other`, join the bodies named in `bodyIds` with one another; with both, `other` joins only those bodies.', false)(session),
+        booleanTool('subtract', 'Subtract', 'Cut `other` out of `model`: `model` becomes what is left. `other` stays as it was. To cut a hole, make the cutter in its own model (e.g. make_cylinder with model "cutter"), subtract it, then delete it with delete_model. '
+            + 'A cutter can also be bodies of `model` itself (`cutterBodyIds`), used up unless `keepCutter` is true; `bodyIds` limits the cut to the bodies named.', true)(session),
+        booleanTool('intersect', 'Intersect', 'Keep only what `model` and `other` share: `model` becomes the common part. `other` stays as it was. '
+            + 'Without `other`, keep what the bodies named in `bodyIds` share with one another.', true)(session),
         defineTool({
             name: 'transform_model',
             title: 'Move, turn or copy a model',
@@ -739,6 +763,23 @@ export function buildTools(session: Session): ToolDefinition[] {
                 const m = placement({ translate, rotate, scale, about });
                 return runVerb(session, 'Transform', model, false, (ctx, dry) => transformEntities(ctx, { entityIds, matrix: matrixOf(m) }, { ...dry, bend }));
             },
+        }),
+        defineTool({
+            name: 'mirror',
+            title: 'Mirror',
+            description: 'Reflect bodies across a plane, as a mirror shows them: a left hand becomes a right hand. With `copy`, the '
+                + 'bodies stay and their mirror images are added (draw one half of a symmetric part, then mirror a copy). The '
+                + 'model summary lists the bodies.',
+            input: z.object({
+                model: existingModel,
+                plane: z.object({
+                    origin: vec3.describe('A point on the plane, [x, y, z] in scene units.'),
+                    normal: vec3.describe('The plane\'s normal, [x, y, z]. Any length but zero.'),
+                }).describe('The plane to mirror in.'),
+                bodyIds: z.array(id).min(1).optional().describe('The bodies to mirror. Left out, the whole model.'),
+                copy: z.boolean().optional().describe('Keep the bodies and add their mirror images. Default false.'),
+            }),
+            run: ({ model, plane, bodyIds, copy }) => runVerb(session, 'Mirror', model, false, (ctx, dry) => mirror(ctx, { plane, bodyIds, copy }, dry)),
         }),
         defineTool({
             name: 'mark_crease',

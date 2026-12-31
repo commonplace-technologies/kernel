@@ -81,7 +81,8 @@ export const CIRCLE_CODES = ['radius-too-small', ...PLACEMENT, 'unsupported-host
 export const ELLIPSE_CODES = ['radius-too-small', 'host-kind-unsupported', ...PLACEMENT, ...NON_MANIFOLD] as const;
 
 /**
- * `draw.arc`, `draw.arcTwoPoint`, `draw.arcCenterRadius`.
+ * `draw.arc` (either shape), and its earlier names `draw.arcTwoPoint`,
+ * `draw.arcCenterRadius`.
  * @internal
  */
 export const ARC_CODES = [
@@ -167,7 +168,7 @@ type BooleanRefusal = Extract<BooleanResult, { ok: false }>['reason'];
  * @internal
  */
 export const COMBINE_CODES = refusalsCovering<BooleanRefusal>()([
-    'same-operand', 'empty-result', 'disjoint', 'numerical-failure', 'unsupported-input', 'non-manifold-result',
+    'same-operand', 'unknown-body', 'empty-result', 'disjoint', 'numerical-failure', 'unsupported-input', 'non-manifold-result',
     'tolerance-over-cap', 'coincidence-contradicts', 'invalid-solid', 'inverted-operand', 'exact-refused',
 ] as const);
 
@@ -188,6 +189,12 @@ export const ANNOTATE_CODES = ['unknown-face'] as const;
  * @internal
  */
 export const MOVE_CODES = ['not-rigid'] as const;
+
+/**
+ * `mirror`: a plane with no normal, an unknown body, an edge of three or more faces, a curve the reflection cannot carry.
+ * @internal
+ */
+export const MIRROR_CODES = ['zero-normal', 'unknown-body', 'shared-edge', 'would-stretch'] as const;
 
 /**
  * `insert`: the model itself, or a matrix that is not a rotation and a translation.

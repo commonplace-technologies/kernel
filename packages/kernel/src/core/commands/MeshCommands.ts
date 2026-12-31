@@ -57,17 +57,8 @@ export function loadedReplay(): typeof replay {
     return replay;
 }
 
-/**
- * Load (once) the in-place replay of undo and redo, started by the first
- * history. Until it has loaded, undo and redo restore a step's state
- * whole: the same result, slower on a large mesh. `loadKernel()` loads it
- * with every other part.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const loadReplayStep = kernelPart('replay-step', async () => {
+/** The part behind {@link loadReplayStep}. */
+const replayStepPart = kernelPart('replay-step', async () => {
     // `JournalRestore` registers the previews' journal restore (`RestoreInPlace.ts`).
     const [step, mesh, , restore] = await Promise.all([
         import('./ReplayStep'), import('../half-edge/MeshDeltaReplay'), import('../half-edge/JournalRestore'),
@@ -80,6 +71,20 @@ export const loadReplayStep = kernelPart('replay-step', async () => {
     // restores only what changed.
     restore.registerSnapshotTaker((m) => buildCheckpoint(m) as ReturnType<HalfEdgeMesh['toJSON']>);
 });
+
+/**
+ * Load (once) the in-place replay of undo and redo, started by the first
+ * history. Until it has loaded, undo and redo restore a step's state
+ * whole: the same result, slower on a large mesh. `loadKernel()` loads it
+ * with every other part.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function loadReplayStep(): Promise<void> {
+    return replayStepPart().then(() => undefined);
+}
 
 /**
  * A checkpoint of `kernel` through its {@link checkpointerFor checkpointer}

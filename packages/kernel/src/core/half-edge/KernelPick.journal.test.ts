@@ -9,6 +9,7 @@
  * one (`KernelPick`'s oracle), so a stale sphere throws.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { kernelPick, type KernelPick } from './KernelPick';
@@ -81,7 +82,7 @@ describe('KernelPick sphere cache (ADR-120 P3)', () => {
         expect(sweep(pick)).toEqual(fresh(mesh));
         // A far face's is read from the cache (the oracle catches the spoiled value).
         spoil(pick, far);
-        expect(() => sweep(pick)).toThrow(/stale sphere/);
+        if (KERNEL_SELF_CHECKS) expect(() => sweep(pick)).toThrow(/stale sphere/);
     });
 
     it('follows faces added and removed between sweeps', () => {
@@ -113,10 +114,11 @@ describe('KernelPick sphere cache (ADR-120 P3)', () => {
         // A spoiled row the cull would skip is caught all the same.
         const far = [...mesh.faces.values()].find((f) => !seen.has(f.id)) as JournaledFace;
         spoil(pick, far);
-        expect(() => pick.forEachFaceSphere(() => {}, { near })).toThrow(/stale sphere/);
+        if (KERNEL_SELF_CHECKS) expect(() => pick.forEachFaceSphere(() => {}, { near })).toThrow(/stale sphere/);
     });
 
-    it('throws on a sphere the journal could not see change (the oracle is live)', () => {
+    // The oracle is a self-check: a shipped kernel trusts the cache.
+    it.skipIf(!KERNEL_SELF_CHECKS)('throws on a sphere the journal could not see change (the oracle is live)', () => {
         const mesh = boxes(1);
         const pick = kernelPick(mesh)!;
         sweep(pick);

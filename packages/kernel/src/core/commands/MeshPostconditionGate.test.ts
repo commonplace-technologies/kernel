@@ -14,6 +14,7 @@
  * escape hatch) and the never-refuse-undo rule.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
@@ -84,8 +85,9 @@ describe('MeshPostconditionGate', () => {
         _resetMeshPostconditionGate();
     });
 
-    it('gating contract: OFF by default under vitest; escape hatch is bidirectional and test-blind', () => {
-        expect(MESH_POSTCONDITION_GATE_DEFAULT).toBe(false); // vitest = test context
+    it('gating contract: OFF by default with the self-checks on; escape hatch is bidirectional and test-blind', () => {
+        // The kernel's own suite runs with the self-checks on (vitest.config.ts); the nightly shipped-settings run, off.
+        expect(MESH_POSTCONDITION_GATE_DEFAULT).toBe(!KERNEL_SELF_CHECKS);
         expect(resolveMeshPostconditionOverride(false, '0')).toBe(false);
         expect(resolveMeshPostconditionOverride(false, '1')).toBe(true);
         expect(resolveMeshPostconditionOverride(false, null)).toBeNull();

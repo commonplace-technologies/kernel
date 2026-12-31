@@ -8,31 +8,39 @@ import type { Vector3 } from './Vector3';
 
 /**
  * What `Vector3.project`/`unproject` read from a camera.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface CameraLike {
     /** The view matrix: world to camera. */
-    readonly matrixWorldInverse: Matrix4Elements;
+    readonly matrixWorldInverse: Matrix4Like;
     /** The projection matrix: camera to clip space. */
-    readonly projectionMatrix: Matrix4Elements;
+    readonly projectionMatrix: Matrix4Like;
     /** The inverse of the projection matrix. */
-    readonly projectionMatrixInverse: Matrix4Elements;
+    readonly projectionMatrixInverse: Matrix4Like;
     /** The camera's placement: camera to world. */
-    readonly matrixWorld: Matrix4Elements;
+    readonly matrixWorld: Matrix4Like;
 }
 
 /**
- * A 4 x 4 matrix by its entries alone, column-major.
- * @internal
+ * A 4×4 transform as its sixteen entries in column-major order (three's
+ * `Matrix4.elements` layout, which a `Matrix4` is).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-export interface Matrix4Elements {
+export interface Matrix4Like {
     /** The sixteen entries, column-major. */
     readonly elements: ArrayLike<number>;
 }
 
 /**
  * What `fromBufferAttribute` reads from a buffer attribute.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface BufferAttributeLike {
     /** The first component of item `index`. */
@@ -49,7 +57,9 @@ export interface BufferAttributeLike {
 
 /**
  * A color's linear channels.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface ColorLike {
     /** Red, from 0 to 1. */
@@ -62,7 +72,9 @@ export interface ColorLike {
 
 /**
  * Spherical coordinates.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface SphericalLike {
     /** The distance from the origin. */
@@ -75,7 +87,9 @@ export interface SphericalLike {
 
 /**
  * Cylindrical coordinates.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface CylindricalLike {
     /** The distance from the y axis. */
@@ -88,7 +102,9 @@ export interface CylindricalLike {
 
 /**
  * A triangle by its three corners.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface TriangleLike {
     /** The first corner. */
@@ -101,7 +117,9 @@ export interface TriangleLike {
 
 /**
  * The orders in which `Euler` applies its rotations.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type EulerOrder = 'XYZ' | 'YXZ' | 'ZXY' | 'ZYX' | 'YZX' | 'XZY';
 
@@ -112,8 +130,13 @@ export type EulerOrder = 'XYZ' | 'YXZ' | 'ZXY' | 'ZYX' | 'YZX' | 'XZY';
 export type SameKind<T> = new (...args: ReadonlyArray<number | string>) => T;
 
 /**
- * Any value with `x`, `y` and `z`.
- * @internal
+ * A point or vector: three finite coordinates. What the kernel's public
+ * methods take, and how the package's declarations name the `Vector3`s
+ * it gives out.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface Vector3Like {
     /** The x coordinate. */
@@ -126,7 +149,9 @@ export interface Vector3Like {
 
 /**
  * Any rotation quaternion: what the math classes read from one.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface QuaternionLike {
     /** The x component of the vector part. */
@@ -141,7 +166,9 @@ export interface QuaternionLike {
 
 /**
  * Any Euler rotation: what the math classes read from one.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface EulerLike {
     /** The turn about x, in radians. */
@@ -156,13 +183,17 @@ export interface EulerLike {
 
 /**
  * A 3 x 3 matrix's entries, column-major.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type Matrix3Tuple = [number, number, number, number, number, number, number, number, number];
 
 /**
  * A 4 x 4 matrix's entries, column-major.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type Matrix4Tuple = [
     number, number, number, number, number, number, number, number,
@@ -171,7 +202,9 @@ export type Matrix4Tuple = [
 
 /**
  * Any value with `x` and `y`.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface Vector2Like {
     /** The x coordinate. */
@@ -182,9 +215,11 @@ export interface Vector2Like {
 
 /**
  * A quaternion `Matrix4.decompose` writes the rotation into.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface QuaternionTarget {
     /** Set the quaternion from the rotation part of a matrix. */
-    setFromRotationMatrix(m: Matrix4Elements): unknown;
+    setFromRotationMatrix(m: Matrix4Like): unknown;
 }

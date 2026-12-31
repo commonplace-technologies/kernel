@@ -266,6 +266,7 @@ export function validateMesh(
          * seam vertex its partner's on the other solid.
          */
         lentVertexTubes?: ReadonlyMap<Vertex, number>;
+        onNotChecked?: (rule: 32 | 36) => void; // Hears each lazy rule asked for but not loaded yet, so not read.
     }
 ): string[] {
     const errors: string[] = [];
@@ -2348,18 +2349,17 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
         }
     }
 
-    // 32. Pinched loops: see `opts.checkPinchedLoops` and `PinchedLoops.ts`
-    //     (lazy; until it has loaded the rule reports nothing).
+    // 32. Pinched loops: see `opts.checkPinchedLoops` and `PinchedLoops.ts` (lazy;
+    //     until it has loaded it reports nothing, and `opts.onNotChecked` hears so).
     if (opts?.checkPinchedLoops ?? true) {
         const pinched = pinchedLoopsImplOrNull();
-        if (pinched) errors.push(...pinched.checkPinchedLoops(mesh));
+        if (pinched) errors.push(...pinched.checkPinchedLoops(mesh)); else opts?.onNotChecked?.(32);
     }
 
-    // 36. Coincident vertices and faces within one shell: see
-    //     `opts.checkCoincidentFaces` and `CoincidentFaces.ts` (lazy).
+    // 36. Coincident vertices and faces in one shell: `opts.checkCoincidentFaces`, `CoincidentFaces.ts` (lazy, as 32).
     if (opts?.checkCoincidentFaces ?? true) {
         const coincident = coincidentFacesImplOrNull();
-        if (coincident) errors.push(...coincident.checkCoincidentFaces(mesh, { flatOverlap: opts?.checkFlatOverlap ?? false }));
+        if (coincident) errors.push(...coincident.checkCoincidentFaces(mesh, { flatOverlap: opts?.checkFlatOverlap ?? false })); else opts?.onNotChecked?.(36);
     }
 
     // 45. Faces that share no edge do not meet (`FacesMeet.ts`; opt-in, lazy).

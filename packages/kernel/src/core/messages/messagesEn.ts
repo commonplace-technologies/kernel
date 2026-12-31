@@ -143,7 +143,7 @@ export const MESSAGES_EN = {
     // Notices.
     'imprint.not-run': {
         message: '{$verb} kept its change, but did not cut it where it crosses the model.',
-        note: 'A notice. verb: the verb\'s name, such as Loft.',
+        note: 'A notice (codes imprint.failed and imprint.not-cut). verb: the verb\'s name, such as Loft.',
         params: { verb: 'text' },
     },
     'postcondition-skipped': {
