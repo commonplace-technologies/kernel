@@ -110,3 +110,55 @@ describe('loadMesh refuses records that do not join up, before reading them', ()
         expect(refusal(doc)).toBe('loaded');
     });
 });
+
+describe('loadMesh refuses stored geometry whose numbers would make drawing or measuring it unbounded', () => {
+    const arc = (over: Record<string, unknown> = {}) => ({
+        type: 'arc', center: [0, 0, 0], normal: [0, 0, 1], radius: 1, startAngle: 0, sweepAngle: Math.PI / 2, refAxis: [1, 0, 0], ...over,
+    });
+    /** A cube's document with `over` written into one half-edge's arc. */
+    const withArc = (over: Record<string, unknown> = {}, drop?: string) => {
+        const doc = cube().toJSON() as unknown as { halfEdges: Array<Record<string, unknown>>; faces: Array<Record<string, unknown>> };
+        const curve: Record<string, unknown> = arc(over);
+        if (drop) delete curve[drop];
+        doc.halfEdges[0].curve = curve;
+        return { doc, edge: String(doc.halfEdges[0].id) };
+    };
+    const message = (x: unknown) => { const r = loadMesh(x); return r.ok ? 'ok' : `${r.error.code}: ${r.error.message}`; };
+
+    it('loads an arc of up to one turn, with room for rounding', () => {
+        expect(message(withArc().doc)).toBe('ok');
+        expect(message(withArc({ sweepAngle: -2 * Math.PI * (1 + 1e-9) }).doc)).toBe('ok');
+    });
+
+    it('refuses a sweep of many turns, a number that is not finite, and a number left out', () => {
+        const turns = withArc({ sweepAngle: 2 * Math.PI * 1000 });
+        expect(message(turns.doc)).toBe(`unreadable: The curve of half-edge ${turns.edge} turns 1,000 times; a stored curve turns once at most.`);
+        const radius = withArc({ radius: Infinity });
+        expect(message(radius.doc)).toBe(`unreadable: The curve of half-edge ${radius.edge} holds Infinity where a finite number belongs.`);
+        // As JSON.parse reads an overflowing number.
+        expect(message(JSON.parse(JSON.stringify(withArc().doc).replace('"radius":1', '"radius":1e999')))).toMatch(/holds Infinity/);
+        const center = withArc({ center: [0, NaN, 0] });
+        expect(message(center.doc)).toBe(`unreadable: The curve of half-edge ${center.edge} holds NaN where a finite number belongs.`);
+        for (const field of ['radius', 'sweepAngle', 'startAngle']) {
+            const left = withArc({}, field);
+            expect(message(left.doc)).toBe(`unreadable: The curve of half-edge ${left.edge} holds undefined where a finite number belongs.`);
+        }
+        const controls = withArc({ type: 'bezier-cubic', controls: [[0, 0, 0], [], [1, 1, 0], [1, 0, 0]] });
+        expect(message(controls.doc)).toMatch(/holds undefined where a finite number belongs/);
+    });
+
+    it('refuses the same in a curve a face surface holds, and in the tables faces share', () => {
+        const doc = cube().toJSON() as unknown as { faces: Array<Record<string, unknown>> } & Record<string, unknown>;
+        doc.faces[0].surface = { kind: 'trimmed-rail', railA: arc({ sweepAngle: 1e12 }), railB: arc(), sourceKind: 'ruled' };
+        expect(message(doc)).toMatch(new RegExp(`^unreadable: A curve in the surface of face ${String(doc.faces[0].id)} turns 159,000,000,000 times`));
+        const shared = cube().toJSON() as unknown as Record<string, unknown>;
+        shared.curveGrids = [{ points: [0, Infinity] }];
+        expect(message(shared)).toBe('unreadable: A surface the faces share holds Infinity where a finite number belongs.');
+    });
+
+    it('refuses an id that is not a string without throwing, whatever its toString', () => {
+        const doc = cube().toJSON() as unknown as { vertices: Array<Record<string, unknown>> };
+        doc.vertices[0].id = { toString: 1 };
+        expect(message(doc)).toBe('unreadable: An entity\'s id is {"toString":1}, not a non-empty string.');
+    });
+});

@@ -127,6 +127,16 @@ export const CORE_EN = {
         note: 'x, y, z: as JavaScript writes them (NaN, Infinity, null).',
         params: { vertex: 'id', x: 'text', y: 'text', z: 'text' },
     },
+    'unreadable#geometry-not-finite': {
+        message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} holds {$value} where a finite number belongs.}} face {{The surface of face {$id} holds {$value} where a finite number belongs.}} * {{A surface the faces share holds {$value} where a finite number belongs.}}",
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared); value: as JavaScript writes it (NaN, Infinity, undefined for a number left out).',
+        params: { place: 'text', id: 'id', value: 'text' },
+    },
+    'unreadable#many-turns': {
+        message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}} face {{A curve in the surface of face {$id} turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}} * {{A curve in a surface the faces share turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}}",
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared); turns: the sweep in full turns.',
+        params: { place: 'text', id: 'id', turns: 'number' },
+    },
 
     // Mesh readers' bad input.
     'unreadable#stl-no-area': { message: 'The STL file holds no triangles with area.' },

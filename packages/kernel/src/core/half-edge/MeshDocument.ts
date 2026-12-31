@@ -19,6 +19,7 @@ import type { Model } from '../Model';
 import { meshOf } from './ModelTable';
 import type { VerbBecame } from '../verbs/VerbBecame';
 import { meshToJSON } from './HalfEdgeMeshIO';
+import { loadedGeometryProblem, writtenGeometryProblem } from './StoredGeometryCheck';
 import { toleranceContext } from '../ToleranceContext';
 import { getLinearRel, getPlanarityRel, putRels } from './useExactTopology';
 import { withModelTolerances } from '../ModelTolerances';
@@ -358,6 +359,15 @@ function isPayload(x: unknown): x is ModelDocument['mesh'] {
     return Array.isArray(r.vertices) && Array.isArray(r.halfEdges) && Array.isArray(r.faces);
 }
 
+/** `value` written as JSON for a message, or as text when JSON cannot write it. */
+function safeJSON(value: unknown): string {
+    try {
+        return JSON.stringify(value) ?? typeof value;
+    } catch {
+        return typeof value;
+    }
+}
+
 /**
  * The first way the records of `payload` fail to join up, or `null`: two
  * records of one kind with one id, or a reference (an id where an id is
@@ -371,6 +381,9 @@ function recordProblem(payload: ModelDocument['mesh']): string | null {
         for (const r of tables[kind] as unknown[]) {
             if (!r || typeof r !== 'object') return sentences(say('unreadable#record-not-object', { kind }));
             const id = (r as { id?: unknown }).id;
+            // Before anything writes an id as text: an object id whose
+            // `toString` is not a function would throw there.
+            if (typeof id !== 'string' || id.length === 0) return sentences(say('unreadable#bad-id', { id: safeJSON(id) }));
             if (ids[kind].has(id)) return sentences(say('unreadable#duplicate-id', { kind, id: JSON.stringify(id) }));
             ids[kind].add(id);
         }
@@ -449,6 +462,9 @@ export function loadMesh(doc: unknown, options: LoadOptions = {}): MeshLoadResul
     // after that can tell such a file from a sound one.
     const broken = recordProblem(payload);
     if (broken) return refuse('unreadable', broken);
+    // The same for a stored number that is not finite, and a sweep of many turns.
+    const written = writtenGeometryProblem(payload as unknown as Record<string, unknown>);
+    if (written) return refuse('unreadable', written);
     const mesh = new HalfEdgeMesh();
     try {
         mesh.fromJSON(payload);
@@ -503,6 +519,11 @@ export function loadMesh(doc: unknown, options: LoadOptions = {}): MeshLoadResul
             return refuse('unreadable', sentences(say('unreadable#not-finite', { vertex: v.id, x: String(p.x), y: String(p.y), z: String(p.z) })));
         }
     }
+    // The numbers of stored curves and surfaces are copied as written, and
+    // drawing or measuring them takes work that grows with the number, not
+    // the file: refuse one that is left out.
+    const missing = loadedGeometryProblem(mesh);
+    if (missing) return refuse('unreadable', missing);
     applyTolerances(saved, options.tolerances);
     return { ok: true, mesh };
 }
