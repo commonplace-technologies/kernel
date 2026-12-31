@@ -159,6 +159,17 @@ export interface CommandExecutor {
      * @internal
      */
     noteEdit?(command: Command, edit: MeshEdit): void;
+    /**
+     * Take back `command`, the newest step, as though it had never run:
+     * undo it and keep it on neither stack. A verb whose imprint cannot
+     * land takes its own step back this way, so the edit and its imprint
+     * land together or not at all. Returns `false`, changing nothing,
+     * when `command` is not the newest step. An executor without it
+     * leaves the step standing, with a notice that the imprint did not
+     * run.
+     * @internal
+     */
+    withdraw?(command: Command): boolean;
 }
 
 /**

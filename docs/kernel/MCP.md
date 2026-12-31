@@ -105,7 +105,7 @@ with its fields, their types, defaults and meaning.
 | Group | Tools | Annotations |
 |---|---|---|
 | Reads | `scene_summary`, `list_faces`, `list_edges`, `describe`, `pick`, `measure`, `view` | read-only, idempotent |
-| Edits | the drawing and modeling tools, `unite`, `subtract`, `intersect`, `transform_model`, `transform_entities`, `mark_crease`, `fold`, `delete_model`, `set_units` | `erase`, `subtract`, `intersect` and `delete_model` are marked destructive |
+| Edits | the drawing and modeling tools, `unite`, `subtract`, `intersect`, `transform_model`, `transform_entities`, `mirror`, `mark_crease`, `fold`, `delete_model`, `set_units` | `erase`, `subtract`, `intersect` and `delete_model` are marked destructive |
 | History and file | `undo`, `redo`, `save` | |
 | Exports | `export_scene`, `export_paper_pattern` | read-only: they write a file and change no model |
 

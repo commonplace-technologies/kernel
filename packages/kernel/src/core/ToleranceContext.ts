@@ -38,7 +38,7 @@
  */
 
 import { Vector3 } from './math/linear';
-import type { Vec3Like } from './math/Vec3Like';
+import type { Vector3Like } from './math/Vec3Like';
 import { TOLERANCES, TOLERANCE_DIMENSIONS } from './math/KernelTolerances';
 import {
   WELD_REL,
@@ -294,7 +294,7 @@ export class ToleranceContext {
   get intersectionApertureSq(): number { return this.config.intersectionAperture ** 2; }
 
   /** Check if two points are coincident within linear tolerance */
-  arePointsEqual(a: Vec3Like, b: Vec3Like): boolean {
+  arePointsEqual(a: Vector3Like, b: Vector3Like): boolean {
     const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
     return dx * dx + dy * dy + dz * dz < this.linear ** 2;
   }

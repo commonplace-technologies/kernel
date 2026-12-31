@@ -32,7 +32,12 @@ export function warn(...message: unknown[]): void {
 }
 
 /**
- * A clip-space convention for `Matrix4.makePerspective`/`makeOrthographic`.
- * @internal
+ * A clip-space convention for `Matrix4.makePerspective`/`makeOrthographic`:
+ * 2000 for WebGL (z in [-1, 1]), 2001 for WebGPU (z in [0, 1]), the values
+ * of three.js's `WebGLCoordinateSystem` and `WebGPUCoordinateSystem`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type CoordinateSystem = typeof WebGLCoordinateSystem | typeof WebGPUCoordinateSystem;

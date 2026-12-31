@@ -11,8 +11,11 @@
  * tolerance is the kernel's own and stays frozen.
  * @internal
  */
-import { DEFAULT_TOLERANCES } from './ToleranceContext';
-import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './half-edge/useExactTopology';
+import { DEFAULT_TOLERANCES, toleranceContext } from './ToleranceContext';
+import type { Model } from './Model';
+import { meshOf, meshOrNull } from './half-edge/ModelTable';
+import { setOwnTolerances, tolerancesInForce, tolerancesOf } from './ModelTolerances';
+import { setLinearRel, setPlanarityRel } from './half-edge/useExactTopology';
 import { TOLERANCES } from './math/KernelTolerances';
 import { LINEAR_REL, PLANARITY_REL } from './math/ScaleRelativeTolerance';
 import { PARAM_RESOLUTION, RESOLUTION_REL, TINY } from './math/tolerances/basis';
@@ -74,7 +77,8 @@ export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze({
 });
 
 /**
- * The two tolerance multipliers a host may tune at run time (ADR-083).
+ * A model's tolerances: its weld and the two ratios a host may tune
+ * (ADR-083). The same three a saved model records (`MeshTolerances`).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -82,9 +86,14 @@ export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze({
  */
 export interface ToleranceSettings {
     /**
-     * Weld ratio: a host that scales `toleranceContext.linear` to its
-     * model sets it to `linearRatio × the model's diagonal`
-     * (`contextLinearTolerance`).
+     * The weld, in model units: two points closer than this are one.
+     * Absent while it is unset: each edit then welds at
+     * `linearRatio × its operand's size`.
+     */
+    readonly weld?: number;
+    /**
+     * Weld ratio: a host that scales the weld to its model sets it to
+     * `linearRatio × the model's diagonal` (`contextLinearTolerance`).
      */
     readonly linearRatio: number;
     /** Face-planarity ratio: a face is flat within `planarityRatio × its extent`. */
@@ -92,30 +101,77 @@ export interface ToleranceSettings {
 }
 
 /**
- * The current {@link ToleranceSettings}.
+ * The {@link ToleranceSettings} `model` is edited under.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function toleranceSettings(): ToleranceSettings {
-    return { linearRatio: getLinearRel(), planarityRatio: getPlanarityRel() };
+export function toleranceSettings(model: Model): ToleranceSettings;
+/**
+ * The {@link ToleranceSettings} in force for every model with none of its
+ * own. Deprecated: use `toleranceSettings(model)`.
+ *
+ * @deprecated Use `toleranceSettings(model)`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function toleranceSettings(): ToleranceSettings;
+export function toleranceSettings(model?: Model): ToleranceSettings {
+    const t = model === undefined ? tolerancesInForce() : tolerancesOf(meshOf(model));
+    return settingsOf(t.weld, t.linearRatio, t.planarityRatio);
 }
 
 /**
- * Change the {@link ToleranceSettings} named in `settings` and return them
- * all as they now are. A value that is not a finite positive number is
- * ignored. A change applies to the next edit; it does not re-weld or
- * re-check the model. A host restores the defaults with
- * `configureTolerances(KERNEL_TOLERANCES)`.
+ * Change the {@link ToleranceSettings} of `model` named in `settings`, and
+ * return them all as they now are. Other models keep theirs. A value that
+ * is not a finite positive number is ignored. A change applies to the
+ * model's next edit; it does not re-weld or re-check the model. Its save
+ * records them, and `configureTolerances(model, KERNEL_TOLERANCES)` puts
+ * the ratios back to their defaults.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function configureTolerances(settings: Partial<ToleranceSettings>): ToleranceSettings {
-    const linear = settings.linearRatio, planarity = settings.planarityRatio;
+export function configureTolerances(model: Model, settings: Partial<ToleranceSettings>): ToleranceSettings;
+/**
+ * Change the {@link ToleranceSettings} named in `settings` for every model,
+ * those with tolerances of their own included. Deprecated: use
+ * `configureTolerances(model, settings)`.
+ *
+ * @deprecated Use `configureTolerances(model, settings)`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function configureTolerances(settings: Partial<ToleranceSettings>): ToleranceSettings;
+export function configureTolerances(first: Model | Partial<ToleranceSettings>, second?: Partial<ToleranceSettings>): ToleranceSettings {
+    const mesh = meshOrNull(first);
+    if (mesh) {
+        const s = second ?? {};
+        const t = tolerancesOf(mesh);
+        setOwnTolerances(mesh, {
+            weld: positive(s.weld) ?? t.weld,
+            linearRatio: positive(s.linearRatio) ?? t.linearRatio,
+            planarityRatio: positive(s.planarityRatio) ?? t.planarityRatio,
+        });
+        return toleranceSettings(first as Model);
+    }
+    const settings = first as Partial<ToleranceSettings>;
+    const linear = settings.linearRatio, planarity = settings.planarityRatio, weld = positive(settings.weld);
     if (linear !== undefined) setLinearRel(linear);
     if (planarity !== undefined) setPlanarityRel(planarity);
+    if (weld !== undefined) toleranceContext.update({ linearTolerance: weld });
     return toleranceSettings();
+}
+
+/** A finite positive number, or `undefined`. */
+function positive(x: unknown): number | undefined {
+    return typeof x === 'number' && x > 0 && x < Infinity ? x : undefined;
+}
+
+function settingsOf(weld: number | null, linearRatio: number, planarityRatio: number): ToleranceSettings {
+    return weld !== null ? { weld, linearRatio, planarityRatio } : { linearRatio, planarityRatio };
 }
