@@ -593,8 +593,10 @@ function runsAlong(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
  * operand, and every seam edge between two corners of one such cluster
  * goes, onto the corner of each operand nearest the other's. A cluster is
  * left as it is unless that corner lies on both solids within the band.
- * The curves at the kept corner are put on it (`arcOntoEnds`). Returns how
- * many edges were contracted.
+ * The curves at the kept corner are put on it (`arcOntoEnds`). A lonely
+ * seam of each operand with one end in common and the other ends within
+ * the lens marks those ends, and the short seams between them, the same
+ * way. Returns how many edges were contracted.
  * @internal
  */
 export function contractTangentCorners(
@@ -616,6 +618,33 @@ export function contractTangentCorners(
         if (!h.twin || !(lengthOf(h) <= lens) || !runsAlong(mesh, h, tol)) continue;
         union(originOf(h), h.vertex);
         marked.add(originOf(h)); marked.add(h.vertex);
+    }
+    // A crossing where the curves are tangent solved at two points, one for
+    // each operand: a lonely seam of each with one end in common and the
+    // other ends apart by more than the band but within the lens, and short
+    // seams between them on both operands. Those seams and the two ends are
+    // one corner (fuzz hunt fb9ff3ce53: a rod touching a cylinder from
+    // inside, at a point on the rod's flat side; both curves through it
+    // started at one point on one operand, and one of them 6.5e-5 along
+    // the circle that side cuts on the other).
+    for (const x of lonely.a) for (const y of lonely.b) {
+        for (const [xn, xf] of [[originOf(x), x.vertex], [x.vertex, originOf(x)]] as const) {
+            for (const [yn, yf] of [[originOf(y), y.vertex], [y.vertex, originOf(y)]] as const) {
+                const d = xn.position.distanceTo(yn.position);
+                if (!(xf.position.distanceTo(yf.position) <= tol) || !(d > tol && d <= lens)) continue;
+                const near = (v: Vertex) => v.position.distanceTo(xn.position) <= d + tol || v.position.distanceTo(yn.position) <= d + tol;
+                const short = seams.filter(([, h]) => h.twin && lengthOf(h) <= lens && near(originOf(h)) && near(h.vertex));
+                // Both operands hold the touch as short seams: a corner one of them holds at one point, as a tolerant
+                // corner held past the crossing is, is left to `snapTolerantCorners`.
+                if (!short.some(([m]) => m === a) || !short.some(([m]) => m === b)) continue;
+                for (const [, h] of short) {
+                    union(originOf(h), h.vertex);
+                    marked.add(originOf(h)); marked.add(h.vertex);
+                }
+                union(xn, yn);
+                marked.add(xn); marked.add(yn);
+            }
+        }
     }
     if (marked.size === 0) return 0;
     for (const p of partners) {
