@@ -24,12 +24,10 @@ export type {
     EulerLike,
     EulerOrder,
     Matrix3Tuple,
-    Matrix4Elements,
     Matrix4Tuple,
     QuaternionLike,
     QuaternionTarget,
     SphericalLike,
     TriangleLike,
     Vector2Like,
-    Vector3Like,
 } from '../core/math/linear/likeTypes';

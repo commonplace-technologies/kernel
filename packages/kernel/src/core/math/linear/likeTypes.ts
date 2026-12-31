@@ -25,9 +25,7 @@ export interface CameraLike {
 
 /**
  * A 4 x 4 matrix by its entries alone, column-major.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @internal
  */
 export interface Matrix4Elements {
     /** The sixteen entries, column-major. */
@@ -129,9 +127,7 @@ export type SameKind<T> = new (...args: ReadonlyArray<number | string>) => T;
 
 /**
  * Any value with `x`, `y` and `z`.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @internal
  */
 export interface Vector3Like {
     /** The x coordinate. */
