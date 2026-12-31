@@ -25,6 +25,24 @@
         "MESH_FORMAT_VERSION"
       ],
       "use": "Use `ModelDocument`, `LoadOptions`, `LoadRefusal`, `History`, `MODEL_DOCUMENT_FORMAT` and `MODEL_FORMAT_VERSION`: the same things under the model's words. A saved file does not change."
+    },
+    {
+      "entry": "packages/kernel/src/kernel/experimental.ts",
+      "since": "0.3.0",
+      "removal": "0.4.0",
+      "names": [
+        "decomposeNurbsSurfaceToRationalBezierPatches"
+      ],
+      "use": "A math helper no host has asked for; it leaves the published API. A host that needs a surface's points reads them with `query` or `tessellate`."
+    },
+    {
+      "entry": "packages/kernel/src/api/kernel.ts",
+      "since": "0.3.0",
+      "removal": "1.0.0",
+      "names": [
+        "IGeometryKernel"
+      ],
+      "use": "Hold a `Model` and edit it with the verbs; read it with `query` and `tessellate`."
     }
   ]
 }

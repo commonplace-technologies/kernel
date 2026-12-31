@@ -3,8 +3,6 @@
   "unnamed": [
     "packages/kernel/src/core/IGeometryKernel.ts#KernelBoundingBox",
     "packages/kernel/src/core/IGeometryKernel.ts#Vec3Target",
-    "packages/kernel/src/core/folding/CreaseMark.ts#CreaseKind",
-    "packages/kernel/src/core/math/RationalBezierSurfaceMath.ts#RationalBezierBicubicPatch",
-    "packages/kernel/src/core/tags/TagSet.ts#TagSet"
+    "packages/kernel/src/core/math/RationalBezierSurfaceMath.ts#RationalBezierBicubicPatch"
   ]
 }
