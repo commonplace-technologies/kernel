@@ -42,6 +42,7 @@
  * @see ADR-036
  */
 
+import { checkWork } from '../WorkLimits';
 import {
     aggregateSides,
     classifyVertexAgainstPlane,
@@ -214,6 +215,7 @@ function classifyStep(
     out: PolygonVerdict[],
     work: ClassifyWork[],
 ): void {
+    checkWork();
     const plane = node.plane;
     if (plane === null) {
         // Plane-less internal node — defensively treat as a

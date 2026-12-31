@@ -3,6 +3,7 @@
  * context over it. Nothing in the app loads this file.
  * @internal
  */
+import { checkWorkNow, withoutWorkLimits } from '../WorkLimits';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { takeCarried } from '../half-edge/CreationTags';
 import type { MeshVerbContext } from '../verbs/VerbCore';
@@ -117,16 +118,19 @@ export class MeshHistory implements CommandExecutor {
                 // Refused as the app's history refuses it, and put back; the
                 // refusal is not reported (a dry run's answer is the report).
                 this.refusal = { kind: 'read-only' };
-                command.undo();
+                withoutWorkLimits(() => command.undo());
                 syncCurvedEdgeIndex(command.validationTarget);
                 return false;
             }
             finishMeshStep(command, captures);
+            // A verb stopped while the step ran (or past its time limit by
+            // the step's end) does not commit: the throw puts it back.
+            checkWorkNow();
             const refusal = gateMeshStep(command, captures);
             if (refusal) {
                 this.refusal = { kind: 'postcondition', refusal };
                 try {
-                    if (!refusal.confirmFresh) command.undo();
+                    if (!refusal.confirmFresh) withoutWorkLimits(() => command.undo());
                     syncCurvedEdgeIndex(command.validationTarget);
                 } finally {
                     // The gate's channel, after the rollback, as the app's history
@@ -135,9 +139,12 @@ export class MeshHistory implements CommandExecutor {
                 }
                 return false;
             }
+            // The check after the step counts too: past the limit, nothing commits.
+            checkWorkNow();
         } catch (e) {
             // A command that threw part-way is put back, as far as it can be.
-            try { command.undo(); } catch { /* nothing more to restore */ }
+            // Put back with no limits in force: a stop must not stop its own rollback.
+            try { withoutWorkLimits(() => command.undo()); } catch { /* nothing more to restore */ }
             this.refusal = { kind: 'threw', error: e instanceof Error ? e : new Error(String(e)) };
             return false;
         }

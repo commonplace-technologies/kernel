@@ -9,6 +9,7 @@
  * @internal
  */
 import { withModelTolerances } from '../ModelTolerances';
+import { checkWorkNow, withoutWorkLimits, withWorkLimits, workStopped, WorkStopped, type WorkLimits } from '../WorkLimits';
 import { lastStepOf, type Command, type CommandExecutor, type CommandRefusal } from '../commands/Command';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { getMeshPostconditionStatus, isMeshPostconditionQuiet } from '../commands/MeshPostconditionGate';
@@ -134,8 +135,9 @@ export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
  * loading (`loading`: the same call works in a moment), a result the
  * step could not build (`cannot-build`: its message says what to try),
  * a distance of zero where the step needs one (`zero-distance`), a host with no editable mesh
- * (`unsupported-geometry`), and a kernel failure no verb rule names
- * (`threw`). Each public verb adds its own (`verbCodes.ts`).
+ * (`unsupported-geometry`), a kernel failure no verb rule names
+ * (`threw`), and a verb the caller stopped: by its signal (`canceled`)
+ * or its time limit (`timed-out`), with the model as it was. Each public verb adds its own (`verbCodes.ts`).
  * @internal
  */
 export const GENERAL_REFUSALS = [
@@ -149,6 +151,8 @@ export const GENERAL_REFUSALS = [
     'zero-distance',
     'unsupported-geometry',
     'threw',
+    'canceled',
+    'timed-out',
 ] as const;
 
 /**
@@ -357,7 +361,7 @@ export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opt
         case 'read-only':
             return errorOfSaid(say('read-only-context', { verb: name }), opts);
         case 'threw':
-            return errorOfThrow(refusal.error, opts);
+            return errorOfThrow(refusal.error, opts, name);
     }
 }
 
@@ -371,7 +375,8 @@ function thrownText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
+function errorOfThrow(error: unknown, opts: RenderOptions = {}, verbName = 'The step'): UnkindedError {
+    if (error instanceof WorkStopped) return errorOfStop(verbName, error, opts);
     if (error instanceof VerbOperandError) {
         const said = error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
         return {
@@ -391,6 +396,13 @@ function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
     // A failure no refusal names: the person reads the catalog's sentence,
     // and the internal text goes to `cause`, for bug reports.
     return { ...errorOfSaid(say('threw'), opts), cause: thrownText(error) };
+}
+
+/** The refusal of a verb its caller stopped. */
+function errorOfStop(verb: string, stop: WorkStopped, opts: RenderOptions): UnkindedError {
+    return stop.reason === 'canceled'
+        ? errorOfSaid(say('canceled', { verb }), opts)
+        : errorOfSaid(say('timed-out', { verb, seconds: (stop.timeLimit ?? 0) / 1000 }), opts);
 }
 
 /** A verb's own refusal: one it states itself, rather than a kernel throw it did not catch. */
@@ -497,6 +509,13 @@ export interface VerbRunOptions {
      * state there (the entity-id counter) no other code sees.
      */
     sandbox?: { enter(): void; exit(): void };
+    /**
+     * What stops the verb part-way (`WorkLimits.ts`): a signal, read
+     * before the step and at its checkpoints, and a time limit, counted
+     * from the start of the step. A stopped verb refuses `canceled` or
+     * `timed-out` and leaves the model as it was.
+     */
+    limits?: WorkLimits;
 }
 
 /**
@@ -513,7 +532,14 @@ export async function runVerb<T, C extends string = string, P = undefined>(
 ): Promise<VerbResult<T, C | GeneralRefusalCode>> {
     const notices: VerbNotice[] = [];
     const notify = (n: VerbNotice) => { notices.push(n); };
-    const fail = (error: UnkindedError, own = false): VerbResult<T, C | GeneralRefusalCode> => ({
+    const fail = (error: UnkindedError, own = false): VerbResult<T, C | GeneralRefusalCode> => {
+        // A stop that code inside the verb caught and answered with some
+        // other failure (a retry's refusal, a fallback's) is still why the
+        // verb did not finish.
+        const stop = workStopped();
+        return stop ? failed(errorOfStop(spec.name, stop, rendering(ctx)), false) : failed(error, own);
+    };
+    const failed = (error: UnkindedError, own: boolean): VerbResult<T, C | GeneralRefusalCode> => ({
         ok: false,
         error: declared(spec, error, own) as VerbError<C | GeneralRefusalCode>,
         notices,
@@ -535,7 +561,15 @@ export async function runVerb<T, C extends string = string, P = undefined>(
     // Everything from here runs synchronously under the subject model's own
     // tolerances, and the ones in force before come back after
     // (`ModelTolerances.ts`): two models edited in turn each keep theirs.
-    return withModelTolerances(spec.mesh, (): VerbResult<T, C | GeneralRefusalCode> => {
+    // The limits hold over the synchronous part, the step's own clock
+    // starting here (`WorkLimits.ts`); a signal fired while the chunks
+    // loaded stops the verb before anything runs.
+    return withModelTolerances(spec.mesh, () => withWorkLimits(run.limits, (): VerbResult<T, C | GeneralRefusalCode> => {
+        try {
+            checkWorkNow();
+        } catch (error) {
+            return fail(errorOfThrow(error, rendering(ctx)));
+        }
         if (run.checkOnly) {
             // A check may build on a scratch mesh (Offset's wall reading), and
             // keeps nothing: the ids it drew are put back, so asking leaves
@@ -576,7 +610,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
             release(before);
             run.sandbox?.exit();
         }
-    });
+    }));
 }
 
 /**
@@ -643,10 +677,13 @@ function runVerbBody<T, C extends string, P>(
     }
     if (committed) {
         try {
-            runCommitImprint(impl, ctx.commandManager, mesh, committed, { ...imprint, name: spec.name }, {
+            // The verb's step has committed and the imprint is a step of
+            // its own, so a stop here could not give the model back: it runs
+            // to the end, with no limits in force.
+            withoutWorkLimits(() => runCommitImprint(impl, ctx.commandManager, mesh, committed, { ...imprint, name: spec.name }, {
                 notify,
                 formatDistance: ctx.formatDistance ?? ((n) => String(n)),
-            });
+            }));
         } catch {
             notify(imprintNotRun(spec.name, 'imprint.failed'));
         }

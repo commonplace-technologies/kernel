@@ -20,6 +20,7 @@ import type { KernelVerbName } from './kernelCanRun';
 import { operandFault, operandFaultText } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
 import { refusalKind } from './kernelShapes';
+import { hasWorkLimits, timeLimitFault } from './WorkLimits';
 
 /**
  * What a public verb takes after its operands. `{ dryRun: true }` runs
@@ -155,11 +156,14 @@ export function publicVerb<P, T, C extends string, O = unknown>(
         const params = placed.params as P;
         const bad = operandFault(name, params);
         if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', operandFaultText(bad, { formatDistance: ctx.formatDistance })));
+        const limitFault = timeLimitFault(options?.timeLimit);
+        if (limitFault) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', sentences(say('time-limit/invalid-operands', { verb: name }))));
         try {
             if (options?.dryRun) return dryRunVerb(ctx, options, (host, run) => verb(host, params, run));
             const before = topStep(ctx.commandManager);
             const mark = entityIdMark();
-            return verb(ctx, params).then((result) => {
+            const limits = { signal: options?.signal, timeLimit: options?.timeLimit };
+            return verb(ctx, params, hasWorkLimits(limits) ? { limits } : undefined).then((result) => {
                 if (result.ok) noteEdit(ctx.commandManager, before, name, params, mark);
                 return result;
             });

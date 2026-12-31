@@ -1,4 +1,5 @@
 import { toleranceProblems } from './EntityTolerance';
+import { checkWork } from '../WorkLimits';
 import { ruledChainProblem } from './RuledChain';
 import { railHostOf } from './RailHostView';
 import { isMeshClosed } from './MeshClosure';
@@ -84,7 +85,6 @@ const LOOP_AABB_PAD_REL = LOOP_BOX_PAD_REL;
  * vertices (the real authoring-bug signature this rule guards).
  */
 const SURFACE_TRIM_ENDPOINT_REL = APPROXIMATION_REL;
-
 
 /**
  * Rule 25(a)'s fast reading: whether the stored successors form a
@@ -286,7 +286,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     }
 
     // 2. Face loop closure: following next from face.outerLoop returns to start
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!face.outerLoop) {
             errors.push(`Face ${faceId}: outerLoop is null`);
             continue;
@@ -362,7 +362,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     }
 
     // 3. Face-edge agreement: every half-edge in a face loop has h.face === face
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!face.outerLoop) continue;
 
         let h = face.outerLoop;
@@ -417,7 +417,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // ADR-080 W13 production postcondition. Found by the KEF/killEdge
     // degenerate-input probe; the killEdge bail closes that
     // producer, this rule closes the detector gap for the class.
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         const roots: Array<[string, typeof face.outerLoop]> = [
             ['outer loop', face.outerLoop],
         ];
@@ -706,7 +706,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // Ruled faces are always constructed, never discovered — extrudeFace
     // and future loft/taper ops tag their output. Bugs in those
     // constructors are the primary thing this check catches.
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!isRuledSurface(face.surface)) continue;
         const { railA, railB } = face.surface;
 
@@ -902,7 +902,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // 7.4. n-sided ruled face (ADR-100 amendment): its two rulings are
     // non-adjacent straight edges of its own outer loop, every edge of it
     // is straight, and it has no hole or wire (`RuledChain.ts`).
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (face.surface.kind !== 'ruled-chain') continue;
         const problem = ruledChainProblem(mesh, face, face.surface);
         if (problem) errors.push(`Face ${faceId}: ruled-chain surface: ${problem}`);
@@ -926,7 +926,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     //      mutations could break this — that's exactly what this
     //      check catches. For rational rails, the ladder check also
     //      enforces weight-proportionality (after Shelden, p. 184).
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!isDevelopableBezier(face.surface)) continue;
         const { railA, railB } = face.surface;
 
@@ -1032,7 +1032,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // Developability itself is by construction — see ADR-031 §D4. No
     // Lang–Röschel ladder check is needed. The rule below catches
     // post-construction mutation bugs.
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!isTangentDevelopable(face.surface)) continue;
         const { directrix, rulingRange: sRange } = face.surface;
 
@@ -1273,7 +1273,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // most common breakage (file corruption, post-construction
     // mutation of the controls / weights arrays). Future slice may add
     // the boundary-consistency cross-check.
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!isRationalBezierBicubicPatchFace(face.surface)) continue;
         const { controls, weights } = face.surface;
 
@@ -1352,7 +1352,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // 7.7. The builder guarantees consistency at construction; this
     // rule catches the most common breakage (file corruption, post-
     // construction mutation of the surface arrays).
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!isNurbsSurfaceBicubicFace(face.surface)) continue;
         const surf = face.surface.surface;
 
@@ -1516,7 +1516,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     //       ruled-surface containment lands later.
     //   8e. Inner loops don't cross each other or the outer loop in
     //       3D (segment-segment intersection test).
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (face.innerLoops.length === 0) continue;
 
         // 8a + 8b: walk each inner loop once, collect edges, verify
@@ -1896,7 +1896,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // tests that don't know the owning component's sign are not forced
     // to fabricate one.
     if (componentSign === '-1') {
-        for (const [faceId, face] of mesh.faces) {
+        for (const [faceId, face] of mesh.faces) { checkWork();
             if (face.kind === 'interior') {
                 errors.push(
                     `Face ${faceId}: kind='interior' is not permitted on a '-1' (void) component`
@@ -1962,7 +1962,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
         const match = /^Face ([^:]+): (outerLoop is null|loop broken at half-edge|loop did not close within)/.exec(err);
         if (match) rule2FailedFaceIds.add(match[1]);
     }
-    for (const [faceId, face] of mesh.faces) {
+    for (const [faceId, face] of mesh.faces) { checkWork();
         if (!face.outerLoop) continue; // rule 2 already catches null outerLoop
         if (rule2FailedFaceIds.has(faceId)) continue; // rule 2 already reported a loop issue
         if (!mesh.isFaceOuterLoopSimple(face)) {
@@ -2489,7 +2489,6 @@ function densifyOrNull(edges: readonly HalfEdge[]): Vector3[] | null {
         throw err;
     }
 }
-
 
 /**
  * Diagnostic counts for the Euler–Poincaré invariant (Mantyla 1988 §4.4).

@@ -76,6 +76,7 @@
  */
 
 // The edit lane (its first-paint rule, Tier 1): registered before any edit here.
+import { rethrowStop } from '../WorkLimits';
 import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Box3, Vector3 } from '../math/linear';
@@ -608,7 +609,8 @@ function assembleBoolean(
             let threw = false;
             try {
                 refit = assembleBrep(tris, { refitCurvedFaces: true, refitReport: report, welded, weldEpsilon, sourceTags, sourceColor, keepIds });
-            } catch {
+            } catch (e) {
+                rethrowStop(e);
                 refit = null;
                 threw = true;
             }
@@ -678,6 +680,7 @@ function assembleBoolean(
             return openResultFailure();
         }
     } catch (err) {
+        rethrowStop(err);
         // The tessellation gateway policy-rejects curved faces carrying
         // inner loops (the strip tessellator would silently fill the
         // hole before the Boolean starts). This is a

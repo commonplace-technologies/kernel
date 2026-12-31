@@ -28,6 +28,7 @@ import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelTessellation, type TessellationFrame, type TessellationOptions } from '../half-edge/KernelTessellation';
 import { activeCameraOf, definitionToEdit, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './VerbCore';
 import { refusalKind } from '../kernelShapes';
+import type { ReadSignal } from '../io/generated-import/readControl';
 
 /**
  * The options a public verb takes besides its operands.
@@ -47,6 +48,20 @@ export interface VerbOptions {
      * context answers its own active camera.
      */
     readonly cameraId?: string;
+    /**
+     * Stops the verb: aborted before the verb's work starts, the verb
+     * refuses `canceled` and changes nothing. An `AbortController`'s
+     * `signal` is one. The work runs on the caller's thread without a
+     * pause, so a signal aborted by code on that thread (a click, a timer)
+     * cannot land once the work has begun: use `timeLimit` for that.
+     */
+    readonly signal?: ReadSignal;
+    /**
+     * The most milliseconds the verb's work may take. A verb not finished
+     * by then stops at its next checkpoint, refuses `timed-out` and
+     * changes nothing.
+     */
+    readonly timeLimit?: number;
 }
 
 /**
@@ -100,6 +115,7 @@ export async function dryRunVerb<T, C extends string>(
     };
     let mark = -1;
     const result = await verb(host, {
+        limits: { signal: options.signal, timeLimit: options.timeLimit },
         sandbox: {
             enter: () => { mark = entityIdMark(); },
             exit: () => { if (mark >= 0) rewindEntityIds(mark); },

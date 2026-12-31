@@ -1,4 +1,5 @@
 import { editLane } from './EditLane';
+import { checkWork } from '../WorkLimits';
 import { FaceLoopCorruption, refuseZeroLengthEdge } from './DegeneracyErrors';
 import { MeshHistoryRecords } from './MeshHistoryRecords';
 import { newEntityId, randomUuid } from './EntityId';
@@ -887,6 +888,8 @@ export class HalfEdgeMesh implements IGeometryKernel {
      */
     addVertex(positionIn: Vec3Like, opts?: {
         /** `true` marks the vertex as a plotted point ({@link Vertex.isPoint}), drawn as a cross; left out or `false`, a plain construction vertex. */ point?: boolean }): Vertex {
+        // A checkpoint of a verb its caller may stop (`WorkLimits.ts`), before anything changes.
+        checkWork();
         const position = toVector3(positionIn);
         const vertex: Vertex = newVertex({
             id: newEntityId(),
@@ -914,6 +917,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * `makeEdgeVertex`, which also wire rotation and faces.
      */
     createHalfEdgePair(v1: Vertex, v2: Vertex, curve: EdgeCurve = LINE_CURVE): { h1: HalfEdge, h2: HalfEdge } {
+        checkWork();
         const h1: HalfEdge = newHalfEdge({
             id: newEntityId(),
             vertex: v2, // h1 goes v1 -> v2
