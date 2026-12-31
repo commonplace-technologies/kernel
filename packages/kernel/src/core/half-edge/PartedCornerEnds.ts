@@ -19,7 +19,10 @@
  *   arc's plane, with the other end: the arc divides that face, so it is
  *   drawn to that face's corner (fuzz hunt bucket 4eed79017c: drawn to a
  *   tilted sheet's corner, the arc split the flat face round the wrong
- *   side).
+ *   side). Where that point lies inside a straight side of such a face, the
+ *   side is split there, as for a line (bucket 01e334dbba: drawn from an
+ *   upright sheet's corner on a floor's side, the arc left the floor's
+ *   inner loop outside its outline).
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -71,21 +74,24 @@ export function cornerOnSideEnds(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): [V
 }
 
 /**
- * The ends to draw an arc between: `[v1, v2]`, unless they share no face
- * and a vertex at one end's point shares with the other end a flat face
- * the arc lies in the plane of; then that vertex takes the end's place.
+ * The ends to draw an arc between: `[v1, v2]`, unless they share no flat
+ * face in the arc's plane and a vertex at one end's point shares one with
+ * the other end; then that vertex takes the end's place. Failing that, a
+ * point split on a straight side of such a face under one end does.
  * @internal
  */
 export function arcEndsOnOneFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, arc: ArcCurve): [Vertex, Vertex] {
     if (v1 === v2) return [v1, v2];
     const f1 = facesAt(mesh, v1);
     const f2 = facesAt(mesh, v2);
-    if ([...f1].some((f) => f2.has(f))) return [v1, v2];
     const inArcPlane = (f: Face): boolean => {
         const n = flatFaceNormal(mesh, f);
         if (!n || n.clone().cross(arc.normal).length() > TANGENT_PARALLELISM) return false;
         return Math.abs(n.dot(arc.center.clone().sub(v1.position))) <= activeWeldTolerance();
     };
+    // (A face out of the arc's plane that both ends share, an upright
+    // sheet between them, is not one the arc divides.)
+    if ([...f1].some((f) => f2.has(f) && inArcPlane(f))) return [v1, v2];
     const other = (v: Vertex, faces: Set<Face>): Vertex | null => {
         for (const w of verticesAt(mesh, v.position, v)) {
             if (w === v) continue;
@@ -96,7 +102,15 @@ export function arcEndsOnOneFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, arc
     const b = other(v2, f1);
     if (b) return [v1, b];
     const a = other(v1, f2);
-    return a ? [a, v2] : [v1, v2];
+    if (a) return [a, v2];
+    // A sheet's corner inside a straight side of a face in the arc's plane
+    // at the other end: the arc is drawn from a point split on that side,
+    // as a line is (`cornerOnSideEnds`).
+    const inPlane = (faces: Set<Face>): Set<Face> => new Set([...faces].filter(inArcPlane));
+    const s1 = f1.size > 0 ? splitSideUnder(mesh, v1, inPlane(f2)) : null;
+    if (s1) return [s1, v2];
+    const s2 = f2.size > 0 ? splitSideUnder(mesh, v2, inPlane(f1)) : null;
+    return s2 ? [v1, s2] : [v1, v2];
 }
 
 /** Every face around `v`, on any fan. */
