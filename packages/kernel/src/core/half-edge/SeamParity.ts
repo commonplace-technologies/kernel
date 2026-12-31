@@ -21,6 +21,11 @@
  * corner the count comes out odd at is on such a face (ABC 00060051: the
  * upright edge of a hole's wall, on the cutter's wall from the bottom face
  * to the top, both shared).
+ *
+ * Nor is a stub no longer than its band that hangs from a corner no
+ * partnered seam meets dropped: it is one corner solved twice (a rod's
+ * circle through a half-cylinder's corner, 7e-7 apart, fuzz hunt
+ * fb9ff3ce53), and the stub contraction joins the two.
  * @internal
  */
 import type { Vector3 } from '../math/linear';
@@ -64,6 +69,7 @@ export function withoutUnevenSeams(
     for (const h of alone) for (const v of endsOf(h)) lonelyAt.set(v, [...(lonelyAt.get(v) ?? []), h]);
     for (const h of new Set(seams.map(oneOf))) if (!alone.has(h)) for (const v of endsOf(h)) partnered.set(v, (partnered.get(v) ?? 0) + 1);
 
+    const isStub = (h: HalfEdge): boolean => h.vertex.position.distanceTo(h.twin!.vertex.position) <= tol + Math.max(...endsOf(h).map((v) => vertexBand(v)));
     const isTolerant = (h: HalfEdge): boolean => tubeOf(h) + Math.max(...endsOf(h).map((v) => vertexBand(v))) > 0;
     const liesOn = (h: HalfEdge): boolean => sampleHalfEdgeUniform(h, ON_SAMPLES + 2).slice(1, -1).every((p) => on(p, 0));
     const isShared = (v: Vertex): boolean => shared.some((off) => (off(v.position) ?? Infinity) <= tol + vertexBand(v));
@@ -76,6 +82,9 @@ export function withoutUnevenSeams(
         for (const h of group) seen.add(h);
         if (group.size !== corners.size - 1) continue; // a loop in it
         if (![...group].every((h) => !isDetachedWire(h) && isTolerant(h))) continue;
+        // A stub no longer than its band, hanging from a corner no partnered seam meets: one corner solved twice, which
+        // the stub contraction joins (`contractSeamStubs`); dropped here, it was left as an edge of no length.
+        if ([...group].some((h) => isStub(h) && endsOf(h).some((v) => !partnered.has(v)))) continue;
         const odd = [...corners].filter((v) => [...group].filter((h) => endsOf(h).includes(v)).length % 2 !== 0);
         if ([...group].every(liesOn) && odd.every((v) => partnered.has(v) && isShared(v))) continue;
         if ([...corners].some((v) => (partnered.get(v) ?? 0) % 2 !== 0 || passes(v))) continue;
