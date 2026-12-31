@@ -137,7 +137,9 @@ export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
  * a distance of zero where the step needs one (`zero-distance`), a host with no editable mesh
  * (`unsupported-geometry`), a kernel failure no verb rule names
  * (`threw`), and a verb the caller stopped: by its signal (`canceled`)
- * or its time limit (`timed-out`), with the model as it was. Each public verb adds its own (`verbCodes.ts`).
+ * or its time limit (`timed-out`), or one that ran on a worker while the
+ * model changed on the page (`model-changed`), with the model as it was.
+ * Each public verb adds its own (`verbCodes.ts`).
  * @internal
  */
 export const GENERAL_REFUSALS = [
@@ -153,6 +155,7 @@ export const GENERAL_REFUSALS = [
     'threw',
     'canceled',
     'timed-out',
+    'model-changed',
 ] as const;
 
 /**

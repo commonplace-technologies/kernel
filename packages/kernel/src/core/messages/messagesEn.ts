@@ -113,6 +113,11 @@ export const MESSAGES_EN = {
         note: 'The caller gave the verb a time limit (the option `timeLimit`, in milliseconds) and the verb ran past it. verb: the verb\'s name; seconds: the limit in seconds.',
         params: { verb: 'text', seconds: 'number' },
     },
+    'model-changed': {
+        message: '{$verb} finished after the model had changed, so its result was not kept. Nothing was changed.',
+        note: 'The verb ran on a worker (the option `workers`) and the host changed the model meanwhile; keeping the result would take that change back. verb: the verb\'s name, such as Unite.',
+        params: { verb: 'text' },
+    },
     // Operand refusals.
     'in-operands/invalid-operands': {
         message: '{$verb}: give {$word} in the options, the third argument, not in the operands.',
@@ -123,6 +128,11 @@ export const MESSAGES_EN = {
         message: '{$verb}: the time limit must be a number of milliseconds above zero.',
         note: 'The option timeLimit was zero, negative or not a number. verb: the verb\'s name, as written in code.',
         params: { verb: 'text' },
+    },
+    'workers/invalid-operands': {
+        message: '{$verb}: {$operand} is a function, and a function cannot be sent to a worker. Run it without workers.',
+        note: 'The option workers runs the verb on a worker, and every operand and option must be copied there. verb: the verb\'s name; operand: where the function is, such as operands.where.',
+        params: { verb: 'text', operand: 'text' },
     },
     // Boolean refusals.
     'coincidence-contradicts': {

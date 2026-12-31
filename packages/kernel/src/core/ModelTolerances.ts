@@ -105,3 +105,21 @@ export function scopedToModel<T extends object>(mesh: HalfEdgeMesh, target: T): 
         },
     });
 }
+
+/**
+ * The tolerances `mesh` works under, as plain data: its own when it keeps
+ * them, else the ones in force (a verb sent to a worker carries them).
+ * @internal
+ */
+export function tolerancesFor(mesh: HalfEdgeMesh): Omit<OwnTolerances, 'writes'> {
+    return withModelTolerances(mesh, inForce);
+}
+
+/**
+ * Keep `t` as `mesh`'s own tolerances (a model a worker rebuilt from
+ * the page's copy).
+ * @internal
+ */
+export function giveTolerances(mesh: HalfEdgeMesh, t: Omit<OwnTolerances, 'writes'>): void {
+    own.set(mesh, { ...t, writes: hostToleranceWrites() });
+}

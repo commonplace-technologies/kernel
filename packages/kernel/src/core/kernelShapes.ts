@@ -105,8 +105,9 @@ export interface Refusal<C extends string = string> {
  *   shapes they name have no answer the kernel can give.
  * - `loading`: a part of the kernel the call needs did not load.
  * - `internal`: the kernel failed; the call may be fine.
- * - `stopped`: the caller stopped the call (its `signal` or its
- *   `timeLimit`) before it finished.
+ * - `stopped`: the call did not finish: the caller stopped it (its
+ *   `signal` or its `timeLimit`), or, on a worker, the model changed
+ *   meanwhile.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -127,7 +128,7 @@ const OPERAND_CODES: ReadonlySet<string> = new Set(['invalid-operands', 'invalid
 const REFERENCE_CODES: ReadonlySet<string> = new Set(['face-not-in-mesh', 'not-in-operand', 'no-such-step', 'same-operand', 'same-face', 'same-edge']);
 const INTERNAL_CODES: ReadonlySet<string> = new Set(['threw', 'failed', 'postcondition-refused']);
 const LOADING_CODES: ReadonlySet<string> = new Set(['load-failed', 'not-loaded', 'loading']);
-const STOPPED_CODES: ReadonlySet<string> = new Set(['canceled', 'timed-out']);
+const STOPPED_CODES: ReadonlySet<string> = new Set(['canceled', 'timed-out', 'model-changed']);
 
 /**
  * The {@link RefusalKind} of a refusal code. Every code has one; a code

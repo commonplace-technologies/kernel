@@ -29,6 +29,7 @@ import { kernelTessellation, type TessellationFrame, type TessellationOptions } 
 import { activeCameraOf, definitionToEdit, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './VerbCore';
 import { refusalKind } from '../kernelShapes';
 import type { ReadSignal } from '../io/generated-import/readControl';
+import type { Workers } from '../workerApi';
 
 /**
  * The options a public verb takes besides its operands.
@@ -53,7 +54,8 @@ export interface VerbOptions {
      * refuses `canceled` and changes nothing. An `AbortController`'s
      * `signal` is one. The work runs on the caller's thread without a
      * pause, so a signal aborted by code on that thread (a click, a timer)
-     * cannot land once the work has begun: use `timeLimit` for that.
+     * cannot land once the work has begun: use `timeLimit` for that, or
+     * `workers`.
      */
     readonly signal?: ReadSignal;
     /**
@@ -62,6 +64,16 @@ export interface VerbOptions {
      * changes nothing.
      */
     readonly timeLimit?: number;
+    /**
+     * Run the verb on a worker (the readers' `workers` setting, whose
+     * script calls `serveVerbs`): the page stays live while it works, and
+     * `signal` ends the worker at once, mid-step, so the verb refuses
+     * `canceled` and changes nothing. The model is copied to the worker
+     * and the result copied back as one step. Read only when the subject
+     * is a `Model` and the operands are plain data (another model, a
+     * number, a list); one worker serves the verb, whatever `count` says.
+     */
+    readonly workers?: Workers;
 }
 
 /**
