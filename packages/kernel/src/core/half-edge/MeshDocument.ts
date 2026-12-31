@@ -19,7 +19,7 @@ import type { Model } from '../Model';
 import { meshOf } from './ModelTable';
 import type { VerbBecame } from '../verbs/VerbBecame';
 import { meshToJSON } from './HalfEdgeMeshIO';
-import { loadedGeometryProblem, writtenGeometryProblem } from './StoredGeometryCheck';
+import { MAX_COORDINATE, loadedGeometryProblem, writtenGeometryProblem } from './StoredGeometryCheck';
 import { toleranceContext } from '../ToleranceContext';
 import { getLinearRel, getPlanarityRel, putRels } from './useExactTopology';
 import { withModelTolerances } from '../ModelTolerances';
@@ -517,6 +517,9 @@ export function loadMesh(doc: unknown, options: LoadOptions = {}): MeshLoadResul
         const p = v.position;
         if (!(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z))) {
             return refuse('unreadable', sentences(say('unreadable#not-finite', { vertex: v.id, x: String(p.x), y: String(p.y), z: String(p.z) })));
+        }
+        if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > MAX_COORDINATE) {
+            return refuse('unreadable', sentences(say('unreadable#too-far', { vertex: v.id, x: p.x, y: p.y, z: p.z, limit: MAX_COORDINATE })));
         }
     }
     // The numbers of stored curves and surfaces are copied as written, and

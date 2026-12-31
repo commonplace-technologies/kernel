@@ -33,11 +33,27 @@ const MAX_START = TWO_PI * 1024;
 
 /**
  * How far a stored number may reach, in the model's own size (the
- * largest vertex coordinate or the box's diagonal, at least 1). A curve a
- * million model-sizes across is a straight line to the model's tolerance
- * (one millionth of its size), so nothing a kernel writes comes near it.
+ * largest vertex coordinate or the box's diagonal, at least 1). An arc of
+ * ten thousand model-sizes' radius bows from its chord by less than a
+ * hundred-thousandth of the model: nothing a kernel or a reader writes
+ * comes near it, and a control point past it makes a curve that drawing
+ * and measuring cannot finish.
  */
-const MAX_REACH = 1e6;
+const MAX_REACH = 1e4;
+
+/**
+ * The most any stored number or vertex coordinate may be, whatever the
+ * model's size: a trillion, a far georeferenced point in millimeters
+ * with room to spare.
+ * @internal
+ */
+export const MAX_COORDINATE = 1e12;
+
+/** The range of a rational weight: past it a curve's evaluation divides to nothing or overflows. */
+const MIN_WEIGHT = 1e-6, MAX_WEIGHT = 1e6;
+
+/** Keys of knot vectors: parameters, not lengths, so not held to the model's size; they never decrease. */
+const KNOT_KEYS = new Set(['knots', 'knotsU', 'knotsV']);
 
 /**
  * The smallest a stored number may be without being zero. Below it a
@@ -76,8 +92,8 @@ function numberProblem(n: number, key: string, reach: number): Problem | null {
     const size = Math.abs(n);
     if (key === 'sweepAngle' && size > MAX_SWEEP) return { turns: size / TWO_PI };
     if (key === 'startAngle' && size > MAX_START) return { unusable: shown(n) };
-    if (key === 'weights' && !(n > 0)) return { unusable: shown(n) };
-    if (size > reach || (size !== 0 && size < MIN_MAGNITUDE)) return { unusable: shown(n) };
+    if (key === 'weights') return n >= MIN_WEIGHT && n <= MAX_WEIGHT ? null : { unusable: shown(n) };
+    if (size > (KNOT_KEYS.has(key) ? MAX_COORDINATE : reach) || (size !== 0 && size < MIN_MAGNITUDE)) return { unusable: shown(n) };
     return null;
 }
 
@@ -100,6 +116,9 @@ function walkStored(value: unknown, key: string, reach: number, depth: number): 
             if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number')) lengths.add(v.length);
         }
         if (lengths.size > 1) return { missing: true };
+        if (KNOT_KEYS.has(key) && numbers > 0) {
+            for (let i = 1; i < value.length; i++) if (value[i] < value[i - 1]) return { unusable: shown(value[i]) };
+        }
         for (const v of value) {
             const p = walkStored(v, key, reach, depth + 1);
             if (p) return p;
@@ -148,7 +167,7 @@ function refusal(place: Place, p: Problem): string {
  * @internal
  */
 export function writtenGeometryProblem(payload: Record<string, unknown>): string | null {
-    const reach = MAX_REACH * modelSize(payload);
+    const reach = Math.min(MAX_COORDINATE, MAX_REACH * modelSize(payload));
     for (const h of payload.halfEdges as Array<Record<string, unknown>>) {
         const p = walkStored(h?.curve, 'curve', reach, 0);
         if (p) return refusal({ kind: 'edge', id: String(h.id) }, p);

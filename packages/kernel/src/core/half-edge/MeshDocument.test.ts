@@ -162,3 +162,51 @@ describe('loadMesh refuses stored geometry whose numbers would make drawing or m
         expect(message(doc)).toBe('unreadable: An entity\'s id is {"toString":1}, not a non-empty string.');
     });
 });
+
+describe('loadMesh holds stored geometry to types and ranges a drawing can finish', () => {
+    const message = (x: unknown) => { const r = loadMesh(x); return r.ok ? 'ok' : `${r.error.code}: ${r.error.message}`; };
+    type Doc = { vertices: Array<Record<string, unknown>>; halfEdges: Array<Record<string, unknown>>; faces: Array<Record<string, unknown>> };
+    const withCurve = (curve: unknown): Doc => {
+        const doc = cube().toJSON() as unknown as Doc;
+        doc.halfEdges[0].curve = curve;
+        return doc;
+    };
+    const bezier = (controls: unknown, weights?: unknown) => ({ type: 'rational-bezier-cubic', controls, ...(weights === undefined ? {} : { weights }) });
+    const four = [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]];
+
+    it('loads curves of ordinary size and weight', () => {
+        expect(message(withCurve(bezier(four, [1, 0.5, 0.5, 1])))).toBe('ok');
+        expect(message(withCurve(bezier([[0, 0, 0], [0, 1e-30, 0], [1, 1, 0], [1, 0, 0]], [1, 1, 1, 1])))).toBe('ok');
+    });
+
+    it('refuses a value of the wrong kind in a list of numbers, and a point with a coordinate left out', () => {
+        expect(message(withCurve(bezier([[0, 0, 0], [0, '__proto__', 0], [1, 1, 0], [1, 0, 0]])))).toMatch(/holds "__proto__" where it needs a finite number in range/);
+        expect(message(withCurve(bezier([[0, 0, 0], [0, null, 0], [1, 1, 0], [1, 0, 0]])))).toMatch(/holds null where/);
+        expect(message(withCurve(bezier([[0, 0, 0], [0, 1], [1, 1, 0], [1, 0, 0]])))).toMatch(/leaves out a number it needs/);
+    });
+
+    it('refuses numbers far past the model, tiny numbers, weights out of range and knots that go back', () => {
+        expect(message(withCurve(bezier([[0, 0, 0], [0, 1e9, 0], [1, 1, 0], [1, 0, 0]])))).toMatch(/holds 1000000000 where/);
+        expect(message(withCurve(bezier([[0, 0, 0], [0, -1e308, 0], [1, 1, 0], [1, 0, 0]])))).toMatch(/holds -1e\+308 where/);
+        expect(message(withCurve({ type: 'arc', center: [0, 0, 0], normal: [0, 0, 1], radius: 5e-324, startAngle: 0, sweepAngle: 1, refAxis: [1, 0, 0] }))).toMatch(/holds 5e-324 where/);
+        expect(message(withCurve({ type: 'arc', center: [0, 0, 0], normal: [0, 0, 1], radius: 1, startAngle: -1e12, sweepAngle: 1, refAxis: [1, 0, 0] }))).toMatch(/holds -1000000000000 where/);
+        for (const w of [0, -1, 5e-324, 1e7]) expect(message(withCurve(bezier(four, [1, w, 1, 1])))).toMatch(/where it needs a finite number in range/);
+        const doc = cube().toJSON() as unknown as Doc;
+        doc.faces[0].surface = { kind: 'nurbs-surface', knotsU: [0, 0, 1, 0.5], knotsV: [0, 0, 1, 1] };
+        expect(message(doc)).toMatch(/^unreadable: The surface of face .* holds 0.5 where/);
+    });
+
+    it('refuses nesting past 32 levels without overflowing the stack', () => {
+        let deep: unknown = [0, 0, 0];
+        for (let i = 0; i < 100_000; i++) deep = [deep];
+        expect(message(withCurve(bezier([[0, 0, 0], deep, [1, 1, 0], [1, 0, 0]])))).toMatch(/nests more than 32 levels deep/);
+    });
+
+    it('refuses a vertex farther out than a trillion', () => {
+        const doc = cube().toJSON() as unknown as Doc;
+        doc.vertices[0].position = [0, 0, 1e308];
+        const started = performance.now();
+        expect(message(doc)).toMatch(/farther out than 1,000,000,000,000 on an axis/);
+        expect(performance.now() - started).toBeLessThan(2000);
+    });
+});
