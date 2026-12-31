@@ -94,6 +94,7 @@ export const VERB_OPERANDS = {
     'draw.ellipse': drawEllipseParams,
     'draw.arc': drawArcParams,
     'draw.arcTwoPoint': drawTwoPointArcParams,
+    'draw.arcAbout': drawCenterRadiusArcParams,
     'draw.arcCenterRadius': drawCenterRadiusArcParams,
     'draw.curve': drawCurveParams,
     'draw.cuboid': cuboidParams,

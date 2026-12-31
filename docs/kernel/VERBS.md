@@ -62,7 +62,7 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   way ([Save and load](SAVE_AND_LOAD.md#since-a-version)).
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
-  `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
+  `Degrees` (`sweepDegrees` of `draw.arcAbout` and a `sector`
   base).
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
@@ -79,14 +79,15 @@ await draw.rectangle(model, { corners: [[3, 0, 0], [5, 0, 0], [5, 1, 0], [3, 1, 
 await draw.circle(model, { center: [7, 0, 0], radius: 0.5 });                      // in the plane square to +Z
 await draw.ellipse(model, { center: [9, 0, 0], axis: [0.8, 0, 0], secondRadius: 0.4 });
 await draw.arc(model, { start: [0, 5, 0], through: [1, 6, 0], end: [2, 5, 0] });
-await draw.arcCenterRadius(model, { center: [4, 5, 0], start: [5, 5, 0], sweepDegrees: 90 });
+await draw.arcAbout(model, { center: [4, 5, 0], start: [5, 5, 0], sweepDegrees: 90 }); // about a center
 await draw.curve(model, { controls: [[6, 5, 0], [7, 6, 0], [8, 4, 0], [9, 5, 0]] }); // a cubic Bézier
 await draw.points(model, { points: [[0, 8, 0], [1, 8, 0]] });
 ```
 
 A point that lands on an existing vertex welds to it, and a point on an
 edge splits it, so lines drawn across a face divide it. `draw.arcTwoPoint`
-takes the chord's ends and a bulge point.
+and `draw.arcCenterRadius` are earlier names of `draw.arc` and
+`draw.arcAbout`, kept until 0.5.0.
 
 `draw.cuboid` raises a base by a signed height: a `rectangle` base makes a
 box, a `sector` base a cylinder (`sweepDegrees: 360`) or a wedge of one.

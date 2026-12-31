@@ -182,7 +182,7 @@ export interface DrawArcParams {
 }
 
 /**
- * What `draw.arc`, `draw.arcTwoPoint` and `draw.arcCenterRadius` drew.
+ * What `draw.arc` and `draw.arcAbout` drew (and their earlier names).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -213,14 +213,24 @@ export interface DrawArcTwoPointParams {
 }
 
 /**
- * The operands of `draw.arcCenterRadius`: an arc from its center, a start
+ * The operands of `draw.arcCenterRadius`, the earlier name of
+ * `draw.arcAbout`: the same as {@link DrawArcAboutParams}.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type DrawArcCenterRadiusParams = DrawArcAboutParams;
+
+/**
+ * The operands of `draw.arcAbout`: an arc about a center, from a start
  * and a signed sweep.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type DrawArcCenterRadiusParams = {
+export type DrawArcAboutParams = {
     /** The arc's center. */
     readonly center: Point3;
     /** Where the arc starts; its distance from `center` is the radius. It lies in the plane square to `normal`. */

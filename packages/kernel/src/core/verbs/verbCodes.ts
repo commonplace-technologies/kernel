@@ -81,7 +81,7 @@ export const CIRCLE_CODES = ['radius-too-small', ...PLACEMENT, 'unsupported-host
 export const ELLIPSE_CODES = ['radius-too-small', 'host-kind-unsupported', ...PLACEMENT, ...NON_MANIFOLD] as const;
 
 /**
- * `draw.arc`, `draw.arcTwoPoint`, `draw.arcCenterRadius`.
+ * `draw.arc`, `draw.arcAbout`, and the earlier `draw.arcTwoPoint`, `draw.arcCenterRadius`.
  * @internal
  */
 export const ARC_CODES = [

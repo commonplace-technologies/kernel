@@ -11,7 +11,7 @@ import type { FoldParams, FoldUpNetParams, LayOutNetParams, MarkCreaseParams } f
 import type { FoldCurvedCreaseParams } from './kernelCurvedFold';
 import type { FoldLayersParams } from './kernelLayerFold';
 import type {
-    CombineParams, DevelopParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawCircleParams, DrawCuboidParams,
+    CombineParams, DevelopParams, DrawArcAboutParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawArcValue, DrawCircleParams, DrawCuboidParams,
     DrawCurveParams, DrawEllipseParams, DrawLineParams, DrawPointsParams, DrawRectangleParams, FilletCornerParams, FilletEdgeParams,
     FilletParams, ImprintParams, LoftParams, MergeParams, MoveParams, InsertParams, OffsetParams, PatchParams, RegrainParams, RevolveParams, SkinParams, SweepParams,
     TransformEntitiesParams,
@@ -81,6 +81,16 @@ export function invalidOperands<T>(issues: readonly { message: string }[]): Prom
     return Promise.resolve({ ok: false, error: { code: 'invalid-operands', message, kind: 'operands' }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [], bodies: [] } });
 }
 
+/**
+ * `draw.arcAbout` (and its earlier name `draw.arcCenterRadius`): the
+ * operands checked, then the arc drawn.
+ * @internal
+ */
+export function drawArcAbout(ctx: MeshVerbContextImpl, params: DrawCenterRadiusArcInput, run?: VerbRunOptions) {
+    const parsed = drawCenterRadiusArcParams.safeParse(params);
+    return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands<DrawArcValue>(parsed.error.issues);
+}
+
 /** Each verb's own refusal codes, by the name {@link canRun} takes. */
 const VERB_CODES = {
     'draw.line': LINE_CODES,
@@ -90,6 +100,7 @@ const VERB_CODES = {
     'draw.ellipse': ELLIPSE_CODES,
     'draw.arc': ARC_CODES,
     'draw.arcTwoPoint': ARC_CODES,
+    'draw.arcAbout': ARC_CODES,
     'draw.arcCenterRadius': ARC_CODES,
     'draw.curve': CURVE_CODES,
     'draw.cuboid': CUBOID_CODES,
@@ -167,10 +178,8 @@ const VERB_CHECKS = {
     'draw.ellipse': drawEllipse,
     'draw.arc': drawArc,
     'draw.arcTwoPoint': drawTwoPointArc,
-    'draw.arcCenterRadius': (ctx: MeshVerbContextImpl, params: DrawCenterRadiusArcInput, run?: VerbRunOptions) => {
-        const parsed = drawCenterRadiusArcParams.safeParse(params);
-        return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-    },
+    'draw.arcAbout': drawArcAbout,
+    'draw.arcCenterRadius': drawArcAbout,
     'draw.curve': drawCurve,
     'draw.cuboid': cuboid,
     loft: loftImpl,
@@ -284,7 +293,9 @@ export interface VerbParamsMap {
     'draw.arc': DrawArcParams;
     /** The operands of `draw.arcTwoPoint`. */
     'draw.arcTwoPoint': DrawArcTwoPointParams;
-    /** The operands of `draw.arcCenterRadius`. */
+    /** The operands of `draw.arcAbout`. */
+    'draw.arcAbout': DrawArcAboutParams;
+    /** The operands of `draw.arcCenterRadius`, the earlier name of `draw.arcAbout`. */
     'draw.arcCenterRadius': DrawArcCenterRadiusParams;
     /** The operands of `draw.curve`. */
     'draw.curve': DrawCurveParams;
