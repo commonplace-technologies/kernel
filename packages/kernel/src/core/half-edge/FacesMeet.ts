@@ -151,6 +151,37 @@ function trianglesWithin(r: FaceRead, box: FaceRead, depth: number): number[] {
 }
 
 /**
+ * Whether the two triangles in `P` still pass through each other with the
+ * first moved `shift` either way along either one's normal: what their
+ * fills may stray off the faces. Where two triangles meet at a grazing
+ * angle, a stray much smaller than their overlap along the crossing line
+ * explains it: a round face's chord passing under the corner of a box
+ * cut's two walls, a corner that lies inside the round surface (ABC part
+ * 00067941).
+ * @internal
+ */
+export function holdsShifted(P: Float64Array, shift: number, band: number): boolean {
+    const S = new Float64Array(18);
+    for (const at of [0, 9]) {
+        const ux = P[at + 3] - P[at], uy = P[at + 4] - P[at + 1], uz = P[at + 5] - P[at + 2];
+        const vx = P[at + 6] - P[at], vy = P[at + 7] - P[at + 1], vz = P[at + 8] - P[at + 2];
+        const n = new Vector3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+        if (!(n.length() > 0)) continue;
+        n.normalize();
+        for (const sign of [1, -1]) {
+            S.set(P);
+            for (let k = 0; k < 9; k += 3) {
+                S[k] += sign * shift * n.x;
+                S[k + 1] += sign * shift * n.y;
+                S[k + 2] += sign * shift * n.z;
+            }
+            if (!trianglesCross(S, 0, 1, band)) return false;
+        }
+    }
+    return true;
+}
+
+/**
  * Whether a triangle of `f` passes through one of `g` deeper than `depth`
  * and the two triangles' sag,
  * leaving out, where either face's fill sags off it, triangles with a corner within
@@ -209,7 +240,7 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
             if (!trianglesCross(P, 0, 1, pad)) continue;
             // A face's sag is read on a stride: held again at these two triangles' own.
             const sf = triangleSag(mesh, f.face, f.tris, i), sg = triangleSag(mesh, g.face, g.tris, j);
-            if (sf !== null && sg !== null && trianglesCross(P, 0, 1, depth + sf + sg)) return true;
+            if (sf !== null && sg !== null && trianglesCross(P, 0, 1, depth + sf + sg) && holdsShifted(P, depth + sf + sg, depth)) return true;
         }
     }
     return false;
