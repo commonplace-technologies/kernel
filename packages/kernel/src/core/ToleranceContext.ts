@@ -53,7 +53,7 @@ import {
   coordinateFloor,
 } from './math/ScaleRelativeTolerance';
 import { ANGULAR_RESOLUTION, REFERENCE_SIZE, decades } from './math/tolerances/basis';
-import { getLinearRel } from './half-edge/useExactTopology';
+import { getLinearRel, noteHostToleranceWrite } from './half-edge/useExactTopology';
 
 /**
  * User-facing tolerance configuration (layer 1 of the model above).
@@ -80,6 +80,19 @@ export const DEFAULT_TOLERANCES: ToleranceConfig = {
   edgeAperture: 20,
   intersectionAperture: 15,
 };
+
+/**
+ * The weld settings of a {@link ToleranceContext} a model keeps as its own.
+ * @internal
+ */
+export interface WeldSettings {
+  /** The weld, in model units (the default while unset). */
+  readonly weld: number;
+  /** Whether the weld was set, by hand or from a model's size. */
+  readonly set: boolean;
+  /** The operand-first ratio an empty Context armed with, or `null`. */
+  readonly operandRatio: number | null;
+}
 
 /**
  * The scale-relative ratios of `ScaleRelativeTolerance.ts` (layer 3), the
@@ -217,7 +230,7 @@ export class ToleranceContext {
    * then only the sketch, as its operand. Setting `linear` (the Context
    * has a size) or {@link resetLinear} disarms it.
    */
-  armOperandFirst(ratio: number): void { this.operandRel = ratio; }
+  armOperandFirst(ratio: number): void { this.operandRel = ratio; noteHostToleranceWrite(); }
   /** Whether an empty Context has armed {@link armOperandFirst} and `linear` is still unset. */
   get operandFirstArmed(): boolean { return !this.linearSet && this.operandRel !== null; }
   /**
@@ -304,6 +317,7 @@ export class ToleranceContext {
       this.linearIsSet = true;
       this.operandRel = null;
     }
+    noteHostToleranceWrite();
   }
 
   /** Put `linear` back to its default, mark it unset, and disarm {@link armOperandFirst}. */
@@ -311,6 +325,28 @@ export class ToleranceContext {
     this.config = { ...this.config, linearTolerance: DEFAULT_TOLERANCES.linearTolerance };
     this.linearIsSet = false;
     this.operandRel = null;
+    noteHostToleranceWrite();
+  }
+
+  /**
+   * The weld settings a model keeps as its own (`ModelTolerances.ts`):
+   * the weld, whether it was set, and the operand-first ratio.
+   * @internal
+   */
+  weldSettings(): WeldSettings {
+    return { weld: this.config.linearTolerance, set: this.linearIsSet, operandRatio: this.operandRel };
+  }
+
+  /**
+   * Put `s` in force without counting a host write: a model's own weld
+   * for one call, and the one before it back after. Scoped welds
+   * ({@link withLinear}) and operands in scope are the call's and stay.
+   * @internal
+   */
+  putWeldSettings(s: WeldSettings): void {
+    if (this.config.linearTolerance !== s.weld) this.config = { ...this.config, linearTolerance: s.weld };
+    this.linearIsSet = s.set;
+    this.operandRel = s.operandRatio;
   }
 
   /**

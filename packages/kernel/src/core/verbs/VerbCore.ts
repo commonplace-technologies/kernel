@@ -8,6 +8,7 @@
  * its path) stays in the app.
  * @internal
  */
+import { withModelTolerances } from '../ModelTolerances';
 import { lastStepOf, type Command, type CommandExecutor, type CommandRefusal } from '../commands/Command';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { getMeshPostconditionStatus, isMeshPostconditionQuiet } from '../commands/MeshPostconditionGate';
@@ -531,46 +532,51 @@ export async function runVerb<T, C extends string = string, P = undefined>(
     } catch (error) {
         return fail({ code: 'load-failed', message: thrownText(error) });
     }
-    if (run.checkOnly) {
-        // A check may build on a scratch mesh (Offset's wall reading), and
-        // keeps nothing: the ids it drew are put back, so asking leaves
-        // the next edit's ids as they were (review).
-        // The check runs synchronously, so no other code drew one between.
-        const mark = entityIdMark();
-        try {
-            spec.check?.();
-        } catch (error) {
-            return fail(errorOfThrow(error, rendering(ctx)), isOwnRefusal(error));
-        } finally {
-            rewindEntityIds(mark);
+    // Everything from here runs synchronously under the subject model's own
+    // tolerances, and the ones in force before come back after
+    // (`ModelTolerances.ts`): two models edited in turn each keep theirs.
+    return withModelTolerances(spec.mesh, (): VerbResult<T, C | GeneralRefusalCode> => {
+        if (run.checkOnly) {
+            // A check may build on a scratch mesh (Offset's wall reading), and
+            // keeps nothing: the ids it drew are put back, so asking leaves
+            // the next edit's ids as they were (review).
+            // The check runs synchronously, so no other code drew one between.
+            const mark = entityIdMark();
+            try {
+                spec.check?.();
+            } catch (error) {
+                return fail(errorOfThrow(error, rendering(ctx)), isOwnRefusal(error));
+            } finally {
+                rewindEntityIds(mark);
+            }
+            return { ok: true, notices, created: none(), removed: none(), became: becameNothing() };
         }
-        return { ok: true, notices, created: none(), removed: none(), became: becameNothing() };
-    }
-    run.sandbox?.enter();
-    // The body index catches up with any write since the last edit, so it
-    // holds the model as it is before this one (`BodyIndex.ts`).
-    if (spec.mesh) updateBodies(spec.mesh);
-    const before = idsBefore(spec.mesh);
-    try {
-        // Every cut, merge and build the step and its imprint make is noted
-        // while it runs (`FaceLineage.ts`), and read into `became` after.
-        // The step's change to the model's saved form, read for the faces
-        // it moved or reshaped (`reshaped`).
-        const step: { delta: MeshDelta | null } = { delta: null };
-        const stepBefore = spec.mesh ? stepOrNull(ctx.commandManager) : null;
-        const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail, step));
-        if (!result.ok || !spec.mesh) return result;
-        const operands = spec.operands?.() ?? null;
-        const lines = readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta));
-        const became = { ...lines, bodies: readBodyLines(updateBodies(spec.mesh), lines.faces) };
-        // The history chains each step's `became` (`BecameSince.ts`).
-        const committed = stepOrNull(ctx.commandManager);
-        if (committed && committed !== stepBefore) ctx.commandManager.noteBecame?.(committed, became);
-        return { ...result, became };
-    } finally {
-        release(before);
-        run.sandbox?.exit();
-    }
+        run.sandbox?.enter();
+        // The body index catches up with any write since the last edit, so it
+        // holds the model as it is before this one (`BodyIndex.ts`).
+        if (spec.mesh) updateBodies(spec.mesh);
+        const before = idsBefore(spec.mesh);
+        try {
+            // Every cut, merge and build the step and its imprint make is noted
+            // while it runs (`FaceLineage.ts`), and read into `became` after.
+            // The step's change to the model's saved form, read for the faces
+            // it moved or reshaped (`reshaped`).
+            const step: { delta: MeshDelta | null } = { delta: null };
+            const stepBefore = spec.mesh ? stepOrNull(ctx.commandManager) : null;
+            const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail, step));
+            if (!result.ok || !spec.mesh) return result;
+            const operands = spec.operands?.() ?? null;
+            const lines = readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta));
+            const became = { ...lines, bodies: readBodyLines(updateBodies(spec.mesh), lines.faces) };
+            // The history chains each step's `became` (`BecameSince.ts`).
+            const committed = stepOrNull(ctx.commandManager);
+            if (committed && committed !== stepBefore) ctx.commandManager.noteBecame?.(committed, became);
+            return { ...result, became };
+        } finally {
+            release(before);
+            run.sandbox?.exit();
+        }
+    });
 }
 
 /**
