@@ -104,8 +104,11 @@ type Answer =
     | { id: number; type: 'done'; result: unknown }
     | { id: number; type: 'error'; name: string; message: string };
 
-/** Turns meshes and coded classes into plain data, each mesh sent whole once. */
-function encoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
+/**
+ * Turns meshes and coded classes into plain data, each mesh sent whole once.
+ * @internal
+ */
+export function encoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
     const sent = new Map<HalfEdgeMesh, number>();
     const objects = new Map<object, number>();
     const encode = (v: unknown): unknown => {
@@ -134,8 +137,11 @@ function encoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
     return encode;
 }
 
-/** {@link encoder} undone: each mesh built once, and the same object wherever it is named again. */
-function decoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
+/**
+ * {@link encoder} undone: each mesh built once, and the same object wherever it is named again.
+ * @internal
+ */
+export function decoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
     const meshes = new Map<number, HalfEdgeMesh>();
     const objects = new Map<number, Record<string, unknown>>();
     const decode = (v: unknown): unknown => {
@@ -166,8 +172,11 @@ function decoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
     return decode;
 }
 
-/** The path of the first function in `v`, if any. */
-function functionIn(v: unknown, at: string): string | undefined {
+/**
+ * The path of the first function in `v`, if any.
+ * @internal
+ */
+export function functionIn(v: unknown, at: string): string | undefined {
     if (typeof v === 'function') return at;
     if (v === null || typeof v !== 'object') return undefined;
     for (const [k, x] of Object.entries(v)) {

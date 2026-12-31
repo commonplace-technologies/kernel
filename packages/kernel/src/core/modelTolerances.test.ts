@@ -4,7 +4,7 @@
 // the whole process, so the last model loaded set the weld for every model.
 import { afterEach, describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, loadModel, query, saveModel, toleranceContext, undo, redo, configureTolerances, KERNEL_TOLERANCES, toleranceSettings, unite } from '../kernel/index';
-import type { MeshDocument, MeshTolerances } from '../kernel/index';
+import type { MeshTolerances, ModelDocument } from '../kernel/index';
 
 afterEach(() => {
     toleranceContext.resetLinear();
@@ -13,7 +13,7 @@ afterEach(() => {
 
 /** An empty model saved under `tolerances`, loaded back. */
 function modelUnder(tolerances: MeshTolerances): Model {
-    const doc = saveModel(new Model()) as MeshDocument & { tolerances: MeshTolerances };
+    const doc = saveModel(new Model()) as ModelDocument & { tolerances: MeshTolerances };
     const loaded = loadModel(JSON.parse(JSON.stringify({ ...doc, tolerances })));
     if (!loaded.ok) throw new Error(loaded.error.message);
     return loaded.model;

@@ -7,6 +7,7 @@
  * runs them, the command manager, stays in the app and re-exports them.
  * @internal
  */
+import { withoutWorkLimits } from '../WorkLimits';
 import type { Vector3 } from '../math/linear';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import type { IGeometryKernel } from '../IGeometryKernel';
@@ -189,8 +190,11 @@ function allOrNothing<T>(kernel: IGeometryKernel, standing: CheckpointToken | nu
     } catch (e) {
         if (standing !== null) {
             try {
-                checkpointerFor(kernel).restore(kernel, standing);
-                standsAtNow(kernel, standing);
+                // No limits in force: a stop must not stop the rollback it causes (`WorkLimits.ts`).
+                withoutWorkLimits(() => {
+                    checkpointerFor(kernel).restore(kernel, standing);
+                    standsAtNow(kernel, standing);
+                });
             } catch {
                 // The state it stood at would not load either: the first error says why.
             }

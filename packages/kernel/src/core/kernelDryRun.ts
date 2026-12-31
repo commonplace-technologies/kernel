@@ -20,6 +20,8 @@ import type { KernelVerbName } from './kernelCanRun';
 import { operandFault, operandFaultText, subjectFault } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
 import { refusalKind } from './kernelShapes';
+import { hasWorkLimits, timeLimitFault } from './WorkLimits';
+import { noteServedVerb, runsOnWorker, verbOnWorker, type WorkerVerbOptions } from './verbs/VerbWorker';
 
 /**
  * What a public verb takes after its operands. `{ dryRun: true }` runs
@@ -148,7 +150,7 @@ export function publicVerb<P, T, C extends string, O = unknown>(
     adjuncts: readonly Adjuncts[] = [],
 ): Verb<P, T, C, O> {
     if (adjuncts.length > 0) ADJUNCTS.set(name, adjuncts);
-    return ((subject: MeshVerbContext | Model, given: P, options?: VerbOptionsImpl) => {
+    const served = ((subject: MeshVerbContext | Model, given: P, options?: VerbOptionsImpl) => {
         const stranger = subjectFault(name, subject);
         if (stranger) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', operandFaultText(stranger)));
         const ctx = verbHost(subject, options?.cameraId);
@@ -157,11 +159,23 @@ export function publicVerb<P, T, C extends string, O = unknown>(
         const params = placed.params as P;
         const bad = operandFault(name, params);
         if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', operandFaultText(bad, { formatDistance: ctx.formatDistance })));
+        const limitFault = timeLimitFault(options?.timeLimit);
+        if (limitFault) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', sentences(say('time-limit/invalid-operands', { verb: name }))));
         try {
+            // On a worker the verb runs these same checks again, on its copy.
+            if (runsOnWorker(subject, options)) {
+                const before = topStep(ctx.commandManager);
+                const mark = entityIdMark();
+                return verbOnWorker<T, C>(name, subject as Model, given, options as WorkerVerbOptions).then((result) => {
+                    if (result.ok && !options?.dryRun) noteEdit(ctx.commandManager, before, name, params, mark);
+                    return result;
+                });
+            }
             if (options?.dryRun) return dryRunVerb(ctx, options, (host, run) => verb(host, params, run));
             const before = topStep(ctx.commandManager);
             const mark = entityIdMark();
-            return verb(ctx, params).then((result) => {
+            const limits = { signal: options?.signal, timeLimit: options?.timeLimit };
+            return verb(ctx, params, hasWorkLimits(limits) ? { limits } : undefined).then((result) => {
                 if (result.ok) noteEdit(ctx.commandManager, before, name, params, mark);
                 return result;
             });
@@ -172,6 +186,8 @@ export function publicVerb<P, T, C extends string, O = unknown>(
             return Promise.resolve(refusedAtBoundary<T, C>(code, e instanceof Error ? e.message : String(e)));
         }
     }) as Verb<P, T, C, O>;
+    noteServedVerb(name, served as never);
+    return served;
 }
 
 function topStep(executor: CommandExecutor): Command | null {

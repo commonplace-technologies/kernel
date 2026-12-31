@@ -67,12 +67,13 @@ import { unfoldFaces, type Point2 } from '../../../../../packages/kernel/src/cor
 import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { findSolidShells, solidPartOf } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
 import { computeFaceSurfaceArea } from '../../../../../packages/kernel/src/core/half-edge/FaceArea';
-import { computeSignedVolume, validateMesh } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
+import { computeSignedVolume } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
 import { clearSoupMemo, soupVolume } from './soupVolume';
 import { sortInMeshOrder } from '../../../../../packages/kernel/src/core/half-edge/LocalReach';
 import { isCurvedFaceDescription } from '../../../../../packages/kernel/src/core/scene/IntersectionOverlay';
 import { kernelQuery } from '../../../../../packages/kernel/src/core/half-edge/KernelQuery';
 import { normalizeMessage as norm } from './signature';
+import { crossingsIn, loadCrossings, problemsOf } from './validatorProblems';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
@@ -310,19 +311,6 @@ export function chordGap(kernel: number, coarse: number, finer: number, floor = 
     const left = Math.abs(kernel - finer);
     if (left > Math.abs(kernel - coarse) / 2) return 'diverges';
     return left <= Math.max(floor, MEASURE_REL * Math.max(Math.abs(kernel), Math.abs(finer))) ? 'agrees' : 'closing';
-}
-
-/** The validator's problems in `mesh`, by signature; checked as closed when every half-edge has a face. */
-function problemsOf(mesh: HalfEdgeMesh): Set<string> {
-    let closed = mesh.faces.size > 0;
-    for (const h of mesh.halfEdges.values()) if (!h.face) { closed = false; break; }
-    return new Set(validateMesh(mesh, '+1', { expectClosed: closed }).map(problemSignature));
-}
-
-/** A validator problem without its ids and numbers, its rule tag (`[rule36]`) kept whole in front. */
-function problemSignature(problem: string): string {
-    const rule = problem.match(/\[rule\s*(\d+[a-z]?)\]/i);
-    return rule ? `[rule${rule[1]}] ${norm(problem.replace(rule[0], ''))}` : norm(problem);
 }
 
 /**
@@ -857,6 +845,8 @@ export async function runVerbSequence(
     } = {},
 ): Promise<VerbRun> {
     clearSoupMemo();
+    // Rule 45 reports nothing until its reading has loaded: a run that could not load it has not checked it.
+    await loadCrossings();
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
     const outcomes = new Map<string, number>();
@@ -921,6 +911,7 @@ export async function runVerbSequence(
             const was = before.get(mesh) ?? new Set<string>();
             for (const e of now) if (!was.has(e)) problems.push(e);
         }
+        if (problems.length === 0) problems.push(...crossingsIn(doc.meshes().values(), doc.crossing));
         if (problems.length) return fail(i, step, 'invalid', problems);
         const wrong = check?.() ?? [];
         if (wrong.length) return fail(i, step, 'volume', wrong);

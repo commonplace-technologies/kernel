@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { draw, loadKernel, query, reconcile, type MeshDocument } from '@commonplace-technologies/kernel';
+import { draw, loadKernel, query, reconcile, type ModelDocument } from '@commonplace-technologies/kernel';
 import { setMeshPostconditionGate } from '../../kernel/src/core/commands/MeshPostconditionGate';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
@@ -388,7 +388,7 @@ describe('Scene units and saved state', () => {
             const r = await draw.line(scene.ensure('main').model, { points: [[x, 0, z], [x, 1, z]] });
             return { changed: r.ok, result: r.ok };
         });
-        const saved = (scene: Scene): MeshDocument => JSON.parse(JSON.stringify(scene.toFile().models[0].mesh));
+        const saved = (scene: Scene): ModelDocument => JSON.parse(JSON.stringify(scene.toFile().models[0].mesh));
         const scene = new Scene();
         await scene.step('box', ['main'], async () => {
             const r = await draw.cuboid(scene.ensure('main').model, { base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 3 });
@@ -399,7 +399,7 @@ describe('Scene units and saved state', () => {
         const base = saved(scene);
         expect(base.since).toBeUndefined();
 
-        const copies: MeshDocument[] = [];
+        const copies: ModelDocument[] = [];
         for (const [x, z] of [[1.5, 0], [0.5, 3]]) {
             const copy = Scene.fromFile(JSON.parse(JSON.stringify(base)));
             expect(await line(copy, x, z)).toBe(true);

@@ -2,7 +2,7 @@
 // design note's probe, from one saved box edited apart two ways.
 import { describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, loadModel, offset, query, saveModel } from '../../kernel/experimental';
-import type { MeshDocument } from '../../kernel/experimental';
+import type { ModelDocument } from '../../kernel/experimental';
 import { meshOf } from '../half-edge/ModelTable';
 import { mergeSavedModels, type ModelMerge } from './ModelMerge';
 
@@ -26,12 +26,12 @@ const top = (p: { z: number }) => Math.abs(p.z - 3) < 1e-9;
 const bottom = (p: { z: number }) => Math.abs(p.z) < 1e-9;
 const sideX = (p: { x: number }) => Math.abs(p.x - 2) < 1e-9;
 
-async function sidesOf(a: Edit, b: Edit): Promise<{ v0: MeshDocument; sides: MeshDocument[] }> {
+async function sidesOf(a: Edit, b: Edit): Promise<{ v0: ModelDocument; sides: ModelDocument[] }> {
     await loadKernel();
     const box = new Model();
     await draw.cuboid(box, { base, height: 3 });
     const v0 = copy(saveModel(box));
-    const sides: MeshDocument[] = [];
+    const sides: ModelDocument[] = [];
     for (const edit of [a, b]) {
         const loaded = loadModel(copy(v0));
         if (!loaded.ok) throw new Error(loaded.error.message);
@@ -41,13 +41,13 @@ async function sidesOf(a: Edit, b: Edit): Promise<{ v0: MeshDocument; sides: Mes
     return { v0, sides };
 }
 
-async function mergeOf(a: Edit, b: Edit): Promise<{ merge: ModelMerge; v0: MeshDocument }> {
+async function mergeOf(a: Edit, b: Edit): Promise<{ merge: ModelMerge; v0: ModelDocument }> {
     const { v0, sides } = await sidesOf(a, b);
     return { merge: mergeSavedModels(v0, sides[0], sides[1]), v0 };
 }
 
 /** Every id in a saved model, in every collection. */
-const idsIn = (d: MeshDocument): string[] => Object.values(d.mesh as Record<string, unknown>).flatMap((v) => (Array.isArray(v) ? v.map((r) => (r as { id?: unknown }).id).filter((id): id is string => typeof id === 'string') : []));
+const idsIn = (d: ModelDocument): string[] => Object.values(d.mesh as Record<string, unknown>).flatMap((v) => (Array.isArray(v) ? v.map((r) => (r as { id?: unknown }).id).filter((id): id is string => typeof id === 'string') : []));
 
 function volumeOf(merge: ModelMerge): number {
     expect(merge.conflicts).toEqual([]);
@@ -132,7 +132,7 @@ describe('merging two copies of one save, record by record', () => {
         const swap = new Map(yourNew.map((id, i) => [id, ourNew[i]] as const));
         let text = JSON.stringify(sides[1]);
         for (const [from, to] of swap) text = text.split(`"${from}"`).join(`"${to}"`);
-        const yours = JSON.parse(text) as MeshDocument;
+        const yours = JSON.parse(text) as ModelDocument;
         const merge = mergeSavedModels(v0, sides[0], yours);
         expect(merge.renamed.size).toBeGreaterThan(0);
         expect(volumeOf(merge)).toBeCloseTo(6, 9);

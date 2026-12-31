@@ -133,12 +133,12 @@ panel above and every face of the result still lays flat exactly
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
 | Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back) |
-| History | `undo`, `redo`; `MeshHistory` to keep more or fewer steps |
+| History | `undo`, `redo`; `History` to keep more or fewer steps |
 | Queries | `query` (faces, edges, vertices and bodies by id, surface and curve evaluation, neighbors, picking, mass properties), `validate` |
 | Display | `tessellate` |
 | Tolerance | `toleranceContext`, `ToleranceContext`, `KERNEL_TOLERANCES`, `toleranceSettings`, `configureTolerances`, `scaleFor`, `contextLinearTolerance` |
 | Loading | `loadKernel`; on `./core`, a loader per capability (`loadEditLane`, `loadCurveEvaluator`, `loadImprint`, …) |
-| Save and load | `saveModel`, `loadModel`, `MESH_FORMAT_VERSION` |
+| Save and load | `saveModel`, `loadModel`, `MODEL_FORMAT_VERSION` |
 
 `loadKernel()` loads every part of the kernel that otherwise loads on first
 use (solvers, evaluators, the exact Boolean, validator rules); await it once
