@@ -532,11 +532,9 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     const tol = TOLERANCES.railSurfaceIncidenceRel * scale;
     // Offsettable at all? Probe a hair either way.
     const probe = OFFSET_PROBE_REL * scale;
-    if (!offsetRailPair(rails, probe, tol) && !offsetRailPair(rails, -probe, tol)) {
-        return reject('surface-cannot-offset');
-    }
+    if (!offsetRailPair(rails, probe, tol) && !offsetRailPair(rails, -probe, tol)) return reject('surface-cannot-offset');
     if (rowsOutlineUncarried(mesh, face, rails, probe, tol) || curveEndsAtOutline(mesh, face)) return sweepOr('boundary-unsupported'); // swept at any distance
-    // A wall whose surface runs on past its outline is swept where the sweep can be planned, else pushed directly (`TrimmedRailSweepPlan`: a curved neighbor beside it).
+    // A wall whose surface runs on past its outline is swept where the sweep can be planned (not beside a curved neighbor), else pushed directly.
     if (wallRunsOnPastOutline(mesh, face) && decalsLetSweep(mesh, face, distance, dragLimits) && planTrimmedRailSweep(mesh, face, distance).ok) return { kind: 'sweep' };
     const limits = dragLimits(mesh, face);
     // Another solid in the way is joined after the push (`joinSolidsThePushMet`), not run into.
