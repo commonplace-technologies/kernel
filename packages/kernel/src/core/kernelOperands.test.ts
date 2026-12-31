@@ -126,7 +126,25 @@ describe('the shapes each verb took before still pass', () => {
 
     it('a Boolean\'s other solid is a mesh', async () => {
         expect(fault('unite', { other: new HalfEdgeMesh() })).toBeNull();
-        expect(await refused((ctx) => unite(ctx, { other: {} } as never))).toBe('operands.other must be a HalfEdgeMesh.');
+        expect(await refused((ctx) => unite(ctx, { other: {} } as never))).toBe('operands.other must be a model.');
+    });
+
+    it('a first argument that is not a model is refused, never thrown', async () => {
+        const cuboid = { base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 } as never;
+        for (const [subject, sentence] of [
+            [null, 'The first argument of draw.cuboid must be a model, not null.'],
+            [undefined, 'The first argument of draw.cuboid must be a model, not undefined.'],
+            [{}, 'The first argument of draw.cuboid must be a model, not an object.'],
+            ['model', 'The first argument of draw.cuboid must be a model, not the string "model".'],
+        ] as const) {
+            const r = await draw.cuboid(subject as never, cuboid);
+            expect(r.ok).toBe(false);
+            expect(r.error?.code).toBe('invalid-operands');
+            expect(r.error?.message).toBe(sentence);
+        }
+        const r = await unite(null as never, { other: new HalfEdgeMesh() });
+        expect(r.error).toMatchObject({ code: 'invalid-operands', message: 'The first argument of unite must be a model, not null.' });
+        expect((await draw.cuboid(meshVerbContext(new HalfEdgeMesh()), cuboid)).ok).toBe(true);
     });
 
     it('transformEntities refuses with its own typed codes', async () => {

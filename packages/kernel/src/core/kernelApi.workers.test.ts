@@ -5,12 +5,15 @@
  * that serves verbs in this process, each message copied as a real
  * worker's would be and handed over a turn later.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import { meshOf } from './half-edge/ModelTable';
 import { modelOf, type Model } from './Model';
 import { historyOf, undo } from './commands/ModelHistory';
-import { draw, unite, type VerbResult } from './kernelApi';
+import { draw, toleranceContext, unite, type VerbResult } from './kernelApi';
+import { configureTolerances, KERNEL_TOLERANCES } from '../kernel/index';
+import { loadModel, query, saveModel } from './modelApi';
+import type { MeshDocument, MeshTolerances } from './half-edge/MeshDocument';
 import { serveVerbsOn } from './verbs/VerbWorker';
 import type { ReadWorkerLike, ReadWorkerScope } from './io/generated-import/readWorker';
 
@@ -141,5 +144,38 @@ describe('a verb on a worker', () => {
         const r = await unite(model, { other }, { workers: fakeWorkers(), dryRun: true });
         expect(r.ok).toBe(true);
         expect(json(model)).toBe(before);
+    });
+
+    describe('each model keeps its own tolerances on the worker', () => {
+        afterEach(() => {
+            toleranceContext.resetLinear();
+            configureTolerances(KERNEL_TOLERANCES);
+        });
+        const coarse: MeshTolerances = { weld: 1e-3, linearRatio: 1e-3, planarityRatio: 1e-3 };
+        const fine: MeshTolerances = { weld: 1e-7, linearRatio: 1e-6, planarityRatio: 1e-6 };
+        const square = (z: number, x0: number, side: number) => ({ kind: 'rectangle', corners: [[x0, 0, z], [x0 + side, 0, z], [x0 + side, side, z], [x0, side, z]] } as const);
+        function modelUnder(tolerances: MeshTolerances): Model {
+            const doc = saveModel(modelOf(new HalfEdgeMesh())) as MeshDocument & { tolerances: MeshTolerances };
+            const loaded = loadModel(JSON.parse(JSON.stringify({ ...doc, tolerances })));
+            if (!loaded.ok) throw new Error(loaded.error.message);
+            return loaded.model;
+        }
+
+        it('a coarser other model: the same answer and warning as on the page', async () => {
+            const answers = [];
+            for (const workers of [undefined, fakeWorkers()]) {
+                const a = modelUnder(fine);
+                expect((await draw.cuboid(a, { base: square(0, 0, 1), height: 1 })).ok).toBe(true);
+                const b = modelUnder(coarse);
+                expect((await draw.cuboid(b, { base: square(1 + 5e-4, 0.25, 0.5), height: 0.5 })).ok).toBe(true);
+                const r = await unite(a, { other: b }, workers ? { workers } : {});
+                expect(r.ok).toBe(true);
+                answers.push({ faces: query(a).counts().faceCount, codes: r.notices.map((n) => n.code), saved: saveModel(a).tolerances });
+            }
+            expect(answers[1]).toEqual(answers[0]);
+            expect(answers[1].faces).toBe(12);
+            expect(answers[1].codes).toContain('other-coarser');
+            expect(answers[1].saved).toEqual(fine);
+        });
     });
 });

@@ -29,7 +29,7 @@ import { loadKernel } from '../kernelLoad';
 import { refusalKind } from '../kernelShapes';
 import { sentences, say } from '../messages/say';
 import type { Model } from '../Model';
-import { giveTolerances, tolerancesFor, withModelTolerances } from '../ModelTolerances';
+import { giveTolerances, hasOwnTolerances, tolerancesFor, withModelTolerances } from '../ModelTolerances';
 import { decoder, encoder, functionIn, type ReadWorkerScope, type ReadWorkers } from '../io/generated-import/readWorker';
 import type { ReadSignal } from '../io/generated-import/readControl';
 import type { VerbResult } from './VerbCore';
@@ -50,6 +50,14 @@ export function noteServedVerb(name: string, verb: ServedVerb): void {
 
 type Tolerances = ReturnType<typeof tolerancesFor>;
 
+/** The models among `v`'s parts (an operand's `other`), in the order a walk meets them, the same on both sides. */
+function modelsIn(v: unknown, out: Model[] = []): Model[] {
+    if (isModel(v)) { out.push(v); return out; }
+    if (Array.isArray(v)) { for (const x of v) modelsIn(x, out); return out; }
+    if (v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) for (const x of Object.values(v)) modelsIn(x, out);
+    return out;
+}
+
 interface VerbAsk {
     readonly kind: 'verb';
     readonly verb: string;
@@ -57,6 +65,8 @@ interface VerbAsk {
     readonly params: unknown;
     readonly options: Record<string, unknown>;
     readonly tolerances: Tolerances;
+    /** The tolerances of each other model the operands and options name, in {@link modelsIn}'s order: `null` for one with none of its own. */
+    readonly others: readonly (Tolerances | null)[];
     readonly ids: { readonly tag: string; readonly count: number };
 }
 
@@ -86,6 +96,8 @@ export function serveVerbsOn(scope: ReadWorkerScope): void {
                 const options = decode(ask.options) as Record<string, unknown>;
                 const mesh = meshOf(model);
                 giveTolerances(mesh, ask.tolerances);
+                // The other models keep their own tolerances, as on the page (a Boolean warns when one is coarser).
+                modelsIn([params, options]).forEach((m, k) => { const t = ask.others[k]; if (t) giveTolerances(meshOf(m), t); });
                 const history = historyOf(mesh);
                 const before = history.lastStep();
                 const restore = drawEntityIdsAs(ask.ids.tag, ask.ids.count);
@@ -164,6 +176,7 @@ export function verbOnWorker<T, C extends string>(name: string, model: Model, pa
         params: encode(params),
         options: encode(rest) as Record<string, unknown>,
         tolerances: tolerancesFor(mesh),
+        others: modelsIn([params, rest]).map((m) => (hasOwnTolerances(meshOf(m)) ? tolerancesFor(meshOf(m)) : null)),
         ids: { tag: entityIdTag(), count: entityIdMark() },
     };
     const worker = options.workers.create();

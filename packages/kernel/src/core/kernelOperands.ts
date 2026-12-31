@@ -170,6 +170,19 @@ export function operandFault(verb: KernelVerbName, params: unknown, options: { c
 }
 
 /**
+ * Why `subject`, the first argument a caller gave `verb`, is neither a
+ * model nor an edit context, or `null`. Without this a verb handed `null`
+ * failed on its first read of the context and was refused as `threw`.
+ * @internal
+ */
+export function subjectFault(verb: KernelVerbName, subject: unknown): OperandFault | null {
+    if (meshOrNull(subject)) return null;
+    const host = typeof subject === 'object' && subject !== null ? (subject as { commandManager?: unknown }).commandManager : null;
+    if (typeof host === 'object' && host !== null) return null;
+    return { said: say('invalid-operands#subject', { verb, ...described(subject) }), more: 0 };
+}
+
+/**
  * An operand fault's sentence: the first fault, then how many more there are.
  * @internal
  */

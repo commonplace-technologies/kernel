@@ -16,7 +16,7 @@
 // next such write. A model made empty (`new Model()`) has none of its own
 // and reads whatever is in force.
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import { toleranceContext, type WeldSettings } from './ToleranceContext';
+import { DEFAULT_TOLERANCES, toleranceContext, type WeldSettings } from './ToleranceContext';
 import { getLinearRel, getPlanarityRel, hostToleranceWrites, putRels } from './half-edge/useExactTopology';
 
 /** A model's own tolerances, and the host write count they were taken at. */
@@ -45,6 +45,27 @@ function put(t: Omit<OwnTolerances, 'writes'>): void {
  */
 export function keepTolerancesInForce(mesh: HalfEdgeMesh): void {
     own.set(mesh, { ...inForce(), writes: hostToleranceWrites() });
+}
+
+/**
+ * Make `t` `mesh`'s own tolerances (`configureTolerances(model, …)`). A
+ * `null` weld is unset: each edit welds at its operand's size.
+ * @internal
+ */
+export function setOwnTolerances(mesh: HalfEdgeMesh, t: { readonly weld: number | null; readonly linearRatio: number; readonly planarityRatio: number }): void {
+    const weld: WeldSettings = t.weld !== null
+        ? { weld: t.weld, set: true, operandRatio: null }
+        : { weld: DEFAULT_TOLERANCES.linearTolerance, set: false, operandRatio: toleranceContext.weldSettings().operandRatio };
+    own.set(mesh, { weld, linearRel: t.linearRatio, planarityRel: t.planarityRatio, writes: hostToleranceWrites() });
+}
+
+/**
+ * The tolerances in force now, as `tolerancesOf` gives a model's.
+ * @internal
+ */
+export function tolerancesInForce(): { readonly weld: number | null; readonly linearRatio: number; readonly planarityRatio: number } {
+    const t = inForce();
+    return { weld: t.weld.set ? t.weld.weld : null, linearRatio: t.linearRel, planarityRatio: t.planarityRel };
 }
 
 /**
@@ -122,4 +143,36 @@ export function tolerancesFor(mesh: HalfEdgeMesh): Omit<OwnTolerances, 'writes'>
  */
 export function giveTolerances(mesh: HalfEdgeMesh, t: Omit<OwnTolerances, 'writes'>): void {
     own.set(mesh, { ...t, writes: hostToleranceWrites() });
+}
+
+/**
+ * The tolerances `mesh` is edited under: its own while they hold, else
+ * those in force. Read outside a verb, those in force are the host's;
+ * inside one, the subject model's.
+ * @internal
+ */
+export function tolerancesOf(mesh: HalfEdgeMesh): { readonly weld: number | null; readonly linearRatio: number; readonly planarityRatio: number } {
+    const t = own.get(mesh);
+    const held = t && t.writes === hostToleranceWrites() ? t : { ...inForce(), writes: 0 };
+    return { weld: held.weld.set ? held.weld.weld : null, linearRatio: held.linearRel, planarityRatio: held.planarityRel };
+}
+
+/**
+ * How `other` is coarser than the subject model of the verb running now
+ * (whose tolerances are in force), for a Boolean's warning: its weld (in
+ * model units, read at `extent`, the other's size, where either weld is
+ * unset) is larger, or it lets a face be flat farther off its plane.
+ * `null` when it is not coarser in either.
+ * @internal
+ */
+export function coarserThanInForce(other: HalfEdgeMesh, extent: number): { readonly why: 'weld' | 'flatness'; readonly theirs: number; readonly ours: number } | null {
+    const ours = inForce();
+    const theirs = tolerancesOf(other);
+    // An unset weld is the ratio times the operand's size (operand first):
+    // both read at the other's size, so equal ratios give equal welds.
+    const ourWeld = ours.weld.set ? ours.weld.weld : ours.linearRel * extent;
+    const theirWeld = theirs.weld ?? theirs.linearRatio * extent;
+    if (theirWeld > ourWeld) return { why: 'weld', theirs: theirWeld, ours: ourWeld };
+    if (theirs.planarityRatio > ours.planarityRel) return { why: 'flatness', theirs: theirs.planarityRatio * extent, ours: ours.planarityRel * extent };
+    return null;
 }

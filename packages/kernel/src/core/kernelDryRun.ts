@@ -17,7 +17,7 @@ import { verbHost } from './commands/ModelHistory';
 import { entityIdMark, entityIdOf, entityIdTag } from './half-edge/EntityId';
 import { lastStepOf, type Command, type CommandExecutor } from './commands/Command';
 import type { KernelVerbName } from './kernelCanRun';
-import { operandFault, operandFaultText } from './kernelOperands';
+import { operandFault, operandFaultText, subjectFault } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
 import { refusalKind } from './kernelShapes';
 import { hasWorkLimits, timeLimitFault } from './WorkLimits';
@@ -151,6 +151,8 @@ export function publicVerb<P, T, C extends string, O = unknown>(
 ): Verb<P, T, C, O> {
     if (adjuncts.length > 0) ADJUNCTS.set(name, adjuncts);
     const served = ((subject: MeshVerbContext | Model, given: P, options?: VerbOptionsImpl) => {
+        const stranger = subjectFault(name, subject);
+        if (stranger) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', operandFaultText(stranger)));
         const ctx = verbHost(subject, options?.cameraId);
         const placed = placeAdjuncts(name, given, options, adjuncts);
         if ('fault' in placed) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', placed.fault));
