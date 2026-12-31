@@ -15,6 +15,7 @@ import {
 import { evaluateRuledIntersectionSpan } from '../math/RuledIntersectionSpan';
 import { type RailPairValue, cloneRailPair, projectToRailPair, railPairPartials, railPairPoint } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
+export { endsOnCorners } from './FaceCurveCornerEnds';
 import { APPROXIMATION_REL, PARAM_RESOLUTION } from '../math/tolerances/basis';
 
 /** Samples of a stretch of a curve for {@link onStretch}: `N + 1` evenly spaced points. */
