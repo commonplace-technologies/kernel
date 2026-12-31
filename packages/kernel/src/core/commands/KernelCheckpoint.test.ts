@@ -4,6 +4,7 @@
  * on every command.
  */
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
@@ -51,7 +52,8 @@ describe('KernelCheckpoint — the snapshot checkpointer', () => {
     });
 });
 
-describe('KernelCheckpoint — shadow checkpoints', () => {
+// Shadows run only with the kernel's self-checks (`SHADOWS_ALLOWED`); a shipped kernel registers none.
+describe.skipIf(!KERNEL_SELF_CHECKS)('KernelCheckpoint — shadow checkpoints', () => {
     it('a registered shadow is compared on every execute, undo and redo, and adds no toJSON', () => {
         const takes: string[] = [];
         const restores: string[] = [];

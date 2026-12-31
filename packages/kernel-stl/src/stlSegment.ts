@@ -16,7 +16,10 @@
  *   surface does there, fitted again when needed. The kind that claims
  *   the most triangles wins; one of fewer than three groups is not taken
  *   (two flat strips meeting at an angle fit a cylinder as well as a
- *   fillet does).
+ *   fillet does), and neither is a cylinder of three strips with a middle
+ *   one of another width. A flat strip whose corners happen to lie on the
+ *   surface is not part of it: no facet may stand off the surface by more
+ *   than the others show, and bands of one torus are stepped evenly.
  * 3. Every group left over is a flat region. One of one or two triangles
  *   that meets another leftover group across a smooth edge is counted as a
  *   facet of a surface no kind fitted. Flat regions that touch and lie in
@@ -35,7 +38,8 @@ import { heNext, triCentroid, triNormal, vertexAt, type StlMesh } from './stlMes
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, reject, scale, sub, type V3 } from './stlMath';
 import { fitSurface, type FitSample } from './stlFit';
 import { sameSurface, signedDistance, surfaceNormal, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/internal';
+import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_FACET_SAG_MAX, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS, STL_STEP_SPREAD } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
 
@@ -230,12 +234,33 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
         // taken only where it reads clearly closer or more, else the same wall reads as one kind one time and the
         // other the next.
         if (best?.surface.type === 'cone' && cylinder && cylinder.tris >= best.tris && !(best.rms * STL_RESIDUAL_RATIO < cylinder.rms)) best = cylinder;
-        if (!best || best.groups.length < MIN_CURVED_GROUPS || dominated(best.groups)) continue;
+        if (!best || best.groups.length < MIN_CURVED_GROUPS || dominated(best.groups) || threeUnevenStrips(best.surface, best.groups)) continue;
         const sense = facing(best.surface, best.groups);
         if (!sense) continue;
         const r = regions.length;
         for (const g of best.groups) claimed[g] = r;
         regions.push({ tris: best.groups.flatMap((g) => groups.list[g]), surface: best.surface, sense, facet: false });
+    }
+
+    /**
+     * Whether a cylinder is read from three flat strips, the outer two alike
+     * and the middle one not: their four edges are the corners of an
+     * isosceles trapezoid, which always lie on one circle, so the fit is no
+     * evidence of a curve. A tessellated arc has even strips, or an odd one
+     * at its end.
+     */
+    function threeUnevenStrips(surf: FitSurface, gs: number[]): boolean {
+        if (surf.type !== 'cylinder') return false;
+        const pts = sampleOf(gs).points.map((p) => reject(sub(p, surf.origin), surf.axis));
+        const rows: V3[] = [];
+        for (const p of pts) if (!rows.some((q) => dist(p, q) <= STL_REFIT_REACH * tol)) { rows.push(p); if (rows.length > 4) return false; }
+        if (rows.length !== 4) return false;
+        // Along the arc: from the end farthest from the others' middle, each next the nearest left.
+        const far = rows.map((p) => Math.max(...rows.map((q) => dist(p, q))));
+        const line = [rows.splice(far.indexOf(Math.max(...far)), 1)[0]];
+        while (rows.length) { const last = line[line.length - 1]; rows.sort((p, q) => dist(p, last) - dist(q, last)); line.push(rows.shift()!); }
+        const [a, b, c] = [0, 1, 2].map((k) => dist(line[k], line[k + 1]));
+        return Math.abs(a - c) <= STL_REFIT_REACH * tol && Math.abs(b - (a + c) / 2) > STL_REFIT_REACH * tol;
     }
 
     /**
@@ -335,7 +360,7 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
     function cutsAcross(surf: FitSurface, t: number): boolean {
         for (let k = 0; k < 3; k++) {
             const a = vertexAt(m, m.tri[3 * t + k]), b = vertexAt(m, m.tri[3 * t + (k + 1) % 3]);
-            if (Math.abs(signedDistance(surf, scale(add(a, b), 0.5))) > STL_CHORD_SAG_MAX * dist(a, b) + tol) return true;
+            if (Math.abs(signedDistance(surf, scale(add(a, b), 0.5))) > STL_FACET_SAG_MAX * dist(a, b) + tol) return true;
         }
         return false;
     }
@@ -355,6 +380,21 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
         const sameAxis = (x: { o: V3; a: V3 }, y: { o: V3; a: V3 }) =>
             len(cross(x.a, y.a)) <= STL_TURNED_AXIS_REL && len(reject(sub(y.o, x.o), x.a)) <= STL_TURNED_AXIS_REL * size;
         const vertsOf = (tris: number[]) => uniqueVertices(m, tris);
+        // Whether a triangle spans a wider step round the meridian circle than a curve's facets turn, among steps much
+        // narrower: a flat wall between two chamfers or fillets. The rims of a wall and of two like chamfers beside it
+        // are four rows on one circle whatever their sizes, so the fit is no evidence there. Even wide steps are a
+        // coarsely drawn tube.
+        const unevenSteps = (surf: FitSurface, ax: { o: V3; a: V3 }, tris: number[]): boolean => {
+            const center = (surf as { center: V3 }).center, major = surf.type === 'torus' ? surf.major : 0;
+            const angle = (v: number) => { const d = sub(vertexAt(m, v), center); return libm.atan2(dot(d, ax.a), len(reject(d, ax.a)) - major); };
+            let widest = 0, narrowest = Infinity;
+            for (const t of tris) {
+                const w = [0, 1, 2].map((k) => angle(m.tri[3 * t + k]));
+                const step = Math.max(...w.map((x, k) => { const d = Math.abs(x - w[(k + 1) % 3]); return Math.min(d, 2 * Math.PI - d); }));
+                widest = Math.max(widest, step); narrowest = Math.min(narrowest, step);
+            }
+            return widest <= Math.PI && libm.cos(widest) < STL_SMOOTH_COS && widest > STL_STEP_SPREAD * narrowest;
+        };
         const unionFit = (parts: StlRegion[], ax: { o: V3; a: V3 }): { surface: FitSurface; sense: 1 | -1 } | null => {
             const tris = parts.flatMap((r) => r.tris);
             const pts = vertsOf(tris).map((v) => vertexAt(m, v));
@@ -391,7 +431,7 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
                     const a = vertexAt(m, m.tri[3 * t + k]), b = vertexAt(m, m.tri[3 * t + (k + 1) % 3]);
                     return Math.abs(signedDistance(surf, scale(add(a, b), 0.5))) > STL_CHORD_SAG_MAX * dist(a, b) + tol;
                 }));
-                if (!far) return { surface: surf, sense: sign as 1 | -1 };
+                if (!far && !unevenSteps(surf, ax, tris)) return { surface: surf, sense: sign as 1 | -1 };
             }
             return null;
         };
@@ -497,9 +537,16 @@ export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generat
     // A flat group left over that straddles curved faces (two thin triangles either side of a fillet's tangent edge,
     // nearly in one plane) is shared out triangle by triangle, each to a curved neighbor whose surface holds its
     // corners and that it faces with; only when every triangle finds one, so a real flat face keeps its triangles.
+    // A triangle whose side spans more of the surface than a facet does is a flat wall whose corners happen to lie on
+    // it, unless it stands off it no farther than the region's own triangles do (a scrap of a fine tessellation).
+    const middles = (t: number) => [0, 1, 2].map((k) => scale(add(vertexAt(m, m.tri[3 * t + k]), vertexAt(m, m.tri[3 * t + (k + 1) % 3])), 0.5));
+    // Past its own corners: one standing on a neighbor's chord (`chordal`) is off the surface already.
+    const standsOff = (surf: FitSurface, t: number) => Math.max(...middles(t).map((q) => Math.abs(signedDistance(surf, q))))
+        - Math.max(...[0, 1, 2].map((k) => Math.abs(signedDistance(surf, vertexAt(m, m.tri[3 * t + k])))));
+    const drawnSag = kept.map((r) => r.tris.reduce((s, t) => Math.max(s, standsOff(r.surface, t)), 0));
     const holds = (r: number, t: number) => {
         const R = kept[r];
-        return [0, 1, 2].every((k) => onSurface(R.surface, m.tri[3 * t + k], tol))
+        return [0, 1, 2].every((k) => onSurface(R.surface, m.tri[3 * t + k], tol)) && (!cutsAcross(R.surface, t) || standsOff(R.surface, t) <= drawnSag[r] + tol)
             && R.sense * dot(triNormal(m, t), surfaceNormal(R.surface, triCentroid(m, t))) > 0;
     };
     for (let g = 0; g < nG; g++) {

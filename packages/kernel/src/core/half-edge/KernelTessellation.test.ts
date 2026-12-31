@@ -8,6 +8,7 @@
  * renderer.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { readFileSync } from 'node:fs';
 import { readStepBodies } from '../io/generated-import/stepBodies';
 import { Vector3 } from '../math/linear';
@@ -313,7 +314,8 @@ describe('the journal reader (ADR-120 P4)', () => {
         frame.faces.forEach((f, i) => { if (!frame.reemittedFaces.includes(f.face.id)) expect(f).toBe(first.faces[i]); });
     });
 
-    it('throws when a record changed behind the journal', () => {
+    // The oracle is a self-check: a shipped kernel trusts the journal.
+    it.skipIf(!KERNEL_SELF_CHECKS)('throws when a record changed behind the journal', () => {
         const mesh = boxes(2);
         const t = kernelTessellation(mesh)!;
         t.frame(PLAIN);

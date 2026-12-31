@@ -8,6 +8,7 @@
 import type { MeshHistory } from './commands/MeshHistory';
 import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import { bind, knownModel, meshOf, storeHistory } from './half-edge/ModelTable';
+import { copyOwnTolerances } from './ModelTolerances';
 
 /**
  * A model: any number of solids, sheets, wires and points, in one frame, Z
@@ -48,6 +49,7 @@ export class Model {
         readonly history?: MeshHistory;
     } = {}): Model {
         const copy = meshOf(this).clone();
+        copyOwnTolerances(meshOf(this), copy);
         if (options.history) storeHistory(copy, options.history);
         return modelOf(copy);
     }

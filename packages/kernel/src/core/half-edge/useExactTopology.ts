@@ -29,6 +29,8 @@ import { developerSetting } from '../hostEnvironment';
 
 let linearRel = LINEAR_REL;
 let planarityRel = PLANARITY_REL;
+/** Writes the host made to a tolerance every model reads ({@link hostToleranceWrites}). */
+let hostWrites = 0;
 
 /**
  * Current weld auto-scale multiplier: `toleranceContext.linear = linearRel ×
@@ -53,7 +55,7 @@ export function getPlanarityRel(): number {
  * @internal
  */
 export function setLinearRel(v: number): void {
-    if (Number.isFinite(v) && v > 0) linearRel = v;
+    if (Number.isFinite(v) && v > 0) { linearRel = v; hostWrites++; }
 }
 
 /**
@@ -62,7 +64,38 @@ export function setLinearRel(v: number): void {
  * @internal
  */
 export function setPlanarityRel(v: number): void {
-    if (Number.isFinite(v) && v > 0) planarityRel = v;
+    if (Number.isFinite(v) && v > 0) { planarityRel = v; hostWrites++; }
+}
+
+/**
+ * How many times the host has set a tolerance for every model: a ratio
+ * here, or the weld on `toleranceContext` ({@link noteHostToleranceWrite}).
+ * A model's own tolerances (`ModelTolerances.ts`) hold only until the next
+ * such write, so a host that sets the weld for all its models still does.
+ * @internal
+ */
+export function hostToleranceWrites(): number {
+    return hostWrites;
+}
+
+/**
+ * Count a write the host made to a tolerance every model reads.
+ * @internal
+ */
+export function noteHostToleranceWrite(): void {
+    hostWrites++;
+}
+
+/**
+ * Put both multipliers in force without counting a host write: a model's
+ * own tolerances going in force for one call, and back after it
+ * (`ModelTolerances.ts`). The values were read from the setters, so they
+ * are not checked again.
+ * @internal
+ */
+export function putRels(linear: number, planarity: number): void {
+    linearRel = linear;
+    planarityRel = planarity;
 }
 
 // Seed of the two multipliers from the host's developer settings.

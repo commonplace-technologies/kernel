@@ -203,8 +203,8 @@ export const erase = publicVerb('erase', (ctx: MeshVerbContextImpl, params: Eras
 export type { EraseParams, EraseValue } from './verbs/eraseEntitiesVerb';
 
 /**
- * Replace the edited mesh with its union with another solid: one undoable
- * step, or the Boolean's reason as the error code.
+ * Replace the edited mesh with its union with another solid, or join only its bodies `bodyIds`:
+ * one undoable step, or the Boolean's reason as the error code.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -215,7 +215,7 @@ export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'
 }>('unite', uniteImpl, [{ keys: ['exactOnly'] }]);
 
 /**
- * Replace the edited mesh with itself less another solid.
+ * Replace the edited mesh, or only its bodies `bodyIds`, with itself less another solid or its own `cutterBodyIds`.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -223,10 +223,11 @@ export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'
  */
 export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'subtract'>, {
     /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
-}>('subtract', subtractImpl, [{ keys: ['exactOnly'] }]);
+    /** With `cutterBodyIds`: leave the cutter bodies where they were (default `false`: used up). */ readonly keepCutter?: boolean;
+}>('subtract', subtractImpl, [{ keys: ['exactOnly', 'keepCutter'] }]);
 
 /**
- * Replace the edited mesh with what it shares with another solid.
+ * Replace the edited mesh, or only its bodies `bodyIds`, with what it shares with another solid or they share.
  *
  * @since 2026-Q4
  * @stability experimental

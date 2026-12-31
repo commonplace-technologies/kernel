@@ -20,7 +20,8 @@ import { meshOf } from './ModelTable';
 import type { VerbBecame } from '../verbs/VerbBecame';
 import { meshToJSON } from './HalfEdgeMeshIO';
 import { toleranceContext } from '../ToleranceContext';
-import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './useExactTopology';
+import { getLinearRel, getPlanarityRel, putRels } from './useExactTopology';
+import { withModelTolerances } from '../ModelTolerances';
 
 /**
  * What a mesh document's `format` says.
@@ -301,7 +302,7 @@ export type MeshLoadResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveMesh(model: Model | HalfEdgeMesh): MeshDocument {
-    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: ownCarriers(meshToJSON(meshOf(model))) };
+    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: withModelTolerances(meshOf(model), tolerancesInForce), mesh: ownCarriers(meshToJSON(meshOf(model))) };
 }
 
 /**
@@ -341,9 +342,11 @@ function applyTolerances(saved: unknown, override: MeshLoadOptions['tolerances']
     const o: Record<string, unknown> = override ?? {};
     const pick = (key: keyof MeshTolerances) => positive(o[key]) ?? positive(s[key]);
     const weld = pick('weld'), linearRatio = pick('linearRatio'), planarityRatio = pick('planarityRatio');
-    if (linearRatio !== undefined) setLinearRel(linearRatio);
-    if (planarityRatio !== undefined) setPlanarityRel(planarityRatio);
-    if (weld !== undefined) toleranceContext.update({ linearTolerance: weld });
+    // Put in force without counting a host write: a load sets this
+    // model's tolerances, not every model's (`ModelTolerances.ts`), so
+    // another model's own stay its own.
+    putRels(linearRatio ?? getLinearRel(), planarityRatio ?? getPlanarityRel());
+    if (weld !== undefined) toleranceContext.putWeldSettings({ weld, set: true, operandRatio: null });
 }
 
 function isPayload(x: unknown): x is MeshDocument['mesh'] {

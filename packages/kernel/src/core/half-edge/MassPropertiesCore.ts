@@ -14,6 +14,9 @@ type MassPropertiesModule = typeof import('./MassProperties');
 
 let loaded: MassPropertiesModule | null = null;
 
+/** The part behind {@link loadMassProperties}. */
+const massPropertiesPart = kernelPart('mass-properties', () => import('./MassProperties').then((m) => (loaded = m)));
+
 /**
  * Load (once) the mass-properties module: until it has loaded,
  * `kernelQuery(mesh).massProperties()` reads `null` (and starts the load).
@@ -23,7 +26,9 @@ let loaded: MassPropertiesModule | null = null;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const loadMassProperties = kernelPart('mass-properties', () => import('./MassProperties').then((m) => (loaded = m)));
+export function loadMassProperties(): Promise<void> {
+    return massPropertiesPart().then(() => undefined);
+}
 
 /**
  * The mass properties (see `MassProperties.computeMassProperties`), or

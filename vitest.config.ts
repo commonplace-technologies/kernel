@@ -7,7 +7,8 @@ import { DurationSequencer } from './config/vitestSequencer';
 // shadow copies, replay checks, rethrown errors, and the postcondition gate
 // off by default. Only this suite turns them on; an application's own tests
 // get the kernel it ships. `CPT_KERNEL_SELF_CHECK=0 npx vitest run …` runs a
-// file against the shipped behavior. Set here, in the parent, so every
+// file against the shipped behavior; the nightly shipped-settings workflow
+// runs the whole suite so (.github/workflows/shipped-settings.yml). Set here, in the parent, so every
 // worker inherits it before any module loads.
 process.env.CPT_KERNEL_SELF_CHECK ??= '1';
 
