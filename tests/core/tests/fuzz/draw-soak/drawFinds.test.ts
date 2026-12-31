@@ -230,7 +230,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     },
     {
         name: "a square through a point where a standing sheet and loose lines have corners of their own",
-        faces: 10,
+        faces: 12,
         steps: [
             { op: 'lines', points: [[4, 0, 0], [4, 4, -3]] },
             { op: 'lines', points: [[4, 0, 0], [5, 0.5, 0], [7.9, 2.7, 3], [4, 0, 0]] },
@@ -365,7 +365,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     },
     {
         name: "a line that closes a loop with one piece and ends open with the next",
-        faces: 5,
+        faces: 7,
         steps: [
             { op: 'lines', points: [[3, 4, 0], [3, 5, 2]] },
             { op: 'lines', points: [[3, 4, 0], [4, 4, 0], [4, 4, -1], [3, 4, -1], [3, 4, 0]] },
@@ -546,7 +546,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     },
     {
         name: "a square across the edge of an upright triangle, closed by one line",
-        faces: 6,
+        faces: 7,
         steps: [
             { op: 'lines', points: [[3, -1, 0], [5, 1, 0], [5, 1, 3], [3, -1, 3], [3, -1, 0]] },
             { op: 'lines', points: [[3, 3, 0], [7, 7, 0], [6, 6, -2], [3, 3, 0]] },
@@ -633,7 +633,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     },
     {
         name: "a line through the tip of a foot that a face beside it lies over",
-        faces: 21,
+        faces: 22,
         steps: [
             { op: 'lines', points: [[1, 0, 0], [1, 4, 0]] },
             { op: 'arc', start: [1, 4, 0], through: [1, 2, -2], end: [1, 0, 0] },

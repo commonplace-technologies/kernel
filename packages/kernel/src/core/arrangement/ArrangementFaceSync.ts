@@ -115,12 +115,13 @@ import { curvedArrangementReady } from './Curve2D';
 import { makeBezierEdgeWithCrossings } from '../half-edge/BezierCrossings';
 import type { BezierKindCurve } from '../half-edge/CurvedEdgeGeometry';
 import { edgeStoresRadialRing, facesAroundEdge, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
-import { buildPlaneFrame, faceContainsInFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
+import { buildPlaneFrame, faceContainsInFrame, findSeedFace, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
 import { enclosingFaceCandidates } from '../half-edge/FaceBoxIndex';
 import { facesWithForeignLoopMember, facesWithForeignLoopMemberScan } from '../half-edge/ForeignLoopMembers';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
+import { intersectLineArc } from '../math/ArcMath';
 import { planeTolerance, type Adoption } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
@@ -228,7 +229,10 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // coplanar face cluster on a solid routes through the same D4
     // sync against the cluster's plane arrangement. `null` → not
     // this substrate's case → legacy path unchanged.
-    const clusterRouted = tryClusterDraw(mesh, v1, v2);
+    // Not where it would cross an arc off the cluster's plane (as below).
+    const pierced = arcsCrossedInside(mesh, v1, v2);
+    const pastArc = pierced.length > 0 && crossesArcOff(pierced, seedNormal(mesh, v1, v2));
+    const clusterRouted = pastArc ? null : tryClusterDraw(mesh, v1, v2);
     if (clusterRouted !== null) return clusterRouted;
     // ADR-080 Phase 3 ("every plane", decision 2026-10-17): a
     // draw among wires in another plane — a wall drawn edge by edge —
@@ -276,7 +280,7 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // `closingSheet`, the lid kept.
     const besideLids = tryArrangementDraw(mesh, v1, v2, SKETCH_FRAME, false, 'besideLids') ?? tryWirePlaneDraw(mesh, v1, v2, 'besideLids');
     if (besideLids !== null) return besideLids;
-    const inFace = tryFaceDraw(mesh, v1, v2);
+    const inFace = pastArc ? null : tryFaceDraw(mesh, v1, v2);
     if (inFace !== null) return inFace;
     session.plainDraws++;
     return plainRoute.draw(mesh, v1, v2, session);
@@ -779,7 +783,11 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
         frames.push(uprightPlaneThrough(v1.position, v2.position));
     }
     const viable: Array<{ frame: PlaneFrame; entangled: boolean; rank: number }> = [];
+    const pierced = arcsCrossedInside(mesh, v1, v2);
     for (const frame of frames) {
+        // An arc the segment crosses between corners, off this plane: the
+        // plane's sync would draw the segment past it with no corner there.
+        if (crossesArcOff(pierced, frame.normal)) continue;
         // A loop drawn on a face out of the plane (a window on a curved
         // wall) is that face's hole, which the plane's arrangement cannot
         // see: the plain line nests it (ADR-006 H2). A segment with one
@@ -817,6 +825,34 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
         if (flipped !== null) return flipped;
     }
     return null;
+}
+
+/** The arcs the segment `v1 v2` crosses in their own plane, away from its ends and theirs. */
+function arcsCrossedInside(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): ArcCurve[] {
+    const tol = activeWeldTolerance();
+    const { min, max } = boxAround([v1.position, v2.position], tol);
+    const out: ArcCurve[] = [];
+    for (const h of halfEdgesNearBox(mesh, min, max) ?? mesh.halfEdges.values()) {
+        if (h.curve.type !== 'arc' || out.includes(h.curve)) continue;
+        const arc = h.curve;
+        if ([v1, v2].some((v) => Math.abs(v.position.clone().sub(arc.center).dot(arc.normal)) > tol)) continue;
+        const ends = [v1, v2, h.vertex, h.twin!.vertex].map((v) => v.position);
+        const hits = intersectLineArc(v1.position, v2.position, arc, undefined, tol);
+        if (hits.some((x) => x.tLine > 0 && x.tLine < 1 && ends.every((e) => e.distanceTo(x.point) > tol))) out.push(arc);
+    }
+    return out;
+}
+
+/** Whether one of the arcs `pierced` lies off the plane with normal `n`. */
+function crossesArcOff(pierced: readonly ArcCurve[], n: Vector3 | null): boolean {
+    return n !== null && pierced.some((c) => Math.abs(c.normal.dot(n)) < 1 - TANGENT_PARALLELISM);
+}
+
+/** The normal of the flat face the cluster route would seed from, if any. */
+function seedNormal(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Vector3 | null {
+    const tol = planeTolerance(mesh, [v1.position, v2.position]);
+    const seed = tol > 0 ? findSeedFace(mesh, v1.position, v2.position, tol, undefined, [v1, v2]) : null;
+    return seed ? flatFaceNormal(mesh, seed) : null;
 }
 
 /** Whether some flat face has `v1` and `v2` on its boundary and the segment between them in it. */

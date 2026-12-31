@@ -300,8 +300,11 @@ export function gatherLines(mesh: HalfEdgeMesh, ctx: Adoption, loop: readonly Ha
     return settle.length > 0 ? (how) => { for (const one of settle.reverse()) one(how); } : null;
 }
 
-/** Move the loose lines `inPlane` at `from` to `to`, a vertex at the same point; `null` moves every edge, the two made one. */
-function moveLines(mesh: HalfEdgeMesh, from: Vertex, to: Vertex, inPlane: ((p: Vertex) => boolean) | null, bound: number): ((keep: boolean) => void) | null {
+/**
+ * Move the loose lines `inPlane` at `from` to `to`, a vertex at the same point; `null` moves every edge, the two made one.
+ * @internal
+ */
+export function moveLines(mesh: HalfEdgeMesh, from: Vertex, to: Vertex, inPlane: ((p: Vertex) => boolean) | null, bound: number): ((keep: boolean) => void) | null {
     const fans = collectVertexFans(from, bound, 'moveLines');
     const there = collectVertexFans(to, bound, 'moveLines');
     const has = new Set(there.flat().map((x) => x.vertex));
