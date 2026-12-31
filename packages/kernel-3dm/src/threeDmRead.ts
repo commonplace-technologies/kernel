@@ -17,7 +17,7 @@ import {
     type BuiltDefinition, type LedgerEntry, type LengthUnit, type ReadControl, type Refusal,
     type StepBody, type StepBodyPlacement,
 } from '@commonplace-technologies/kernel/step-support';
-import { readThreeDm, type ThreeDmCounts, type ThreeDmRead } from './rhino3dmReader';
+import { ThreeDmDamaged, ThreeDmTooLarge, readThreeDm, type ThreeDmCounts, type ThreeDmRead } from './rhino3dmReader';
 
 /**
 
@@ -65,7 +65,7 @@ export type ThreeDmReadResult =
         /** The file was not read. */
         readonly ok: false;
         /** Why: its code and the sentence a host may show. */
-        readonly error: Refusal<'unreadable' | 'rejected'>;
+        readonly error: Refusal<'unreadable' | 'rejected' | 'too-large'>;
         /** The import ledger up to where reading stopped. */
         readonly ledger: readonly LedgerEntry[];
     };
@@ -95,6 +95,8 @@ export async function readThreeDmBodies(bytes: Uint8Array, control?: ThreeDmRead
     try {
         read = await readThreeDm(bytes);
     } catch (e) {
+        if (e instanceof ThreeDmDamaged) return { ok: false, ...refusalFields('unreadable', sentences(say('unreadable#3dm-damaged', { at: e.at }))), ledger: [] };
+        if (e instanceof ThreeDmTooLarge) return { ok: false, ...refusalFields('too-large', sentences(say('too-large#3dm-memory', { megabytes: Math.round(e.cap / 2 ** 20) }))), ledger: [] };
         const why = e instanceof Error ? e.message.split('\n')[0] : String(e);
         return { ok: false, ...refusalFields('unreadable', sentences(say('unreadable#3dm-unparsed', { why }))), ledger: [] };
     }

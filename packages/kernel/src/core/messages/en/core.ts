@@ -155,6 +155,14 @@ export const CORE_EN = {
     // Mesh readers' bad input.
     'unreadable#stl-no-area': { message: 'The STL file holds no triangles with area.' },
     'unreadable#3dm-not-3dm': { message: 'The file is not a Rhino .3dm file: it does not start with "3D Geometry File Format".' },
+    'unreadable#3dm-damaged': {
+        message: 'The .3dm file is damaged: near byte {$at}, a part of it runs past the end of the part that holds it.',
+        params: { at: 'number' },
+    },
+    'too-large#3dm-memory': {
+        message: 'Reading this .3dm file would take more than {$megabytes} MB of memory.',
+        params: { megabytes: 'number' },
+    },
     'unreadable#3dm-unparsed': {
         message: 'rhino3dm could not read the file: {$why}',
         note: 'why: rhino3dm\'s own words, in English.',
