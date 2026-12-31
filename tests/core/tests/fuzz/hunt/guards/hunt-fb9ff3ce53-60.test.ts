@@ -3,6 +3,8 @@
 // Refused in the moved frame: a box side cut a cone loft along a circle ending on the box edge,
 // which grazes the cone; the cut was sliced at a point that was already a node of its trace, and
 // the node kept twice made the curve stand still there, so the two parts ended the cut 3e-5 apart.
+// The case ends at the subtract that failed: the union after it took two minutes (its moved copy is slow to measure)
+// and is not part of the fault.
 import { it } from 'vitest';
 import { expectCleanReplay } from '../guard';
 
@@ -80,43 +82,6 @@ const CASE: unknown = {
             "kind": "subtract",
             "a": 38,
             "b": 50
-        },
-        {
-            "op": "push",
-            "face": 95,
-            "steps": 4,
-            "reach": 1
-        },
-        {
-            "op": "combine",
-            "kind": "unite",
-            "a": 44,
-            "b": 55
-        },
-        {
-            "op": "box",
-            "root": true,
-            "at": [
-                4,
-                6,
-                3
-            ],
-            "size": [
-                5,
-                4,
-                2
-            ],
-            "turn": 0,
-            "jitter": 4
-        },
-        {
-            "op": "net",
-            "size": [
-                5,
-                2,
-                6
-            ],
-            "turn": 1
         }
     ]
 };
