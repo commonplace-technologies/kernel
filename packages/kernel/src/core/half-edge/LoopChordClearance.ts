@@ -1,5 +1,5 @@
 /**
- * Chord caps for the curved edges of a flat face with holes.
+ * Chord caps for the curved edges of a flat face.
  *
  * `halfEdgeToMeshGL` fills a flat holed face with earcut over its loops'
  * chords. A loop that runs closer to another loop of the same face than
@@ -11,8 +11,12 @@
  * STL.
  *
  * {@link loopChordCaps} finds the curved edges whose chords, at the
- * converter's deviation, cross a chord of another loop of the same flat
- * face, and halves their deviation until none does. The converter samples
+ * converter's deviation, cross another of the same flat
+ * face, and halves their deviation until none does. An outline runs that
+ * close to itself too: a push that cuts the same disc open from its outer
+ * circle to its hole joins both into one loop. A loop that still crosses
+ * itself at the finest is not its chords' doing, and gets no cap for it.
+ * The converter samples
  * those edges at the capped deviation everywhere it decides a count (the
  * ruled neighbor's grid included), so both faces on the edge still
  * share every sample. A face whose loops do not come that close gets no
@@ -38,7 +42,7 @@ interface LoopSegs {
 /**
  * The deviation caps for `faces`' curved loop edges: half-edge id (both
  * halves of each capped edge) → the deviation to sample it at. Only flat
- * faces with at least one hole are read; `devOf` is the deviation the
+ * faces {@link mayRunClose} says so of are read; `devOf` is the deviation the
  * converter would use for an edge.
  * @internal
  */
@@ -49,27 +53,40 @@ export function loopChordCaps(
 ): Map<string, number> {
     const out = new Map<string, number>();
     for (const face of faces) {
-        if (face.surface.kind !== 'planar' || face.innerLoops.length === 0) continue;
+        if (!mayRunClose(mesh, face)) continue;
         const loops = [mesh.getFaceHalfEdges(face), ...face.innerLoops.map((_, li) => mesh.getFaceHalfEdges(face, li))];
         const cap = new Map<HalfEdge, number>();
         for (const loop of loops) for (const he of loop) if (he.curve.type !== 'line') cap.set(he, devOf(he));
         if (cap.size === 0) continue;
-        let axis = -1;
+        let axis = -1, itself = new Set<HalfEdge>();
         for (let round = 0; round <= MAX_HALVINGS; round++) {
             const pts = loops.map((loop) => loopPoints(loop, cap, mesh));
             if (axis < 0) axis = dropAxis(pts[0]);
             const segs = pts.map((p) => toSegs(p, axis));
             const crossing = crossingEdges(segs);
-            if (crossing.size === 0 || round === MAX_HALVINGS) break;
-            for (const he of crossing) cap.set(he, cap.get(he)! / 2);
+            itself = new Set(segs.flatMap((s) => [...crossingItself(s)]).filter((he) => !crossing.has(he)));
+            if (crossing.size + itself.size === 0 || round === MAX_HALVINGS) break;
+            for (const he of [...crossing, ...itself]) cap.set(he, cap.get(he)! / 2);
         }
         for (const [he, d] of cap) {
-            if (!(d < devOf(he))) continue;
+            if (!(d < devOf(he)) || itself.has(he)) continue;
             out.set(he.id, d);
             if (he.twin) out.set(he.twin.id, d);
         }
     }
     return out;
+}
+
+/**
+ * Whether the chords of `face`'s loops may cross: a flat face with a hole, or
+ * with a curved edge among three or more (two make a lens, which its chords keep).
+ * @internal
+ */
+export function mayRunClose(mesh: HalfEdgeMesh, face: Face): boolean {
+    if (face.surface.kind !== 'planar') return false;
+    if (face.innerLoops.length > 0) return true;
+    const outer = mesh.getFaceHalfEdges(face);
+    return outer.length > 2 && outer.some((he) => he.curve.type !== 'line');
 }
 
 /** A loop's points as the converter would sample it: each curved edge at its capped count. */
@@ -141,6 +158,25 @@ function crossingEdges(loops: readonly LoopSegs[]): Set<HalfEdge> {
                     if (ob) out.add(ob);
                 }
             }
+        }
+    }
+    return out;
+}
+
+/** The curved edges with a chord that properly crosses another of its own loop. */
+function crossingItself({ xy, owner }: LoopSegs): Set<HalfEdge> {
+    const out = new Set<HalfEdge>();
+    const lo = (a: number, k: 0 | 1) => Math.min(xy[4 * a + k], xy[4 * a + 2 + k]), hi = (a: number, k: 0 | 1) => Math.max(xy[4 * a + k], xy[4 * a + 2 + k]);
+    // By their least x: a chord meets only those that begin before it ends.
+    const order = owner.map((_, a) => a).sort((a, b) => lo(a, 0) - lo(b, 0));
+    for (let i = 0; i < order.length; i++) {
+        const a = order[i], end = hi(a, 0), y0 = lo(a, 1), y1 = hi(a, 1);
+        for (let j = i + 1; j < order.length && lo(order[j], 0) <= end; j++) {
+            const b = order[j], [oa, ob] = [owner[a], owner[b]];
+            if ((!oa && !ob) || lo(b, 1) > y1 || hi(b, 1) < y0) continue;
+            if (!properlyCross(xy[4 * a], xy[4 * a + 1], xy[4 * a + 2], xy[4 * a + 3], xy[4 * b], xy[4 * b + 1], xy[4 * b + 2], xy[4 * b + 3])) continue;
+            if (oa) out.add(oa);
+            if (ob) out.add(ob);
         }
     }
     return out;
