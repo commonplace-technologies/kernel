@@ -53,6 +53,11 @@ const move = fc.record({
     // One in eight a scale, which Move refuses (`not-rigid`).
     scale: fc.nat({ max: 7 }).map((n) => n === 7),
 });
+const mirrorStep = fc.record({
+    op: fc.constant('mirror' as const), solid: index, axis: fc.nat({ max: 3 }),
+    by: fc.tuple(fc.integer({ min: -4, max: 4 }), fc.integer({ min: -4, max: 4 }), fc.integer({ min: -4, max: 4 })),
+    copy: fc.boolean(), gap: fc.nat({ max: 2 }),
+});
 const offset = fc.record({
     op: fc.constant('offset' as const), mode: fc.constantFrom('move' as const, 'wall' as const, 'inset' as const),
     face: fc.nat({ max: 512 }), steps: fc.integer({ min: -6, max: 6 }), reach: fc.nat({ max: 3 }),
@@ -85,6 +90,7 @@ const arbVerbStep: fc.Arbitrary<VerbStep> = fc.oneof(
     { weight: 1, arbitrary: loftStep },
     { weight: 6, arbitrary: combine },
     { weight: 1, arbitrary: move },
+    { weight: 1, arbitrary: mirrorStep },
     { weight: 5, arbitrary: push },
     { weight: 2, arbitrary: offset },
     { weight: 1, arbitrary: skinStep },

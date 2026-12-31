@@ -54,6 +54,7 @@ const docText = (decl) => jsDocOf(decl).filter(ts.isJSDoc).map((d) => (typeof d.
  *   functions every callable a host reaches: { name, params: [{ name, type, boolean, optional }], returns, async }
  *   fields    every property of every reachable type of ours: { owner, name, type, readonly, mutableArray, number, string, boolean, documented, doc }
  *   unions    every union of two or more object types a host reaches: { name, members, discriminated }
+ *   firstUse  every ```ts block of the first-use guides (FIRST_USE_GUIDES): { file, line, code }
  */
 export function collect(root) {
     // Members the published types no longer declare (deprecations.json `stripped`): class → the members it keeps.
@@ -236,5 +237,20 @@ export function collect(root) {
             if (sym.flags & ts.SymbolFlags.Type && !(sym.flags & ts.SymbolFlags.Class)) walk(checker.getDeclaredTypeOfSymbol(sym), exp.name);
         }
     }
-    return { entries, names, functions: [...functions.values()], fields: [...fields.values()], unions: [...unions.values()] };
+    return { entries, names, functions: [...functions.values()], fields: [...fields.values()], unions: [...unions.values()], firstUse: firstUseBlocks(root) };
+}
+
+/** The guides a developer reads first: their examples are what a first use looks like. */
+export const FIRST_USE_GUIDES = ['packages/kernel/README.md', 'docs/kernel/VERBS.md'];
+
+/** Every ```ts block of the first-use guides that exist at `root`, with the line it starts on. */
+function firstUseBlocks(root) {
+    const out = [];
+    for (const file of FIRST_USE_GUIDES) {
+        const path = join(root, file);
+        if (!existsSync(path)) continue;
+        const text = readFileSync(path, 'utf8');
+        for (const m of text.matchAll(/```ts\n([\s\S]*?)```/g)) out.push({ file, line: text.slice(0, m.index).split('\n').length + 1, code: m[1] });
+    }
+    return out;
 }
