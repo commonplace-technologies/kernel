@@ -684,15 +684,15 @@ function deltaOf(command: Command): MeshDelta | null {
  */
 export function runMeshVerb<T, C extends string = string, P = undefined>(
     ctx: VerbHost,
-    spec: Omit<VerbSpec<T, C, P>, 'body' | 'mesh'> & { mesh: HalfEdgeMesh; mutate: (mesh: HalfEdgeMesh, checked: P) => T },
+    spec: Omit<VerbSpec<T, C, P>, 'body' | 'mesh'> & { mesh: HalfEdgeMesh; mutate: (mesh: HalfEdgeMesh, checked: P, notify: (n: VerbNotice) => void) => T },
     run: VerbRunOptions = {},
 ): Promise<VerbResult<T, C | GeneralRefusalCode>> {
     const { mutate, ...rest } = spec;
     return runVerb<T, C, P>(ctx, {
         ...rest,
-        body: (_notify, checked) => {
+        body: (notify, checked) => {
             let value: T | undefined;
-            const committed = ctx.commandManager.execute(new SnapshotCommand(spec.mesh, () => { value = mutate(spec.mesh, checked); }, spec.name));
+            const committed = ctx.commandManager.execute(new SnapshotCommand(spec.mesh, () => { value = mutate(spec.mesh, checked, notify); }, spec.name));
             return { committed, value };
         },
     }, run);
