@@ -56,8 +56,8 @@ describe('validator rules 32 and 36 before they load', () => {
             const r = validate(modelOf(box()));
             expect(r.problems).toEqual([]);
             expect(r.unchecked).toEqual([
-                'Pinched faces were not checked: that check is still loading.',
-                'Faces lying on each other in one shell were not checked: that check is still loading.',
+                'Pinched faces were not checked because that check had not loaded. Await loadKernel(), then call validate() again.',
+                'Faces lying on each other in one shell were not checked because that check had not loaded. Await loadKernel(), then call validate() again.',
             ]);
             expect(r.ok).toBe(false);
         });

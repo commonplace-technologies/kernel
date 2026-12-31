@@ -122,7 +122,7 @@ export const MESSAGES_EN = {
         params: { verb: 'text' },
     },
     'validate.unchecked': {
-        message: '.input {$rule :string} .match $rule 32 {{Pinched faces were not checked: that check is still loading.}} * {{Faces lying on each other in one shell were not checked: that check is still loading.}}',
+        message: '.input {$rule :string} .match $rule 32 {{Pinched faces were not checked because that check had not loaded. Await loadKernel(), then call validate() again.}} * {{Faces lying on each other in one shell were not checked because that check had not loaded. Await loadKernel(), then call validate() again.}}',
         note: 'validate() lists it under unchecked. rule: 32 (a face whose loop passes through a corner twice) or 36 (coincident faces).',
         params: { rule: 'text' },
     },

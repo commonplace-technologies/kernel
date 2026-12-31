@@ -254,7 +254,7 @@ refusals.
 
 - `validate(model, { expectClosed: true })`: the validator's rules, with
   the entity each problem is on, and under `unchecked` any check that
-  did not run because it is still loading (none after `loadKernel()`).
+  did not run because it had not loaded (none after `loadKernel()`).
 - `query(model).massProperties()`: area, volume, centroid and inertia,
   integrated on the faces' own surfaces.
 - `query(model).bodies()`: each connected solid, sheet or wire, with its

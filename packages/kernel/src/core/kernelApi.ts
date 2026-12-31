@@ -872,7 +872,7 @@ export function validate(model: Model, options: {
     readonly ok: boolean;
     /** What the checks found; empty when `ok`. */
     readonly problems: readonly ValidationProblem[];
-    /** The checks that did not run because they are still loading, a sentence each; none after `loadKernel()`. */
+    /** The checks that did not run because they had not loaded, a sentence each; none after `loadKernel()`. */
     readonly unchecked: readonly string[];
 } {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
