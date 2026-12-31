@@ -101,16 +101,24 @@ parameter resolutions, the zero-vector length, the face-planarity band,
 the tangent-parallelism angle, the curve-split inset and the defaults of
 `toleranceContext`.
 
-Two multipliers can be tuned at run time:
+Each model has its own tolerances: its weld and two ratios. Set and read
+them on the model:
 
 ```ts
-import { KERNEL_TOLERANCES, configureTolerances, toleranceSettings } from '@commonplace-technologies/kernel/core';
+import { KERNEL_TOLERANCES, Model, configureTolerances, toleranceSettings } from '@commonplace-technologies/kernel/core';
 
-configureTolerances({ linearRatio: 2e-6 }); // { linearRatio: 2e-6, planarityRatio: 0.01 }
-toleranceSettings();                         // the same
-configureTolerances(KERNEL_TOLERANCES);      // back to the defaults
+const model = new Model();
+configureTolerances(model, { weld: 0.0004, linearRatio: 2e-6 }); // { weld: 0.0004, linearRatio: 2e-6, planarityRatio: 0.01 }
+toleranceSettings(model);                                         // the same
+configureTolerances(model, KERNEL_TOLERANCES);                    // the ratios back to their defaults
 ```
 
-A value that is not a finite positive number is ignored. A change applies
-to the next edit; it does not re-weld or re-check the model. Every other
-tolerance is the kernel's and is not configurable.
+Other models keep theirs. A value that is not a finite positive number is
+ignored. A change applies to the model's next edit; it does not re-weld
+or re-check the model. Every other tolerance is the kernel's and is not
+configurable.
+
+The forms without a model (`configureTolerances(settings)`,
+`toleranceSettings()`) and the weld on `toleranceContext` are
+deprecated. They set every model, those with tolerances of their own
+included, and a new model reads them until it is given its own.
