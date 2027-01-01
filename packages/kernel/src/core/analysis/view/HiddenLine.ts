@@ -50,7 +50,7 @@ import { pointOnEllipseAtAngle, pointToEllipseAngle } from '../../math/EllipseMa
 import type { Face } from '../../half-edge/HalfEdgeMesh';
 
 import { cutPlaneDepth, rangeRuns, type CutConvention } from './CutConventions';
-import { type Silhouette, type VisibilityPiece, type VisibilityTester } from './HiddenLineTypes';
+import { type Silhouette, type VisibilityPiece, type VisibilityTester, type VisibilityUnchecked } from './HiddenLineTypes';
 import { ParamFace, PlanarCurvedFace } from './HiddenLineCurved';
 import { RailPairFace, type CurvedOccluder, type SilhouettePolyline } from './HiddenLineRailFace';
 import { FootprintGrid, Occluders, faceLoops, keepConstraints, keptPieces, meshTriangles, type Keep, type FramePoint, type MeshTriangles, type PolyVertex } from './HiddenLineOccluders';
@@ -110,7 +110,8 @@ export function buildVisibilityTester(
     const keepCut = keepConstraints(cut);
     const keepUncut = keepConstraints({ kind: 'range', cutAt: Infinity, near: null, far: null });
 
-    for (const item of items) {
+    const unchecked: VisibilityUnchecked = { items: [], faces: [] };
+    items.forEach((item, index) => {
         const inScope = !scoped || (item.path ?? []).length >= scope.length
             && scope.every((id, i) => (item.path ?? [])[i] === id);
         const itemCut = inScope ? cut : uncut;
@@ -120,7 +121,10 @@ export function buildVisibilityTester(
             tri = meshTriangles(item.mesh);
             triangulated.set(item.mesh, tri);
         }
-        if (!tri) continue;
+        if (!tri) {
+            unchecked.items.push(index); // it occludes nothing
+            return;
+        }
         const local = tri.positions;
         const e = item.worldMatrix.elements;
         const framePts: FramePoint[] = [];
@@ -165,6 +169,7 @@ export function buildVisibilityTester(
                     } catch {
                         occ = null; // not evaluable: its triangles decide
                     }
+                    if (!occ) unchecked.faces.push({ item: index, faceId: face.id });
                     o = occ ? owners.push({ occ, keep }) - 1 : -1;
                     ownerOf.set(f, o);
                     if (o >= 0 && occ instanceof ParamFace) {
@@ -202,7 +207,7 @@ export function buildVisibilityTester(
                 grow,
             });
         }
-    }
+    });
 
     const extent = Number.isFinite(hi - lo) ? Math.max(hi - lo, 1) : 1;
     const eps = REL_EPS * extent;
@@ -292,7 +297,7 @@ export function buildVisibilityTester(
         return out;
     };
 
-    return makeTester(occ, frame, eps, ownerCovers, silhouettes);
+    return Object.assign(makeTester(occ, frame, eps, ownerCovers, silhouettes), { unchecked });
 }
 
 /**
@@ -392,7 +397,7 @@ function makeTester(
     eps: number,
     ownerCovers: (owner: number, p: Vector3, tolerant: boolean) => boolean,
     silhouettes: (item: ProjectableMeshItem) => Silhouette[],
-): VisibilityTester {
+): Omit<VisibilityTester, 'unchecked'> {
     const grid = new FootprintGrid(occ);
     const c = occ.coords;
     const cand: number[] = [];
