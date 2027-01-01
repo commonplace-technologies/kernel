@@ -21,6 +21,9 @@ interface Saved {
 }
 interface Manifest { readonly version: string; readonly models: Record<string, Saved> }
 
+/** The scenarios every release folder holds (`scripts/release-models/make.mjs`). */
+const SCENARIOS = ['box', 'circle', 'curve', 'curved-panel', 'cylinder', 'box-minus-cylinder', 'folded-sheet', 'revolved', 'rounded-box', 'two-boxes-united'].sort();
+
 const RELEASES = readdirSync(DIR).filter((d) => /^\d+\.\d+\.\d+$/.test(d))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map((d) => JSON.parse(readFileSync(join(DIR, d, 'manifest.json'), 'utf8')) as Manifest);
@@ -37,8 +40,7 @@ beforeAll(async () => { await loadKernel(); });
 describe('release models', () => {
     it('has a folder for each release, each built from the same scenarios', () => {
         expect(RELEASES.map((r) => r.version)).toContain('0.1.1');
-        const names = Object.keys(RELEASES[RELEASES.length - 1].models).sort();
-        for (const r of RELEASES) expect(Object.keys(r.models).sort(), r.version).toEqual(names);
+        for (const r of RELEASES) expect(Object.keys(r.models).sort(), r.version).toEqual(SCENARIOS);
     });
 
     for (const release of RELEASES) {
@@ -51,13 +53,16 @@ describe('release models', () => {
                     expect(validate(model).problems.length).toBeLessThanOrEqual(saved.problems ?? 0);
                     expect(counts(model)).toEqual(saved.counts);
                     expect(isMeshClosed(model)).toBe(saved.closed);
-                    if (saved.closed && saved.volume != null) {
-                        expect(Math.abs(computeSignedVolume(model) - saved.volume)).toBeLessThanOrEqual(1e-9 * Math.max(1, Math.abs(saved.volume)));
-                    }
+                    const sameVolume = (m: Model) => {
+                        if (saved.closed && saved.volume != null) expect(Math.abs(computeSignedVolume(m) - saved.volume)).toBeLessThanOrEqual(1e-9 * Math.abs(saved.volume));
+                    };
+                    sameVolume(model);
                     // Saved again with today's kernel, it loads to the same model.
                     const again = load(JSON.parse(JSON.stringify(saveModel(model))));
                     expect(counts(again)).toEqual(saved.counts);
                     expect(validate(again).problems.length).toBeLessThanOrEqual(saved.problems ?? 0);
+                    expect(isMeshClosed(again)).toBe(saved.closed);
+                    sameVolume(again);
                 });
             }
         });
