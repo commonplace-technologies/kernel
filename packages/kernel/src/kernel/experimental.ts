@@ -110,7 +110,8 @@ export { foldMechanism } from '../core/foldApi';
 export type { FoldClosureLoop, FoldMechanism, FoldMechanismCrease, FoldMechanismOptions } from '../core/foldApi';
 export { section } from '../core/sectionApi';
 export type { Section, SectionFrame, SectionLoop, SectionOptions, SectionPiece, SectionPlane, SectionRegion, SectionStrip, SectionTrace } from '../core/sectionApi';
-export { paperPagesPdf, viewDrawing, viewStyles } from '../core/viewApi';
+export { paperPagesPdf, view, viewDrawing, viewStyles } from '../core/viewApi';
+export type { View, ViewFrame, ViewLine, ViewLineBase, ViewOptions, ViewUnchecked, VisibleFace } from '../core/viewApi';
 // Earlier spellings of the paper writers, deprecated (scripts/kernel/deprecations.json).
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';
 export { annotate } from '../core/kernelAnnotate';

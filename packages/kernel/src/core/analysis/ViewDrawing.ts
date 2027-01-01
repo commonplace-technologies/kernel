@@ -33,12 +33,12 @@
  */
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelTessellation, type TessellationFrame } from '../half-edge/KernelTessellation';
-import { Arrangement2D, interiorPoint, type Cell } from '../arrangement/Arrangement2D';
+import { Arrangement2D } from '../arrangement/Arrangement2D';
 import type { PageDrawing, PageFill, PageLine, PagePen, PaperLayer } from './PaperCraft';
 import { pageEllipse, type PageCurve, type PagePoint } from './PageCurves';
 import type { Point3 } from '../half-edge/KernelQuery';
 import type { Point2 } from './Unfolding';
-import { FrontGrid, Placement, poleOfInaccessibility, viewBasis, viewDot, type ViewVec } from './ViewGeometry';
+import { FrontGrid, Placement, dissolve, poleOfInaccessibility, viewBasis, viewDot, type KeyAt, type ViewVec } from './ViewGeometry';
 import { silhouetteRulings } from './ViewSilhouette';
 import { dashedPattern, endFlare, PAPER_FACE_FLOOR, VIEW_STYLES, wobbleLine, type ViewStyle, type ViewStyleName } from './ViewStyles';
 import { hypot2, hypot3 } from '../math/hypot';
@@ -792,62 +792,4 @@ function exactCurve(
     if (p0[0] === pn[0] && p0[1] === pn[1] && Math.abs(Math.abs(sweepAngle) - 2 * Math.PI) < Math.PI) sweepAngle = Math.sign(sweepAngle || 1) * 2 * Math.PI;
     const curve: PageCurve = pageEllipse(cp, pu, pv, startAngle, sweepAngle);
     return { layer: line.layer, points: line.points, curve };
-}
-
-/**
- * The regions of constant `key` (the key of each cell's front triangle):
- * the lines between cells of different keys go into a second
- * arrangement, whose cells are then the regions. Each comes back with its
- * rings (outer, then holes), area and a front triangle.
- */
-/**
- * A point strictly inside a cell: the arrangement's own (the ear lemma),
- * else, where that finds none (a long run of nearly collinear corners),
- * the cell's pole of inaccessibility.
- */
-function insidePoint(cell: Cell): { x: number; y: number } | null {
-    const p = interiorPoint(cell);
-    if (p) return p;
-    const ring = (pts: readonly { x: number; y: number }[]) => pts.map((q) => [q.x, q.y] as PagePoint);
-    const rings = [ring(cell.outer), ...cell.holes.map(ring)];
-    const extent = Math.sqrt(Math.abs(cell.area));
-    const pole = poleOfInaccessibility(rings, extent / 100);
-    return pole.clearance > 0 ? { x: pole.at[0], y: pole.at[1] } : null;
-}
-
-/** The key of the surface in front at a page point (its face, or face and shade step), or `null` for none. */
-type KeyAt = (x: number, y: number) => { key: string; tri: number; step: number } | null;
-
-function dissolve(
-    arr: Arrangement2D, fragments: ReturnType<Arrangement2D['allFragments']>, structure: ReturnType<Arrangement2D['structure']>, keyAt: KeyAt,
-): { tri: number; step: number; rings: PagePoint[][]; area: number }[] {
-    const cellKey = structure.cells.map((c) => {
-        const p = insidePoint(c.cell);
-        return p ? keyAt(p.x, p.y)?.key ?? null : null;
-    });
-    // Each dart's cell: the cell whose outer or hole cycle it runs in (none: the outside).
-    const cellOfCycle = new Map<number, number>();
-    structure.cells.forEach((c, i) => {
-        cellOfCycle.set(c.outerCycle, i);
-        for (const h of c.holeCycles) cellOfCycle.set(h, i);
-    });
-    const dartKey = new Map<string, string | null>();
-    structure.cycles.forEach((cycle, ci) => {
-        const cell = cellOfCycle.get(ci);
-        for (const d of cycle) dartKey.set(`${d.frag}:${d.forward ? 1 : 0}`, cell === undefined ? null : cellKey[cell]);
-    });
-    const second = new Arrangement2D();
-    for (const f of fragments) {
-        if ((dartKey.get(`${f.id}:1`) ?? null) === (dartKey.get(`${f.id}:0`) ?? null)) continue;
-        second.insertSegment(arr.vertexPosition(f.a)!, arr.vertexPosition(f.b)!);
-    }
-    const out: { tri: number; step: number; rings: PagePoint[][]; area: number }[] = [];
-    const ring = (pts: readonly { x: number; y: number }[]) => pts.map((q) => [q.x, q.y] as PagePoint);
-    for (const cell of second.cells()) {
-        const p = insidePoint(cell);
-        const hit = p ? keyAt(p.x, p.y) : null;
-        if (!hit) continue;
-        out.push({ tri: hit.tri, step: hit.step, rings: [ring(cell.outer), ...cell.holes.map(ring)], area: cell.area });
-    }
-    return out;
 }

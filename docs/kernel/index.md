@@ -66,6 +66,7 @@ other name is experimental and can change between releases.
 | [Paper surfaces](PAPER.md) | Developable faces made exactly, laid flat with nothing approximated, thickened and cut; creases, folding, nets, and paper models to print. |
 | [Reading the model](QUERY.md) | `query`: faces, edges and vertices by id, surface and curve evaluation, neighbors, picking. |
 | [Sections](SECTION.md) | `section`: models cut by a plane, for plans and section drawings: the areas to fill with their holes and exact areas, the faces each outline runs along, lines across open sheets, a strip to keep. |
+| [Views](VIEW.md) | `view`: the lines and faces seen from a direction, for drawings: each piece of each edge and silhouette, visible or hidden, with its depth; where each face shows and where its label fits; a cut with its section, a far limit, a strip to keep. |
 | [Refusals and `canRun`](REFUSALS.md) | Each verb's refusal codes as a typed union, `refusalCodes`, and `canRun`: whether a verb accepts its operands, before anything is built. |
 | [Dry runs](DRY_RUN.md) | `{ dryRun: true }` on every verb: the commit's answer and the frame of the model it would leave, with nothing kept. The preview path. |
 | [Move, rotate and scale](TRANSFORM.md) | `planTransform` and `transformEntities`: transforming corners, edges and faces with a live preview, which ids survive a weld or a split, and the refusal codes. |
