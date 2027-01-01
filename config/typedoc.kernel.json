@@ -38,6 +38,7 @@
     "../docs/kernel/ERASE.md",
     "../docs/kernel/QUERY.md",
     "../docs/kernel/SECTION.md",
+    "../docs/kernel/VIEW.md",
     "../docs/kernel/REFUSALS.md",
     "../docs/kernel/DRY_RUN.md",
     "../docs/kernel/TRANSFORM.md",

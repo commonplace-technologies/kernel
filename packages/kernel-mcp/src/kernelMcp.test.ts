@@ -123,6 +123,22 @@ describe('kernel MCP server', () => {
         expect(zero.data.code).toBe('invalid-operands');
     });
 
+    it('reads a view\'s lines: the hole\'s walls hidden from the front, a plan cut with its section, nothing changed', async () => {
+        const front = await ok('view_lines', { view: 'front' });
+        expect(front.frame).toEqual({ right: [1, 0, 0], up: [0, 0, 1], forward: [0, 1, 0] });
+        expect(front.lines.length).toBeGreaterThan(0);
+        expect(front.lines.some((l: { hidden: boolean; kind: string }) => l.hidden && l.kind === 'silhouette')).toBe(true);
+        expect(front.faces.length).toBeGreaterThan(0);
+        expect(front.section).toBeUndefined();
+        expect(front.unchecked).toEqual({ models: [], faces: [] });
+        const plan = await ok('view_lines', { view: 'top', cut: { origin: [0, 0, 0.5], normal: [0, 0, 1] } });
+        expect(plan.section.regions).toHaveLength(1);
+        expect(plan.section.regions[0].area).toBeCloseTo(12 - Math.PI * 0.16, 6);
+        const across = await call('view_lines', { view: 'front', cut: { origin: [0, 0, 0], normal: [0, 0, 1] } });
+        expect(across.isError).toBe(true);
+        expect(across.data.code).toBe('invalid-operands');
+    });
+
     it('subtracts a cutter model, keeps the cutter, and undoes and redoes it', async () => {
         await ok('make_cylinder', { model: 'cutter', center: [3, 1.5, -1], radius: 0.5, height: 3 });
         const asked = await ok('subtract', { model: 'main', other: 'cutter', dryRun: true });

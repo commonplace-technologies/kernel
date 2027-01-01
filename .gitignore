@@ -17,3 +17,8 @@ examples/kernel/testbed/generated/
 hunt-out/
 dist-kernel-civil/
 dist-kernel-cityjson/
+
+# The coverage workflow's shard reports (scripts/coverage/report.mjs)
+coverage-out/
+coverage-in/
+coverage-report/

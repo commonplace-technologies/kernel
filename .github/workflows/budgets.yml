@@ -1,0 +1,64 @@
+# Time and memory budgets (scripts/perf/budgets.ts): every public verb,
+# query, reader and writer on a fixed small input, each in a Node process
+# of its own, against the budget recorded in scripts/perf/budgets.json;
+# and growth jobs, the same job at n and at 2n, where twice the input may
+# take at most three times as long.
+#
+# Times are held in calibration units (the job's time over a fixed
+# box-and-subtract in the same process), so a slow runner does not fail
+# a job; a job fails at three times its recorded units. Memory fails at
+# 1.5 times its recorded rise plus 64 MB. A job that grows too fast is
+# allowed only while budgets.json's `knownGrowth` names the issue that
+# owns it, and that list only shrinks.
+#
+# The job fails when a budget is broken. It is not a required check: the
+# red mark says "look", and recording a slower number takes a change to
+# budgets.json (`npm run bench:budgets -- --write`) that a reviewer sees.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Time and memory budgets
+
+on:
+  pull_request:
+    paths:
+      - 'packages/*/src/**'
+      - 'scripts/perf/budgets*'
+      - 'scripts/perf/scaleModels.ts'
+      - 'test-models/import/**'
+      - 'test-models/cases/files/3dm/**'
+      - '.github/workflows/budgets.yml'
+  schedule:
+    # Daily at 10:30 UTC, after the edit-speed nightly.
+    - cron: '30 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: budgets-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Every job against its budget
+        env:
+          OUT: ${{ runner.temp }}/budgets.json
+        run: node scripts/perf/budgets.mjs --check
+      - name: Upload the measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets
+          path: ${{ runner.temp }}/budgets.json
+          retention-days: 30
+          if-no-files-found: ignore
