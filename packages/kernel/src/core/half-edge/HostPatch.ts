@@ -805,6 +805,11 @@ function drawFromCore(
         for (const [id, poly] of rimPolylines) if (from.rimPolylines.get(id) !== poly) changedRims.add(id);
         for (const id of from.rimPolylines.keys()) if (!rimPolylines.has(id)) changedRims.add(id);
         fill.changed = { from, faces: changedFaces, rims: changedRims };
+        // A frame compares only the newest fill's `from` with the fill it
+        // drew last, so the older fill's own link is read no more: cut,
+        // or every fill of a session stays reachable from the newest
+        // (kernel issue 1792).
+        delete from.changed;
     }
     sides.set(fill, side);
     return fill;
