@@ -73,7 +73,7 @@ export type CutConvention =
  * frame's plane);
  * relative to it, a drawing keeps `near` in front (overhead, `'above'`)
  * and `far` behind (`'solid'`), each `null` for unbounded; the rest is
- * `'removed'`. `{ cutAt: 0, near: 0, far: null }` is the halfspace.
+ * `'removed'`. `near` is 0 or more and `far` more than 0. `{ cutAt: 0, near: 0, far: null }` is the halfspace.
  * A section plane seen face-on resolves to one of these.
  *
  * A jogged cut adds `steps`: the cut depth is

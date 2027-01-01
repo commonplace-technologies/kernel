@@ -27,6 +27,7 @@
  * arcs and Béziers) and mapped by the item's world matrix; derivatives
  * are central differences of those exact samples.
  */
+import { invertMatrix4 } from '../../math/PinnedThreeMath';
 import { Vector3 } from '../../math/linear';
 
 import type { Face, HalfEdge } from '../../half-edge/HalfEdgeMesh';
@@ -149,7 +150,7 @@ export class RailPairFace implements CurvedOccluder {
         this.closed = this.railAEdge.twin?.vertex === this.railAEdge.vertex
             && this.railBEdge.twin?.vertex === this.railBEdge.vertex;
         this.holed = face.innerLoops.length > 0;
-        this.inverse = item.worldMatrix.clone().invert();
+        this.inverse = invertMatrix4(item.worldMatrix.clone());
         const us = Array.from({ length: GRID + 1 }, (_, i) => i / GRID);
         const m = item.worldMatrix;
         this.gridA = sampleHalfEdgeAtParameters(this.railAEdge, us).map((p) => p.applyMatrix4(m));

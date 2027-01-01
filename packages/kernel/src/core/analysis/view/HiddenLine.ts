@@ -41,6 +41,7 @@
  */
 import earcut from 'earcut';
 import * as libm from '../../math/fdlibm';
+import { invertMatrix4 } from '../../math/PinnedThreeMath';
 import { hypot2 } from '../../math/hypot';
 import { Matrix4, Vector3 } from '../../math/linear';
 
@@ -302,7 +303,7 @@ export function buildVisibilityTester(
  * affine pull-back.
  */
 function arcEvaluator(curve: ArcCurve | EllipseCurve, matrix: Matrix4, frame: ProjectionPlaneFrame) {
-    const inverse = matrix.clone().invert();
+    const inverse = invertMatrix4(matrix.clone());
     const O = new Vector3(...frame.O);
     const n = new Vector3(...frame.n);
     const d = new Vector3();

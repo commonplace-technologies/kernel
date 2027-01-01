@@ -161,8 +161,11 @@ export interface ProjectableMeshItem {
     worldMatrix: Matrix4;
     /**
      * The instance chain the mesh is placed under (ids from the model
-     * down; [] for the model's own mesh), so a component's section
-     * cuts only the items at or below it. Absent is read as the model.
+     * down; [] for the model's own mesh). Records placed in a component
+     * carry it in their ids. {@link projectMeshesToPlane} cuts every item
+     * it is given: a caller whose section belongs to a component passes
+     * the items outside it separately, uncut (`buildVisibilityTester`
+     * takes the same chain as its `scope`). Absent is read as the model.
      */
     path?: string[];
 }

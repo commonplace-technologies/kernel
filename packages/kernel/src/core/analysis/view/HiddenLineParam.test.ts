@@ -177,8 +177,10 @@ describe('hidden-line removal — grid kinds', () => {
             };
             let best = 0, bestOff = Infinity;
             for (let i = 0; i <= 2000; i++) { const o = off(i / 2000); if (o < bestOff) { bestOff = o; best = i / 2000; } }
-            const t = -maximize((x) => -off(x), Math.max(0, best - 1e-3), Math.min(1, best + 1e-3));
-            expect(t).toBeLessThan(1e-8);
+            // The least summed distance of the ends from one ruling: zero when
+            // both lie on it.
+            const gap = -maximize((x) => -off(x), Math.max(0, best - 1e-3), Math.min(1, best + 1e-3));
+            expect(gap).toBeLessThan(1e-8);
         }
     });
 });

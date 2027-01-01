@@ -7,6 +7,7 @@
  * shared shapes.
  */
 import * as libm from '../../math/fdlibm';
+import { invertMatrix4 } from '../../math/PinnedThreeMath';
 import { hypot2 } from '../../math/hypot';
 import { Vector3 } from '../../math/linear';
 
@@ -83,7 +84,7 @@ export class PlanarCurvedFace implements CurvedOccluder {
 
     constructor(item: ProjectableMeshItem, face: Face, loops: HalfEdge[][]) {
         this.item = item;
-        this.inverse = item.worldMatrix.clone().invert();
+        this.inverse = invertMatrix4(item.worldMatrix.clone());
         this.loops = loops;
         // Newell normal of the densified outer boundary (exists with fewer
         // than three corners: a disc, a digon).
