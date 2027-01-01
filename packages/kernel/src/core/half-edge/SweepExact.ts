@@ -51,7 +51,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { toleranceContext } from '../ToleranceContext';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './FaceDetection';
-import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { coordinateFloor, magnitudeFor, scaleFor } from '../math/ScaleRelativeTolerance';
 import type { Frame, FrameMode } from './Sweep';
 import { computeProfileBasis, fixedUpFrame, type ProfileBasis } from './SweepFrame';
 import { curveImage } from './SweepMaps';
@@ -244,8 +244,11 @@ export function planPathStations(
         } else return null;
     }
 
-    const scale = Math.max(1, ...pieces.flatMap((p) => [p.from.length(), p.to.length()]));
-    const linTol = Math.max(toleranceContext.linear, TOLERANCES.derivedFollowRel * scale);
+    // The path's own size, not its distance from the origin: scaled by
+    // that, a 0.5 path past a northing of 5e6 read as closed and its end
+    // was welded back onto its start. The coordinates' rounding is the floor.
+    const ends = pieces.flatMap((p) => [p.from, p.to]);
+    const linTol = Math.max(toleranceContext.linear, TOLERANCES.derivedFollowRel * scaleFor(ends), coordinateFloor(magnitudeFor(ends)));
     const closed = pieces[0].from.distanceTo(pieces[pieces.length - 1].to) <= linTol;
 
     const place = (f: Frame) => new Matrix4().makeBasis(f.right, f.up, f.forward).setPosition(f.origin);

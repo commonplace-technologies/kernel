@@ -87,6 +87,13 @@ const FD_STEP_PARTIAL = 1 / (1 << 12);
 export interface TorsalRails {
     a: (u: number) => Vector3;
     b: (u: number) => Vector3;
+    /**
+     * Where `a` and `b` are measured from, when not the world origin: rails
+     * far from the origin sampled relative to a point near them carry
+     * their own size's rounding, not the coordinates'. Surface points
+     * come back in world coordinates.
+     */
+    origin?: Vector3;
 }
 
 /**
@@ -114,6 +121,7 @@ function sampledRails(rails: TorsalRails, k: number): SampledRails {
     return {
         a: rails.a,
         b: rails.b,
+        origin: rails.origin,
         h1: Math.min(FD_STEP_MAX, FD_STEP_1 * libm.cbrt(k)),
         h2: Math.min(FD_STEP_MAX, FD_STEP_2 * Math.pow(k, 1 / 6)),
         hp: Math.min(FD_STEP_MAX, FD_STEP_PARTIAL * Math.pow(k, 1 / 6)),
@@ -498,7 +506,8 @@ export function developTorsalPoint(dev: TorsalDevelopment, u: number, v: number)
 
 /** `S(u, v) = (1 − v)·a(u) + v·b(u)`. */
 function surfacePoint(rails: SampledRails, u: number, v: number): Vector3 {
-    return rails.a(u).multiplyScalar(1 - v).addScaledVector(rails.b(u), v);
+    const p = rails.a(u).multiplyScalar(1 - v).addScaledVector(rails.b(u), v);
+    return rails.origin ? p.add(rails.origin) : p;
 }
 
 /**

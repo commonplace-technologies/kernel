@@ -291,6 +291,7 @@ export class SpatialIndex {
     }
 
     private insertToCell(cx: number, cy: number, cz: number, slot: number) {
+        this.growBounds(cx, cy, cz); // Every insert: past `cellCoord`'s clamp two far cells are held as one.
         let cell = this.findCell(cx, cy, cz);
         if (cell === NONE) {
             cell = this.freeCells.length > 0 ? this.freeCells.pop()! : this.cellTop++;
@@ -315,7 +316,6 @@ export class SpatialIndex {
                 }
             }
             this.tableCell(cell);
-            this.growBounds(cx, cy, cz);
         } else if (this.slotHasCell(slot, cell)) {
             // A curved edge is walked segment by segment, and consecutive
             // segments share a cell: register the item in a cell once.

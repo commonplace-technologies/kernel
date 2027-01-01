@@ -42,6 +42,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { toleranceContext } from '../ToleranceContext';
 import type { ExactSweepPlan, Run } from './SweepExact';
 import type { ProfileBasis } from './SweepFrame';
+import { coordinateFloor, magnitudeFor, scaleFor } from '../math/ScaleRelativeTolerance';
 
 /** Most a conic piece of the path turns (a rational quadratic needs less than a half-turn). */
 const MAX_TRACK_TURN = Math.PI / 2;
@@ -119,8 +120,8 @@ function trackPieces(path: readonly HalfEdge[]): TrackPiece[] | null {
  * curve's net walked from its start.
  */
 function crossesOneWay(pieces: readonly TrackPiece[], normal: Vector3): boolean {
-    const extent = Math.max(1, ...pieces.flatMap((p) => [p.from.length(), p.to.length()]));
-    const tol = Math.max(toleranceContext.linear, TOLERANCES.derivedFollowRel * extent);
+    const ends = pieces.flatMap((p) => [p.from, p.to]); // the path's size, not its distance from the origin
+    const tol = Math.max(toleranceContext.linear, TOLERANCES.derivedFollowRel * scaleFor(ends), coordinateFloor(magnitudeFor(ends)));
     let sign = 0;
     for (const p of pieces) {
         const pts = p.curve ? profileNetOf(p.curve, p.from)?.p : [p.from, p.to];

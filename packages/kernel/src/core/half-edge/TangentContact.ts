@@ -14,6 +14,8 @@ import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { projectToSurface } from '../math/CurveSurfaceSolve';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { isShiftableFreeform } from './FreeformShift';
+import { isFlatFace } from './FlatFace';
 import { edgeHolds } from './ImprintTubes';
 import { paddedCurveBox } from './FaceBounds';
 import { segDistance } from '../math/CurveExtent';
@@ -165,8 +167,8 @@ export function tangentContactAlongEdges(
  * {@link flatCrossingBand}, to the side of a straight edge only
  * ({@link besideLine}).
  * `null` where the curve strays past `band` of every such edge, or,
- * unless both faces have the edges, runs along edges of either face
- * within `tol` (the curve is then placed as it stands).
+ * unless both faces have the edges or both are freeform, runs along edges
+ * of either face within `tol` (the curve is then placed as it stands).
  * @internal
  */
 export function contactNearSurfaceEdges(
@@ -221,8 +223,10 @@ export function contactNearSurfaceEdges(
     // the curve (ABC 00068453: certified, along the edge to `tol` but 3e-6
     // off it at one end).
     if (onA && onB) return [];
-    // A curve along edges within `tol` is the solve's own to place.
-    if (carrierEdges(fc, A, tol, cache) || carrierEdges(fc, B, tol, cache)) return null;
+    // A curve along edges within `tol` is the solve's own to place, but on two freeform faces: a push's wall along
+    // the edge two patches share crosses each on a chart of its own, and the two end apart (ABC 0007 00071608).
+    const freeform = [A, B].every(({ mesh, face }) => isShiftableFreeform(face) || (face.surface.kind === 'ruled' && !isFlatFace(mesh, face)));
+    if (!freeform && (carrierEdges(fc, A, tol, cache) || carrierEdges(fc, B, tol, cache))) return null;
     const [from, onto, edges] = onA ? [A, B, onA] : onB ? [B, A, onB] : [null, null, null];
     if (!from || !onto || !edges) return null;
     const loop = loopEdges(from);
