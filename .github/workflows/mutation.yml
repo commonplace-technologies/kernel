@@ -92,7 +92,7 @@ jobs:
         with:
           name: mutation-${{ matrix.target.name }}
           path: mutation-out
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: ignore
 
   report:
@@ -129,7 +129,7 @@ jobs:
         with:
           name: mutation-report
           path: mutation-report
-          retention-days: 90
+          retention-days: 7
           if-no-files-found: ignore
       - name: File the fall on the mutation issue
         if: failure() && steps.ratchet.outcome == 'failure' && github.event_name != 'pull_request'
