@@ -12,6 +12,7 @@
 //   node scripts/mutation/run.mjs <file> --lines 104,672 --tests <file>,<file>   # the sites on those lines
 //   node scripts/mutation/run.mjs <file> [--count 40] [--seed 1] [--out <dir>]
 //                                        [--tests <file>,<file>] [--max-tests 25] [--workers 2]
+//   node scripts/mutation/run.mjs <file> --all [--shard 3/12]             # every site once, or one share of them
 //
 // The faults (mutation operators):
 //
@@ -189,19 +190,31 @@ const wasOf = (site) => source.slice(site.start, Math.min(site.end, site.start +
 
 // `--lines 104,672`: every site on those lines, in place of a drawn
 // sample (a survivor tried again, against other tests).
+// `--all`: every site of the file once, in file order, for the whole list
+// of what no test notices. `--shard k/n` keeps every n-th of them, from the
+// k-th, so n runs cover the file between them and none takes a site twice.
 const lines = option('--lines');
+const everySite = argv.includes('--all');
+const shard = /^(\d+)\/(\d+)$/.exec(option('--shard', '1/1'));
+if (!shard || Number(shard[1]) < 1 || Number(shard[1]) > Number(shard[2])) {
+    console.error('--shard takes k/n, with k from 1 to n');
+    process.exit(2);
+}
+sites.forEach((site, i) => { site.n = i; });
 const pool = [...sites];
 const sample = [];
 if (lines) {
     const wanted = new Set(lines.split(',').map(Number));
     sample.push(...sites.filter((site) => wanted.has(lineOf(site))));
+} else if (everySite) {
+    sample.push(...sites.filter((site) => site.n % Number(shard[2]) === Number(shard[1]) - 1));
 } else {
     while (sample.length < count && pool.length > 0) sample.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
 }
 
 // `--list`: the sample as JSON (and the tests `--tests` names), and nothing run.
 if (listOnly) {
-    console.log(JSON.stringify({ file: target, tests, sites: sites.length, sample: sample.map((site) => ({ line: lineOf(site), kind: site.kind, was: wasOf(site), became: site.text })) }));
+    console.log(JSON.stringify({ file: target, tests, sites: sites.length, sample: sample.map((site) => ({ n: site.n, line: lineOf(site), kind: site.kind, was: wasOf(site), became: site.text })) }));
     process.exit(0);
 }
 
@@ -231,7 +244,7 @@ try {
         const line = lineOf(site);
         const was = wasOf(site);
         const verdict = run.timedOut ? 'timed-out' : run.passed ? 'survived' : 'noticed';
-        results.push({ line, kind: site.kind, was, became: site.text.slice(0, 80), verdict });
+        results.push({ n: site.n, line, kind: site.kind, was, became: site.text.slice(0, 80), verdict });
         console.error(`${target}:${line} ${site.kind} ${verdict} (${Math.round(run.ms / 1000)} s)`);
     }
 } finally {
@@ -252,6 +265,8 @@ const report = {
 };
 console.log(`${target}: ${report.noticed} of ${report.planted} faults noticed (${tests.length} test files, ${sites.length} sites)`);
 for (const r of survived) console.log(`  survived  line ${r.line}  ${r.kind}  ${r.was}`);
+// The whole list goes to the log as well, one line a machine can read: a hosted run's log can be fetched where its files cannot.
+if (everySite) console.log(`VERDICTS ${JSON.stringify(results.map((r) => [r.n, r.line, r.kind, r.was, r.became, r.verdict]))}`);
 if (outDir) {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, `${basename(target, '.ts')}.json`), `${JSON.stringify(report, null, 2)}\n`);
