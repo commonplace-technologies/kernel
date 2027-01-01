@@ -51,8 +51,8 @@ const withoutScripts = (html) => {
     }
     return html;
 };
-/** A page's words: markup removed, entities decoded, line breaks kept. */
-const textOf = (html) => decode(withoutScripts(html).replace(/<[^>]*>/g, ''));
+/** A page's words: markup and any stray `<` removed, entities decoded, line breaks kept. */
+const textOf = (html) => decode(withoutScripts(html).replace(/<[^>]*>/g, '').replace(/</g, ''));
 /** The same, without code: signatures and code blocks dropped, inline code a placeholder word. */
 const proseOf = (html) => textOf(html
     .replace(/<pre[\s\S]*?<\/pre>/g, blank)
