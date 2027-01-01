@@ -17,9 +17,9 @@ beforeAll(() => loadKernel(), 120_000);
 
 const PITCH = 0.25, RIDGE = 0.15, GROOVE = PITCH - RIDGE;
 
-async function push(distance: number) {
+async function push(distance: number, turns = 2) {
     const mesh = new HalfEdgeMesh();
-    const top = addHelicalCoil(mesh, { turns: 2, pitch: PITCH, r0: 1, r1: 1.2, height: RIDGE });
+    const top = addHelicalCoil(mesh, { turns, pitch: PITCH, r0: 1, r1: 1.2, height: RIDGE });
     const before = computeMassProperties(mesh).volume;
     const result = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [top.id], distance });
     return { mesh, result, before, after: computeMassProperties(mesh).volume };
@@ -38,6 +38,14 @@ describe('a push of a thread\'s side', () => {
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         // The coil's volume goes as its height.
         expect(after! / before!).toBeCloseTo(height / RIDGE, 6);
+    }, 60_000);
+
+    // A strip of whole turns has a vector area of zero; the split that cuts one off was refused as bounding nothing.
+    it.each([[1, RIDGE / 2], [2, RIDGE / 2], [2.25, RIDGE / 2], [3, 0.2 * RIDGE]])('builds into the ridge of %s turns, by %s', async (turns, depth) => {
+        const { mesh, result, before, after } = await push(-depth, turns);
+        expect(result.ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(after! / before!).toBeCloseTo(1 - depth / RIDGE, 6);
     }, 60_000);
 
     it.each([
