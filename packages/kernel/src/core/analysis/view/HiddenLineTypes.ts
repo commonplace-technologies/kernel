@@ -69,6 +69,28 @@ export interface VisibilityTester {
     pointOccluded(point: Vector3, depth: number): boolean;
     /** The silhouettes of an item's curved faces. */
     silhouettes(item: ProjectableMeshItem): Silhouette[];
+    /**
+     * What the tester could not check exactly: items it could not
+     * triangulate, which hide nothing, and curved faces whose true surface
+     * it could not evaluate, whose triangles decide instead (within their
+     * chord deviation of the surface), or whose evaluator failed while
+     * answering (it then covers nothing there, and traces no silhouette).
+     * A face is listed once; read the list after the last question, since
+     * a failure while answering adds to it. Empty when every answer is
+     * exact.
+     */
+    readonly unchecked: VisibilityUnchecked;
+}
+
+/**
+ * The parts of a camera's occluders a tester answered without its exact
+ * test (see {@link VisibilityTester.unchecked}). `items` index the items
+ * the tester was built from.
+ * @internal
+ */
+export interface VisibilityUnchecked {
+    items: number[];
+    faces: { item: number; faceId: string }[];
 }
 
 /**
