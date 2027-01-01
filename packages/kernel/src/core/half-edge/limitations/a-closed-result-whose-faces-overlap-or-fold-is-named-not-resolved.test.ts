@@ -18,7 +18,7 @@ describe('regression: a closed result whose faces overlap or fold is named, not 
         const b = mesh.makeEdgeVertex(a, v3(0, 0, 10));
         const c = mesh.makeEdgeVertex(b.vertex, v3(1, 0, 10));
         const d = mesh.makeEdgeVertex(c.vertex, v3(1, 0, 0));
-        sweepProfileAlongPath(mesh, prof, [b.edge, c.edge, d.edge], { tightPath: 'keep' });
+        sweepProfileAlongPath(mesh, prof, [b.edge, c.edge, d.edge], { tightPath: 'one-shell' });
         return { mesh, impl: mod.COMMIT_IMPRINT_IMPL };
     }
 
