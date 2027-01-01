@@ -1,4 +1,4 @@
 {
- "about": "Metamorphic relations known to break on this suite (scripts/corpus/metamorphic.ts). Each is a finding to fix; the nightly run fails on any break not listed here. Null until the first baseline is recorded (metamorphic-report.mjs --write): until then the run only reports.",
- "breaks": null
+ "about": "Metamorphic relations known to break on this suite (scripts/corpus/metamorphic.ts). Each is a finding to fix; the nightly run fails on any break not listed here. First recorded 2027-01-01 from the check's first run (1,269 cases, every relation kept).",
+ "breaks": []
 }
