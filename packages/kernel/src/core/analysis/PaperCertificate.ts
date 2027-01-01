@@ -219,8 +219,28 @@ function unpairedRailReading(face: Face): PaperReading | null {
     // The curves a general cylinder between the corners, a corner off its own curve: on a strip a push leaves
     // 2.5e-6 wide, a corner that slid along the wall beside it missed the carried curve's end by 1.2e-7, past the
     // band of a face 0.1 across though well inside the corner's own (fuzz hunt bucket 472692e461, run 115).
-    if (a.length > 3 && railRowsAreCylinder(a.slice(1, -1), b.slice(1, -1), APPROXIMATION_REL)) return { certificate: 'recognized', flat: false };
+    if (cylinderOffCorners(a, b)) return { certificate: 'recognized', flat: false };
     return null;
+}
+
+/**
+ * Are the interior rulings of rows `a`, `b` a general cylinder to the
+ * face's band, and each end ruling off its direction by no more than the
+ * kernel's planarity tolerance (1e-6 at reference size, or the face's
+ * band where that is wider): a corner that missed its curve's end, not a
+ * ruling that turns?
+ * @internal
+ */
+export function cylinderOffCorners(a: readonly Vector3[], b: readonly Vector3[]): boolean {
+    if (a.length <= 3 || a.length !== b.length) return false;
+    const ia = a.slice(1, -1);
+    const ib = b.slice(1, -1);
+    if (!railRowsAreCylinder(ia, ib, APPROXIMATION_REL)) return false;
+    const rulings = ia.map((p, i) => new Vector3().subVectors(ib[i], p));
+    const d = rulings.reduce((best, r) => (r.length() > best.length() ? r : best)).clone().normalize();
+    const faceBand = facePlanarityBand(scaleFor([...a, ...b]), TOLERANCES.facePlanarity, TOLERANCES.facePlanarity);
+    const band = Math.max(faceBand, TOLERANCES.facePlanarity);
+    return [0, a.length - 1].every((i) => new Vector3().crossVectors(new Vector3().subVectors(b[i], a[i]), d).length() <= band);
 }
 
 /** Both rails' samples, at the rows' parameters, for the corner-band plane test. */
