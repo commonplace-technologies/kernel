@@ -202,6 +202,9 @@ export interface VerbFailure {
  * What a sequence did.
  * @internal
  */
+/** Each step's answer (face count, volume) and each Boolean's engine in the last run, while `on` (the fault-seeding probe). @internal */
+export const stepTrace = { on: false, answers: [] as string[], engines: [] as string[] };
+
 export interface VerbRun {
     failure: VerbFailure | null;
     /** Verb outcomes by `<op>/<code>` (`<op>/ok` for a commit). */
@@ -847,6 +850,7 @@ export async function runVerbSequence(
         if (paper?.saved !== saved) paper = { saved, faces: paperByFace(doc.meshes()) };
         return paper.faces;
     };
+    stepTrace.answers.length = stepTrace.engines.length = 0;
     const fail = (index: number, step: VerbStep, kind: VerbFailureKind, messages: string[]): VerbRun => ({
         failure: { index, step, kind, signature: `${step.op}/${kind}:${norm(messages[0] ?? '')}`, messages },
         outcomes,
@@ -884,6 +888,7 @@ export async function runVerbSequence(
                 if (breaks.length) return fail(i, step, 'frame', breaks);
             }
             count(`${step.op}/${code}`);
+            if (stepTrace.on) stepTrace.answers.push(`${step.op}/${code}`);
             opts.onRefusal?.(i, code, result.error?.message ?? '');
             // A refusal leaves the document as the verb found it. A profile a
             // step drew before its verb is its own undo step, and stays; a
@@ -894,6 +899,11 @@ export async function runVerbSequence(
             continue;
         }
         count(`${step.op}/ok`);
+        if (stepTrace.on) {
+            const m = doc.lastMesh as HalfEdgeMesh | null;
+            stepTrace.answers.push(`${step.op}/ok ${m ? `${m.faces.size} ${computeSignedVolume(m).toPrecision(6)}` : ''}`);
+            if (step.op === 'combine') stepTrace.engines.push(String((result.value as { engine?: string } | undefined)?.engine));
+        }
         for (const n of result.notices) if (n.level === 'warning') count(`${step.op}/warning:${n.code}`);
         if (doc.lastMesh && result.notices.some((n) => n.code.startsWith('selfCrossing'))) doc.crossing.add(doc.lastMesh);
         const problems: string[] = [];

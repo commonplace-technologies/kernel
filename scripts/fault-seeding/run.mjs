@@ -35,7 +35,13 @@
 // case that ran clean there fails with it planted (`caught`), when the
 // kernel can no longer load (`load-failed`) or the probe stops part-way
 // (`died`), or when a case hangs past the time limit (`hang`: three times
-// the baseline's run, at least ten minutes). Each fault's file is put back
+// the baseline's run, at least ten minutes). A fault no case caught is
+// `missed` when it changed what some clean case made (a face count or a
+// volume: a wrong answer nothing objected to), `fallback` when it changed
+// only the engine a Boolean ran on (the exact engine refused and the BSP
+// fallback answered alike), and `no-effect` when the cases saw no change
+// at all (they do not reach the code, or the change is harmless there).
+// Each fault's file is put back
 // after its run, and on any exit. It edits the source tree it runs in, so
 // two runs at once need two checkouts (`git worktree add`). The default
 // probe, 40 cases of each of the fuzz hunt's `verbs/random`, `verbs/judge`
@@ -102,6 +108,8 @@ function probe(timeoutMs) {
         maxBuffer: 64 * 1024 * 1024,
     });
     const ms = Date.now() - t0;
+    // A stop (Ctrl-C, a cancelled job) reaches the probe first: spawnSync holds the event loop, so the handlers below wait for it.
+    if (r.signal === 'SIGINT' || r.signal === 'SIGTERM') { restoreAll(); rmSync(out, { force: true }); process.exit(130); }
     const data = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
     rmSync(out, { force: true });
     const hung = r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL';
@@ -141,7 +149,10 @@ for (const f of mine) {
     for (const [t, outcomes] of Object.entries(run.data?.targets ?? {})) {
         outcomes.forEach((o, i) => { if (o && !base.data.targets[t]?.[i]) caught.push({ target: t, case: i, ...o }); });
     }
-    const verdict = run.hung ? 'hang' : !run.data ? 'load-failed' : run.data.running ? 'died' : caught.length ? 'caught' : 'missed';
+    // Not caught: did it change what a clean case made, or only the engine a Boolean ran on, or nothing?
+    const differs = (key) => Object.entries(run.data?.[key] ?? {}).some(([t, hs]) => hs.some((h, i) => !run.data.targets[t][i] && !base.data.targets[t]?.[i] && h !== base.data[key]?.[t]?.[i]));
+    const quiet = differs('answers') ? 'missed' : differs('engines') ? 'fallback' : 'no-effect';
+    const verdict = run.hung ? 'hang' : !run.data ? 'load-failed' : run.data.running ? 'died' : caught.length ? 'caught' : quiet;
     const by = [...new Set(caught.map((c) => c.target))];
     results.push({ id: f.id, area: f.area, verdict, by, ms: run.ms, caught: caught.slice(0, 5), ...(run.data?.running ? { at: run.data.running } : {}), ...(verdict === 'load-failed' || verdict === 'died' ? { tail: run.tail } : {}) });
     console.log(`${f.id}: ${verdict}${by.length ? ` (${by.join(', ')})` : ''}${run.data?.running ? ` at ${run.data.running}` : ''}, ${Math.round(run.ms / 1000)} s`);
@@ -149,4 +160,4 @@ for (const f of mine) {
 }
 writeFileSync(outFile, JSON.stringify({ seed, cases, targets: targets.split(','), baseline: { ms: base.ms, failing: Object.fromEntries(Object.entries(base.data.targets).map(([t, o]) => [t, o.filter(Boolean).length])) }, results }, null, 1));
 const n = (v) => results.filter((r) => r.verdict === v).length;
-console.log(`caught ${n('caught') + n('hang') + n('load-failed') + n('died')} of ${results.length - n('stale')} (missed ${n('missed')}, stale ${n('stale')})`);
+console.log(`caught ${n('caught') + n('hang') + n('load-failed') + n('died')} of ${results.length - n('stale')} (missed ${n('missed')}, fallback only ${n('fallback')}, no effect ${n('no-effect')}, stale ${n('stale')})`);
