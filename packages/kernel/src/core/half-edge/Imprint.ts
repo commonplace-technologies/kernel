@@ -716,9 +716,9 @@ function planCurve(
     if (!at0) { plan.skipped.push('curve-unsplittable'); return; }
     // 1. On the surface.
     const onTol = Math.max(tol, TOLERANCES.railSurfaceIncidenceRel * host.scale);
-    for (let i = 0; i < ON_FACE_SAMPLES; i++) {
-        if (!(surfaceGap(host, at0(i / (ON_FACE_SAMPLES - 1))) <= 64 * onTol)) { plan.skipped.push('off-face'); return; }
-    }
+    const on = Array.from({ length: ON_FACE_SAMPLES }, (_, i) => at0(i / (ON_FACE_SAMPLES - 1)));
+    if (!on.every((p) => surfaceGap(host, p) <= 64 * onTol)) { plan.skipped.push('off-face'); return; }
+    if (on.every((p) => p.distanceTo(ic.start) <= tol)) { plan.skipped.push('outside-face'); return; } // a point: a face that only touches this one at a corner
     // Step 1 judged how far the curve is off the surface (`onTol`); the loop test only places it, so on a flat host it
     // reads the sample on the plane it reads the corners on: a stretch ending on a tolerant edge runs off the plane by
     // more than the test's band (NIST CTC 02), and an imported face's corners tilt off its plane (ABC 0007 00077510).
