@@ -475,11 +475,18 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // A profile carried along a path with mitered corners bounds its area times the path's length
             // (Pappus's centroid theorem, the profile centered on the path); where a corner folds the
             // walls over each other it bounds less, but never less than half its first leg's prism.
+            // A run shorter than the profile's width, or a corner turning back by more than a right angle,
+            // is built in pieces, each carried past its corners and filled out to the miter, which can bound
+            // more: only the lower bound holds there.
+            const reach = step.circle ? s : s * Math.SQRT2;
+            const legs = points.slice(1).map((q, k) => [q[0] - points[k][0], q[1] - points[k][1], q[2] - points[k][2]]);
+            const turnsBack = legs.slice(1).some((d, k) => d[0] * legs[k][0] + d[1] * legs[k][1] + d[2] * legs[k][2] < 0);
+            const shortRun = turnsBack || (lengths.length > 1 && lengths.some((l) => l < 2 * reach));
             const check = () => {
                 if (doc.crossing.has(mesh) || area === 0) return [];
                 const after = closedVolume(mesh);
                 const most = area * lengths.reduce((a, b) => a + b, 0);
-                if (after > most * (1 + VOLUME_REL)) return [`sweep bounds more than its profile times its path: ${after} > ${most}`];
+                if (!shortRun && after > most * (1 + VOLUME_REL)) return [`sweep bounds more than its profile times its path: ${after} > ${most}`];
                 return after < 0.5 * area * lengths[0] ? [`sweep bounds less than half its first leg: ${after} < ${0.5 * area * lengths[0]}`] : [];
             };
             return { result, check };
