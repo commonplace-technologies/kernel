@@ -6,7 +6,7 @@ title: "MCP server: every tool"
 
 <!-- Written by scripts/kernel/mcp-reference.ts from what the server lists. Do not edit by hand. -->
 
-The kernel's MCP server offers 39 tools, 2 resources and 1 prompt. Started with `--read-only`, it offers the 10 tools marked "read-only too". How the server works, what every reply and refusal carries, and how a host embeds it: [MCP.md](MCP.md).
+The kernel's MCP server offers 40 tools, 2 resources and 1 prompt. Started with `--read-only`, it offers the 11 tools marked "read-only too". How the server works, what every reply and refusal carries, and how a host embeds it: [MCP.md](MCP.md).
 
 In the tables, a field is `required`, `optional`, or shows the value it takes when left out. Coordinates are `[x, y, z]` in scene units with Z up. A field that takes one of several shapes names the shape in `kind`, and each shape's own fields say which shape they belong to.
 
@@ -21,6 +21,7 @@ In the tables, a field is `required`, `optional`, or shows the value it takes wh
 | [`pick`](#pick) | Pick along a ray | yes |
 | [`measure`](#measure) | Measure and check | yes |
 | [`section`](#section) | Cut a section | yes |
+| [`view_lines`](#view_lines) | Read a view's lines | yes |
 | [`view`](#view) | Look at the scene | yes |
 | [`make_box`](#make_box) | Make a box |  |
 | [`make_cylinder`](#make_cylinder) | Make a cylinder |  |
@@ -134,6 +135,25 @@ Reads only: the scene is the same after it.
 | `normal` | [x, y, z] | required | The plane's normal, toward the viewer: [0, 0, 1] for a plan. |
 | `models` | list of string | optional | Only these models. Default all. |
 | `within` | object | optional | Keep only this strip of the plane. |
+| `within.u` | [number, number] | optional | The range of u to keep, lower first. |
+| `within.v` | [number, number] | optional | The range of v to keep, lower first. |
+
+### view_lines
+
+**Read a view's lines.** The geometry of a drawing seen from a direction, without changing anything: every piece of every edge and silhouette, each marked hidden or not, and where each face shows, as points in the view (u right, v up, as frame says). With cut, only what lies beyond the plane is seen and the section there is summed up: a plan (view top, cut at eye height) or a section drawing.
+
+Reads only: the scene is the same after it.
+
+| Field | Type | Given | What it is |
+|---|---|---|---|
+| `view` | `iso`, `iso-back`, `top`, `bottom`, `front`, `back`, `left`, `right` | `front` | iso looks from the front right, above; top looks down; front looks along +Y. |
+| `direction` | [x, y, z] | optional | Instead of `view`: the direction the eye looks along. |
+| `cut` | object | optional | A plane to cut at, facing the eye: only what lies beyond it is seen. |
+| `cut.origin` | [x, y, z] | optional | A point on the plane. |
+| `cut.normal` | [x, y, z] | optional | The plane's normal: along the direction looked, either way. |
+| `beyond` | number, > 0 | optional | How far past the cut to look. Needs cut. |
+| `models` | list of string | optional | Only these models. Default all. |
+| `within` | object | optional | Keep only this strip of the view. |
 | `within.u` | [number, number] | optional | The range of u to keep, lower first. |
 | `within.v` | [number, number] | optional | The range of v to keep, lower first. |
 
