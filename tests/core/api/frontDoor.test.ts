@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
     LENGTH_UNITS, MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION, METERS_PER_LENGTH_UNIT, MODEL_DOCUMENT_FORMAT, MODEL_FORMAT_VERSION,
     Model, TRANSFORM_REFUSAL_CODES, draw, loadKernel, paperModel, paperPageSvg, paperPagesPdf, paperPdf, query, saveModel,
-    serveVerbs, transformEntities, unite, viewDrawing, viewStyles, type Model as ModelType,
+    serveVerbs, transformEntities, unite, view, viewDrawing, viewStyles, type Model as ModelType,
 } from '@commonplace-technologies/kernel';
 import { patternWoven, type MaterialSpec } from '@commonplace-technologies/kernel/fabrication';
 import { readStl, serveStlReads, writeStl } from '../../../packages/kernel-stl/src/index';
@@ -144,6 +144,20 @@ describe('paper pages', () => {
         expect(paperPagesPdf(paper.pages, 'A box')).toBe(paperPdf(paper, 'A box'));
         const both = paperPagesPdf([...paper.pages, view], 'A box');
         expect(both.match(/\/Type\s*\/Page\b/g)?.length).toBe(paper.pages.length + 1);
+    });
+});
+
+describe('view', () => {
+    it('sees a 1 x 2 x 1 box from above as one 1 x 2 face, and hides the far edges from an oblique eye', async () => {
+        const model = await box();
+        const top = view(model, { direction: [0, 0, -1] });
+        expect(top.frame.forward).toEqual([0, 0, -1]);
+        const area = top.faces.reduce((sum, f) => sum + f.area, 0);
+        expect(area).toBeCloseTo(2, 9);
+        const oblique = view(model, { direction: [1, 1, -1] });
+        expect(oblique.lines.some((l) => l.hidden)).toBe(true);
+        expect(oblique.lines.some((l) => !l.hidden)).toBe(true);
+        expect(() => view(model, { direction: [0, 0, 0] })).toThrow(TypeError);
     });
 });
 

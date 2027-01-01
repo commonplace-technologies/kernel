@@ -16,13 +16,10 @@
     "UNITS"
   ],
   "packages/kernel/src/api/kernel.ts": [
-    "imprint",
-    "loft",
     "merge",
     "refusalCodes",
     "refusalKind",
-    "skin",
-    "sweep"
+    "skin"
   ],
   "packages/kernel/src/kernel/experimental.ts": [
     "History",
@@ -35,13 +32,9 @@
     "decomposeNurbsSurfaceToRationalBezierPatches",
     "diff",
     "extract",
-    "foldCurvedCrease",
     "foldMechanism",
-    "foldUpNet",
     "insert",
-    "layOutNet",
     "mirror",
-    "patch",
     "regrain",
     "scaleFor",
     "section",
