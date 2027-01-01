@@ -63,7 +63,8 @@ describe('the end of a flange pulled out past its bolt holes', () => {
         expect(r.ok ? null : r.error).toBeNull();
         expect(validateMesh(mesh, '+1', { expectClosed: true, checkFacesMeet: true })).toEqual([]);
         expect(computeSignedVolume(mesh) - before).toBeCloseTo(added(distance), 6);
-    });
+        // Four exact subtractions and a push past two bolt holes: 5 to 7 s on a desktop, past a host's 5 s default.
+    }, 60_000);
 
     it('past the circle the ring narrows to it is refused, that its stop', async () => {
         const { mesh, end } = flange(), before = JSON.stringify(mesh.toJSON());
