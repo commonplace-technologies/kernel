@@ -10,6 +10,7 @@
  * @internal
  */
 import type { FaceFaceCurve } from '../math/FaceIntersection';
+import type { Vector3 } from '../math/linear';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -123,15 +124,24 @@ function isFlat(face: Face): boolean {
  * The ends are the trace's own, so both operands cut the same line.
  * @internal
  */
-export function flatPairSegment(fc: FaceFaceCurve, a: Face, b: Face): ImprintCurve | null {
-    if (fc.form.kind !== 'marched' || fc.closed || !isFlat(a) || !isFlat(b)) return null;
+export function flatPairSegment(fc: FaceFaceCurve, a: Face, b: Face, faces: ReadonlyMap<string, Face>): ImprintCurve | null {
+    const form = fc.form;
+    if (form.kind !== 'marched' || fc.closed || !isFlat(a) || !isFlat(b)) return null;
     const start = fc.point(0), end = fc.point(1);
     const d = end.clone().sub(start);
     if (!(d.length() > activeWeldTolerance())) return null;
-    for (const t of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
-        const p = fc.point(t);
-        const q = start.clone().addScaledVector(d, Math.max(0, Math.min(1, p.clone().sub(start).dot(d) / d.lengthSq())));
-        if (p.distanceTo(q) > activeWeldTolerance()) return null;
+    const off = (p: Vector3): number => p.distanceTo(start.clone().addScaledVector(d, Math.max(0, Math.min(1, p.clone().sub(start).dot(d) / d.lengthSq()))));
+    // Every node the march solved, on both surfaces, and the trace between them within the weld of the chord: a
+    // face flat only to its planarity band (a bilinear face's corners a hair off one plane) can meet another along
+    // a slightly bent curve, and such a curve is kept.
+    for (const [face, k] of [[a, 0], [b, 2]] as const) {
+        const m = cachedFaceModel(face, { faces }, faceModel);
+        if (typeof m === 'string' || !m.surf) return null;
+        for (const n of form.nodes) if (off(m.surf.point(n[k], n[k + 1])) > activeWeldTolerance()) return null;
     }
+    for (let i = 1; i < FLAT_PAIR_PROBES; i++) if (off(fc.point(i / FLAT_PAIR_PROBES)) > activeWeldTolerance()) return null;
     return { curve: LINE_CURVE, start, end };
 }
+
+/** Steps along a marched curve at which {@link flatPairSegment} reads it against its chord. */
+const FLAT_PAIR_PROBES = 64;
