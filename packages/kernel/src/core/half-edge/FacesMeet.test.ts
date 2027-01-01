@@ -10,6 +10,7 @@ import { cylinder, placed, sphere } from './RevolvedSolids.testutil';
 import { loadFacesMeet, type FacesMet } from './FacesMeetCore';
 import type { EdgeCurveJSON } from './EdgeCurve';
 import { validateMesh } from './MeshValidator';
+import { faceIdsNamedInMesh, giveFaceIds } from './FaceIdKeep';
 import { checkFacesMeet, crossesAnew } from './FacesMeet';
 import { RADIAL_FRAMES, boxWithFin } from './RadialFixtures.testutil';
 import { collectRadialRing } from './RadialRingCore';
@@ -106,6 +107,26 @@ describe('rule 45: faces that share no edge do not pass through each other', () 
         const second = new Set([...copy.faces.values()].filter((f) => copy.getFaceVertices(f).some((v) => tip.includes(v))).map((f) => f.id));
         const others = new Set([...copy.faces.keys()].filter((id) => !second.has(id)));
         expect(crossesAnew(copy, () => start, others)).toBe(false);
+    });
+
+    it('knows a crossing that was there by a piece of the face the edit cut (Thingi10K 338196)', () => {
+        // The notch of the last test, out through the wall x = 4, which is then cut in two at y = 2.
+        const start = prism([[0, 0], [4, 0], [4, 4], [0, 4], [0, 1.5], [4.5, 1], [0, 0.5]]);
+        const copy = new HalfEdgeMesh();
+        copy.fromJSON(start.toJSON());
+        const wall = [...copy.faces.values()].find((f) => copy.getFaceVertices(f).every((v) => v.position.x === 4))!;
+        const [a, b] = copy.getFaceHalfEdges(wall).filter((h) => h.vertex.position.z === h.twin!.vertex.position.z)
+            .map((h) => copy.splitEdge(h, new Vector3(4, 2, h.vertex.position.z)));
+        copy.splitFace(wall, a, b);
+        const pieces = [...copy.faces.values()].filter((f) => copy.getFaceVertices(f).every((v) => v.position.x === 4));
+        expect(pieces).toHaveLength(2);
+        // Both pieces under ids of their own, as an exact Boolean leaves them.
+        giveFaceIds(copy, new Map(pieces.map((f, i) => [f, `piece-${i}`])), faceIdsNamedInMesh(copy));
+        expect(checkFacesMeet(copy).join()).toContain('piece-');
+        expect(crossesAnew(copy, () => start)).toBe(false);
+        // The far piece pushed across another wall is a crossing of its own.
+        for (const v of copy.vertices.values()) if (v.position.y === 4 && v.position.x === 4) v.position.set(1, -1, v.position.z);
+        expect(crossesAnew(copy, () => start)).toBe(true);
     });
 
     it('is off in validateMesh unless asked for', () => {

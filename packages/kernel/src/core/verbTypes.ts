@@ -118,6 +118,8 @@ export interface DrawCircleParams {
     readonly normal?: Point3;
     /** A face to draw on: the circle takes its plane, or follows the wall, and imprints. */
     readonly hostFaceId?: string;
+    /** Where the circle's one vertex goes: a point on the circle (on a curved wall, on the wall). Default: the kernel places it. */
+    readonly start?: Point3;
 }
 
 /**

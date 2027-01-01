@@ -8,10 +8,12 @@
 # each of eight files is a few worker-hours. A pull request that changes
 # this workflow or the scripts runs it too.
 #
-# The seed is the ISO week, so each week samples other faults of the same
-# file and a survivor fixed one week is not the only thing the next week
-# looks at. The ratchet (scripts/mutation/baseline.json) holds each file's
-# share with ten points of slack for that.
+# The seed is fixed, so a file's sample is the same from week to week
+# until the file changes, and a share moves only when the file or its
+# tests do. The ratchet (scripts/mutation/baseline.json) holds each file's
+# share, with ten points of slack for the new sample a changed file
+# draws. Every target must report: a failed or missing one fails the week.
+# A run by hand can take another seed, to look at other faults.
 #
 # When the ratchet fails the week goes red and the report is added to the
 # one open `mutation` issue (opening one if there is none).
@@ -24,6 +26,7 @@ on:
     # Sundays at 03:00 UTC, clear of the nightly runs.
     - cron: '0 3 * * 0'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/mutation.yml
       - scripts/mutation/**
@@ -34,8 +37,8 @@ on:
         description: Faults to plant in each file
         default: '40'
       seed:
-        description: Seed of the sample (default, the ISO week)
-        default: ''
+        description: Seed of the sample
+        default: '202653'
 
 permissions:
   contents: read
@@ -46,6 +49,7 @@ concurrency:
 
 jobs:
   targets:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -58,9 +62,10 @@ jobs:
           SEED: ${{ inputs.seed }}
         run: |
           echo "matrix=$(node -e "console.log(JSON.stringify(require('./scripts/mutation/targets.json').targets))")" >> "$GITHUB_OUTPUT"
-          echo "seed=${SEED:-$(date -u +%G%V)}" >> "$GITHUB_OUTPUT"
+          echo "seed=${SEED:-202653}" >> "$GITHUB_OUTPUT"
 
   sample:
+    if: github.event.pull_request.draft != true
     needs: targets
     name: mutation ${{ matrix.target.name }}
     strategy:
@@ -97,7 +102,7 @@ jobs:
 
   report:
     needs: sample
-    if: always()
+    if: github.event.pull_request.draft != true && (always())
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

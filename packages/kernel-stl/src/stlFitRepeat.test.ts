@@ -36,7 +36,7 @@ import type { HalfEdgeMesh } from '../../kernel/src/core/half-edge/HalfEdgeMesh'
 
 /** A model read back, its mesh, and where it stands. */
 type Body = { model: Model; mesh: HalfEdgeMesh; matrix?: ArrayLike<number> };
-import { readStl, writeStl, type StlReadResult } from './stlApi';
+import { readStl, writeStl, type StlReadResult } from './index';
 import { build, similarity, type Case } from '../../../tests/core/tests/fuzz/step-round-trip/stepCases.testutil';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { modelOf } from '../../kernel/src/core/Model';

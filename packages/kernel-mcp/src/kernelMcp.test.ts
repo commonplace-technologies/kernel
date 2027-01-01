@@ -8,11 +8,11 @@ import { draw, loadKernel, query, reconcile, type ModelDocument } from '@commonp
 import { setMeshPostconditionGate } from '../../kernel/src/core/commands/MeshPostconditionGate';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
-import { createServer } from './server';
+import { createServer } from './index';
 import type { Session } from './tools';
 import { z } from 'zod';
 import { VERB_OPERANDS } from '../../kernel/src/core/kernelOperands';
-import { Scene } from './scene';
+import { Scene } from './index';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { bezierThrough } from './geometry';
 

@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readFold, writeFold } from './foldApi';
+import { readFold, writeFold } from './index';
 import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { kernelQuery } from '@commonplace-technologies/kernel/internal';
 import { miuraSheet } from '../../kernel/src/core/folding/FoldSheet.testutil';

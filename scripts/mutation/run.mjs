@@ -8,6 +8,8 @@
 // The weekly mutation workflow (.github/workflows/mutation.yml) runs it
 // over the files listed in targets.json beside this script.
 //
+//   node scripts/mutation/run.mjs <file> --list [--count 40] [--seed 1]   # the sample, nothing run
+//   node scripts/mutation/run.mjs <file> --lines 104,672 --tests <file>,<file>   # the sites on those lines
 //   node scripts/mutation/run.mjs <file> [--count 40] [--seed 1] [--out <dir>]
 //                                        [--tests <file>,<file>] [--max-tests 25] [--workers 2]
 //
@@ -100,8 +102,9 @@ function importers() {
 }
 
 const named = option('--tests');
-const tests = named ? named.split(',') : importers().slice(0, Number(option('--max-tests', 25)));
-if (tests.length === 0) {
+const listOnly = argv.includes('--list');
+const tests = listOnly ? [] : named ? named.split(',') : importers().slice(0, Number(option('--max-tests', 25)));
+if (tests.length === 0 && !listOnly) {
     console.error(`no test imports ${target}: name some with --tests`);
     process.exit(2);
 }
@@ -172,9 +175,26 @@ function visit(node) {
 }
 visit(tree);
 
+const lineOf = (site) => tree.getLineAndCharacterOfPosition(site.start).line + 1;
+const wasOf = (site) => source.slice(site.start, Math.min(site.end, site.start + 80)).replace(/\s+/g, ' ');
+
+// `--lines 104,672`: every site on those lines, in place of a drawn
+// sample (a survivor tried again, against other tests).
+const lines = option('--lines');
 const pool = [...sites];
 const sample = [];
-while (sample.length < count && pool.length > 0) sample.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+if (lines) {
+    const wanted = new Set(lines.split(',').map(Number));
+    sample.push(...sites.filter((site) => wanted.has(lineOf(site))));
+} else {
+    while (sample.length < count && pool.length > 0) sample.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+}
+
+// `--list`: the sample as JSON, and nothing run.
+if (listOnly) {
+    console.log(JSON.stringify({ file: target, sites: sites.length, sample: sample.map((site) => ({ line: lineOf(site), kind: site.kind, was: wasOf(site), became: site.text })) }));
+    process.exit(0);
+}
 
 // --- run ---------------------------------------------------------------------
 
@@ -199,8 +219,8 @@ try {
     for (const site of sample) {
         writeFileSync(file, source.slice(0, site.start) + site.text + source.slice(site.end));
         const run = runTests(budget);
-        const line = tree.getLineAndCharacterOfPosition(site.start).line + 1;
-        const was = source.slice(site.start, Math.min(site.end, site.start + 80)).replace(/\s+/g, ' ');
+        const line = lineOf(site);
+        const was = wasOf(site);
         const verdict = run.timedOut ? 'timed-out' : run.passed ? 'survived' : 'noticed';
         results.push({ line, kind: site.kind, was, became: site.text.slice(0, 80), verdict });
         console.error(`${target}:${line} ${site.kind} ${verdict} (${Math.round(run.ms / 1000)} s)`);
