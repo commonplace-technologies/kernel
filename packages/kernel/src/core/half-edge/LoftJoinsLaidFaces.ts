@@ -10,18 +10,22 @@
  */
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
-import { collectWholeVertexRing } from './VertexRing';
+import { collectVertexFans } from './RadialRingCore';
 
-/** Whether `to` is reached from `from` along edges. O(size of `from`'s part). */
-function reaches(from: Vertex, to: Vertex): boolean {
+/**
+ * Whether `to` is reached from `from` along edges with a face on a side,
+ * through every fan at each vertex: rule 36's parts (a wire does not join
+ * them). O(size of `from`'s part).
+ */
+function reaches(mesh: HalfEdgeMesh, from: Vertex, to: Vertex): boolean {
     const seen = new Set<Vertex>([from]);
     const stack = [from];
     while (stack.length > 0) {
         const v = stack.pop()!;
         if (v === to) return true;
-        const out = collectWholeVertexRing(v, 'laidPairsIfJoined');
-        for (const e of out) {
-            const w = e.vertex;
+        for (const h of collectVertexFans(v, mesh.loopWalkBound(), 'laidPairsIfJoined').flat()) {
+            if (!h.face && !h.twin?.face) continue;
+            const w = h.vertex;
             if (!seen.has(w)) { seen.add(w); stack.push(w); }
         }
     }
@@ -37,7 +41,7 @@ function reaches(from: Vertex, to: Vertex): boolean {
  */
 export function laidPairsIfJoined(mesh: HalfEdgeMesh, railA: HalfEdge, railB: HalfEdge): Set<string> | null {
     const impl = coincidentFacesImplOrNull();
-    if (!impl || reaches(railA.vertex, railB.vertex)) return null;
+    if (!impl || reaches(mesh, railA.vertex, railB.vertex)) return null;
     return new Set(impl.coincidentFacePairs(mesh).map(key));
 }
 
