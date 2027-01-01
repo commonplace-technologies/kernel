@@ -21,6 +21,7 @@ on:
   # A pull request that changes the corpus itself: its manifests, records,
   # scripts or this workflow.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'test-models/corpus/**'
       - 'scripts/corpus/**'
@@ -37,6 +38,7 @@ concurrency:
 
 jobs:
   suite:
+    if: github.event.pull_request.draft != true
     name: ${{ matrix.suite }} ${{ matrix.shard }}
     strategy:
       fail-fast: false
@@ -141,7 +143,7 @@ jobs:
 
   report:
     needs: suite
-    if: ${{ !cancelled() }}
+    if: github.event.pull_request.draft != true && (!cancelled())
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
