@@ -128,8 +128,9 @@ function outlinePoints(mesh: HalfEdgeMesh, face: Face): Vector3[] | null {
 /**
  * A copy of the profile `face`, moved by `m`, as a face of its own. Its
  * edges are lines and arcs (checked by the caller).
+ * @internal
  */
-function placedProfile(mesh: HalfEdgeMesh, face: Face, m: Matrix4): Face {
+export function placedProfile(mesh: HalfEdgeMesh, face: Face, m: Matrix4): Face {
     const loop = mesh.getFaceHalfEdges(face, 'outer');
     const normal = new Vector3();
     // `m` is rigid: a direction turns with it (`transformDirection`).

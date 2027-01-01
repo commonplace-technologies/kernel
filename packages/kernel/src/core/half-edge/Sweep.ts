@@ -132,7 +132,7 @@ import './CurvedSurfaceBuilders';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { bezierMinRadiusOfCurvature, bezierPathLength, bezierPathPointAt } from './SweepPathBezier';
 import { isBezierKind } from './EdgeCurve';
-import { sweepPastTightTurns } from './SweepTightTurn'; import * as libm from '../math/fdlibm';
+import { sweepPastTightTurns } from './SweepTightTurn'; import { sweepPastShortRuns, type CornerFill } from './SweepShortRuns'; import * as libm from '../math/fdlibm';
 
 // The station frame and profile basis live in SweepFrame.ts so the exact
 // sweep reads them without importing this module (plan 132 W1: no runtime
@@ -218,9 +218,9 @@ export interface SweepOptions {
      * ADR-108 Layer 4: `'keep'` builds a sweep round a turn tighter than the
      * profile instead of refusing it, in pieces that cross nothing where it
      * can (`SweepTightTurn.ts`); else the caller checks the result exactly
-     * (`SelfCrossing.ts`) and says where it crosses. Default `'refuse'`.
+     * (`SelfCrossing.ts`) and says where it crosses. `'one-shell'`: the one mitered shell, folds and all (that check's tests). Default `'refuse'`.
      */
-    tightPath?: 'refuse' | 'keep';
+    tightPath?: 'refuse' | 'keep' | 'one-shell';
     /**
      * The profile swept where it stands (an importer's): `basis.centroid` on
      * the path's start, `basis.u`, `basis.v` (`u × v` along the path) the
@@ -913,7 +913,7 @@ export function sweepProfileAlongPath(
     profileFace: Face,
     pathHalfEdges: HalfEdge[],
     options?: number | SweepOptions,
-): { finalCap: Face | null; startCap: Face | null; sideFaces: Face[] } {
+): { finalCap: Face | null; startCap: Face | null; sideFaces: Face[]; cornerFills?: CornerFill[] } {
     // A bare number is the S1 `segments` positional; an object the S2
     // { segments?, frameMode?, tightPath? } form. frameMode defaults to 'fixed-up'.
     const segments = typeof options === 'number' ? options : options?.segments;
@@ -938,11 +938,11 @@ export function sweepProfileAlongPath(
     if (placed && typeof options === 'object') {
         const plan = planExactSweep(mesh, profileFace, pathHalfEdges, 'rotation-minimizing', { polygonOnPolyline: true, placed });
         if (!plan) throw new SweepRefusal('path-curve-kind', sentences(say('path-curve-kind#profile-swept-where')));
-        if (options.tightPath !== 'keep') assertPathNotTooTightForProfile(pathHalfEdges, profilePerpendicularExtent(mesh.getFaceVertices(profileFace), plan.basis));
+        if ((options.tightPath ?? 'refuse') === 'refuse') assertPathNotTooTightForProfile(pathHalfEdges, profilePerpendicularExtent(mesh.getFaceVertices(profileFace), plan.basis));
         return sweepExact(mesh, profileFace, plan);
     }
-    // ADR-108 Layer 4 — past an arc turn tighter than the profile: in pieces, each tight turn a revolve.
-    const pieces = typeof options === 'object' && options.tightPath === 'keep' && segments === undefined && frameMode !== 'translation' ? sweepPastTightTurns(mesh, profileFace, pathHalfEdges) : null;
+    // ADR-108 Layer 4 — past an arc turn tighter than the profile, or along a run too short to miter: in pieces.
+    const pieces = typeof options === 'object' && options.tightPath === 'keep' && segments === undefined && frameMode !== 'translation' ? sweepPastTightTurns(mesh, profileFace, pathHalfEdges) ?? sweepPastShortRuns(mesh, profileFace, pathHalfEdges) : null;
     if (pieces) return pieces;
     if (profileFace.innerLoops.length > 0) {
         throw new Error(

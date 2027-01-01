@@ -98,8 +98,12 @@ export function checkZeroLengthLines(mesh: HalfEdgeMesh): string[] {
  * one edge passed as valid. A twisted straight-edged quad still has area
  * (its diagonals are not parallel); a face made thin on purpose (the
  * drag-start extrude of 1e-12) still has area and passes. Curved outlines
- * are left to rule 8d and the surface rules; one- and two-edge loops to
- * rule 8a.
+ * are left to rule 8d and the surface rules. A loop of one or two
+ * straight edges has no area at all (two lines between the same corners
+ * lie on each other): a file can hold one, though no verb draws it. Such
+ * loops are read when `shortLoops` (the public `validate`, which judges a
+ * model as given); the gates inside verbs and readers leave them, as they
+ * always have, so what a reader builds does not change.
  *
  * On by default since 2026-11-25 (`validateMesh`'s `checkZeroArea`;
  * the retired limitation `zero-area-faces-are-reported-only-on-request`
@@ -109,10 +113,10 @@ export function checkZeroLengthLines(mesh: HalfEdgeMesh): string[] {
  * Boolean's reference assembly) passes `checkZeroArea: false`.
  * @internal
  */
-export function checkZeroAreaFaces(mesh: HalfEdgeMesh): string[] {
+export function checkZeroAreaFaces(mesh: HalfEdgeMesh, shortLoops = false): string[] {
     const errors: string[] = [];
     for (const [faceId, face] of mesh.faces) {
-        const outer = straightOuterLoop(mesh, face);
+        const outer = straightOuterLoop(mesh, face, shortLoops);
         if (!outer) continue;
         if (straightLoopHasNoArea(outer.map((e) => e.vertex.position))) {
             errors.push(`Face ${faceId}: zero-area face (its straight outer loop encloses no area)`);
@@ -169,8 +173,8 @@ function crossesItself(corners: readonly Point[], extent: number): boolean {
     return false;
 }
 
-/** The outer loop of a `planar` or `ruled` face of three or more straight edges, else null. */
-function straightOuterLoop(mesh: HalfEdgeMesh, face: Face): HalfEdge[] | null {
+/** The outer loop of a `planar` or `ruled` face of straight edges, else null; of three or more unless `shortLoops`. */
+function straightOuterLoop(mesh: HalfEdgeMesh, face: Face, shortLoops: boolean): HalfEdge[] | null {
     const kind = face.surface.kind;
     if ((kind !== 'planar' && kind !== 'ruled') || !face.outerLoop) return null;
     let outer: HalfEdge[];
@@ -180,7 +184,7 @@ function straightOuterLoop(mesh: HalfEdgeMesh, face: Face): HalfEdge[] | null {
         if (e instanceof FaceLoopCorruption) return null; // rule 2 reports the loop
         throw e;
     }
-    if (outer.length < 3 || outer.some((e) => e.curve && e.curve.type !== 'line')) return null;
+    if (outer.length < (shortLoops ? 1 : 3) || outer.some((e) => e.curve && e.curve.type !== 'line')) return null;
     return outer;
 }
 

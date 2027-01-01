@@ -1,7 +1,7 @@
 {
-  "$comment": "The files the weekly mutation workflow samples (scripts/mutation/run.mjs): the checks everything else leans on, and the code a stranger's bytes reach first. `tests` names the test files where none imports the file directly.",
+  "$comment": "The files the weekly mutation workflow samples (scripts/mutation/run.mjs): the checks everything else leans on, and the code a stranger's bytes reach first. `tests` names the test files where none imports the file directly, or where more import it than one run takes (the validator: its own tests and those of the face kinds it reads). A `*` in a file name stands for any run of characters.",
   "targets": [
-    { "name": "validator", "file": "packages/kernel/src/core/half-edge/MeshValidator.ts" },
+    { "name": "validator", "file": "packages/kernel/src/core/half-edge/MeshValidator.ts", "tests": ["packages/kernel/src/core/half-edge/MeshValidator*.test.ts", "packages/kernel/src/core/half-edge/DevelopableBezierFace.test.ts", "packages/kernel/src/core/half-edge/NurbsSurfaceBicubic.face.test.ts", "packages/kernel/src/core/half-edge/RationalBezierBicubicPatch.face.test.ts", "packages/kernel/src/core/half-edge/TangentDevelopable.face.test.ts", "packages/kernel/src/core/half-edge/TangentDevelopable.rationalDirectrix.test.ts"] },
     { "name": "faces-meet", "file": "packages/kernel/src/core/half-edge/FacesMeet.ts" },
     { "name": "exact-predicates", "file": "packages/kernel/src/core/math/ExactPredicates.ts" },
     { "name": "operands", "file": "packages/kernel/src/core/kernelOperands.ts" },

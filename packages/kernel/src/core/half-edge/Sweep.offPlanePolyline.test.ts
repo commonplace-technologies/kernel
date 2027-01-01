@@ -5,13 +5,17 @@
  * corner twisted (hyperbolic paraboloids). It is now carried by the least
  * turn at each corner and mitered there (`SweepExact.ts`): every wall is a
  * flat quad, the solid's volume is the profile's area times the path's
- * length. A corner too tight for the profile to miter without crossing its
- * walls stays faceted (the verb warns).
+ * length. Along a run too short for the profile to miter without its
+ * walls turning round, the sweep is built in pieces, each run's prism and
+ * each run carried past its corners, every wall flat; the verb cuts them
+ * to the miters and unites them
+ * (`SweepShortRuns.ts`).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
+import { findSolidShells } from './DisjointShells';
 import { sweepProfileAlongPath } from './Sweep';
 import { developabilityCertificate } from '../analysis/DevelopabilityCertificate';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
@@ -54,11 +58,12 @@ describe('a square swept along a path that leaves one plane', () => {
         expect(computeSignedVolume(mesh) / ((2 * H) ** 2 * length(pts)) - 1).toBeCloseTo(0, 9);
     });
 
-    it('round a corner too tight to miter without crossing a wall, stays faceted', () => {
+    it('along a run too short to miter, is built in pieces, every wall flat', () => {
         const pts = [new Vector3(0, 0, 1), new Vector3(-1.5, -1.5, 0.5), new Vector3(-0.5, -0.5, 1), new Vector3(-2, -1, 0.5)];
         const { mesh } = sweep(pts);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        // The faceted walls into the tight corners twist: the verb says so (`sweep.not-developable`).
-        expect([...mesh.faces.values()].some((f) => developabilityCertificate(mesh, f) === 'none')).toBe(true);
+        // Three prisms and each corner's two extensions, no wall twisted (the faceted sweep's were).
+        expect(findSolidShells(mesh).solids.length).toBe(7);
+        expect([...mesh.faces.values()].filter((f) => developabilityCertificate(mesh, f) === 'none')).toEqual([]);
     });
 });
