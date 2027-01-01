@@ -22,5 +22,6 @@
   "tests/core/tests/fuzz/step-round-trip/stepIndependentMeasure.test.ts | describe.skipIf(!MASS)": "runs in .github/workflows/step-measure.yml: STEP_MASS_BIN, set by scripts/step-measure.mjs",
   "tests/core/tests/fuzz/verb-soak/revolvePush.test.ts | describe.runIf(SOAK_RUNS > 0)": "runs in .github/workflows/dormant-tests.yml: FUZZ_REVOLVE_PUSH_SOAK",
   "tests/core/tests/fuzz/verb-soak/straddle.test.ts | describe.runIf(SOAK)": "runs in .github/workflows/dormant-tests.yml: FUZZ_STRADDLE_SOAK",
-  "tests/core/tests/fuzz/fold-soak/foldSoak.test.ts | it.runIf(SOAK_RUNS > 0)": "runs in .github/workflows/dormant-tests.yml: FUZZ_FOLD_SOAK"
+  "tests/core/tests/fuzz/fold-soak/foldSoak.test.ts | it.runIf(SOAK_RUNS > 0)": "runs in .github/workflows/dormant-tests.yml: FUZZ_FOLD_SOAK",
+  "tests/core/tests/fuzz/fault-seeding/probe.test.ts | describe.runIf(!!OUT)": "runs in .github/workflows/fault-seeding.yml: through scripts/fault-seeding/run.mjs, which sets FAULT_PROBE_OUT for each probe"
 }
