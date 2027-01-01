@@ -42,10 +42,7 @@ import type { FuzzDocument } from './VerbFuzzer';
 
 type P3 = [number, number, number];
 
-/** The grid the operands are drawn on, in model units (`VerbFuzzer.ts`'s). */
-const GRID = 0.5;
 const p = (x: number, y: number, z: number): P3 => [x, y, z];
-const g = (c: readonly number[]): P3 => [c[0] * GRID, c[1] * GRID, c[2] * GRID];
 
 /**
  * A step of a verb this file adds.
@@ -192,7 +189,7 @@ function keepsArea(doc: FuzzDocument, mesh: Parameters<typeof unfoldFaces>[0], a
     return () => {
         const got = unfoldedArea(doc, mesh);
         if (typeof got === 'string') return [got];
-        return Math.abs(got - area) > rel * Math.max(1, area) ? [`the fold changed the sheet's area: ${area} -> ${got}`] : [];
+        return Math.abs(got - area) > rel * Math.max(doc.grid ** 2, area) ? [`the fold changed the sheet's area: ${area} -> ${got}`] : [];
     };
 }
 
@@ -215,6 +212,12 @@ const setupRefused = (code: string, message: string): VerbResult<unknown> => ({
  * @internal
  */
 export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ran> {
+    // The document's grid step (`FuzzDocument.scale`): `g` of grid steps is a length or a direction,
+    // `at` of them and `P` of lengths a point from its origin; directions stay `p`.
+    const G = doc.grid;
+    const g = (c: readonly number[]): P3 => [c[0] * G, c[1] * G, c[2] * G];
+    const at = (c: readonly number[]): P3 => doc.at(c[0] * G, c[1] * G, c[2] * G);
+    const P = (x: number, y: number, z: number): P3 => doc.at(x, y, z);
     switch (step.op) {
         case 'erase': {
             const all = doc.faces();
@@ -231,7 +234,7 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             const edges = doc.edges();
             if (edges.length === 0) return null;
             const a = edges[step.edge % edges.length];
-            const radius = (step.radius / 8) * GRID;
+            const radius = (step.radius / 8) * G;
             if (!step.corner) {
                 doc.markVerb();
                 return { result: await fillet(doc.ctx(a.path), { kind: 'edge', edgeId: a.id, radius }) };
@@ -246,12 +249,12 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             // A box, or a loft to a top turned `turn` × 15° (twisted walls), with face `face` erased: the opening is patched.
             const path = doc.newContext('Patch');
             const ctx = doc.ctx(path);
-            const [w, d] = [step.size[0] * GRID, step.size[1] * GRID];
-            const h = (Math.abs(step.lift[0]) + 1) * GRID;
-            const bottom = await draw.rectangle(ctx, { corners: [p(0, 0, 0), p(w, 0, 0), p(w, d, 0), p(0, d, 0)] });
+            const [w, d] = [step.size[0] * G, step.size[1] * G];
+            const h = (Math.abs(step.lift[0]) + 1) * G;
+            const bottom = await draw.rectangle(ctx, { corners: [P(0, 0, 0), P(w, 0, 0), P(w, d, 0), P(0, d, 0)] });
             if (!bottom.ok) return { result: bottom };
             const t = (step.lift[1] * Math.PI) / 12;
-            const top = await draw.rectangle(ctx, { origin: p(0, 0, h), xAxis: p(Math.cos(t), Math.sin(t), 0), normal: p(0, 0, 1), width: w, depth: d });
+            const top = await draw.rectangle(ctx, { origin: P(0, 0, h), xAxis: p(Math.cos(t), Math.sin(t), 0), normal: p(0, 0, 1), width: w, depth: d });
             if (!top.ok) return { result: top };
             const solid = await loft(ctx, { sourceFaceId: bottom.created.faces[0], targetFaceIds: [top.created.faces[0]] });
             if (!solid.ok) return { result: solid };
@@ -267,12 +270,12 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
         }
         case 'develop': {
             const path = doc.newContext('Develop');
-            const controls = step.controls.map((c, i) => g([c[0] + i * 2, c[1], c[2]])) as [P3, P3, P3, P3];
+            const controls = step.controls.map((c, i) => at([c[0] + i * 2, c[1], c[2]])) as [P3, P3, P3, P3];
             doc.markVerb();
             const ctx = doc.ctx(path);
             const params = step.kind === 0 ? { kind: 'rail' as const, rail: controls, family: { kind: 'cylindrical' as const, offset: g(step.along) } }
-                : step.kind === 1 ? { kind: 'rail' as const, rail: controls, family: { kind: 'conic' as const, apex: g([step.along[0], step.along[1], step.along[2] + 7]), scale: 1 / step.scale } }
-                    : { kind: 'tangent' as const, directrix: controls, farDistance: step.far * GRID };
+                : step.kind === 1 ? { kind: 'rail' as const, rail: controls, family: { kind: 'conic' as const, apex: at([step.along[0], step.along[1], step.along[2] + 7]), scale: 1 / step.scale } }
+                    : { kind: 'tangent' as const, directrix: controls, farDistance: step.far * G };
             const result = await develop(ctx, params);
             const mesh = doc.lastMesh!;
             return { result, check: () => (result.ok && !(result.value?.faceId && mesh.faces.has(result.value.faceId)) ? ['develop committed and its face is not in the mesh'] : []) };
@@ -292,10 +295,10 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             // Two triangles sharing an edge, their far corners lifted `a` and `b` quarter steps: merged into one quad.
             const path = doc.newContext('Merge');
             const ctx = doc.ctx(path);
-            const [za, zb] = [((step.a % 7) - 3) * GRID / 4, ((step.b % 7) - 3) * GRID / 4];
-            const one = await draw.line(ctx, { points: [p(0, 0, 0), p(2 * GRID, 0, 0), p(0, 2 * GRID, za)], closed: true });
+            const [za, zb] = [((step.a % 7) - 3) * G / 4, ((step.b % 7) - 3) * G / 4];
+            const one = await draw.line(ctx, { points: [P(0, 0, 0), P(2 * G, 0, 0), P(0, 2 * G, za)], closed: true });
             if (!one.ok) return { result: one };
-            const two = await draw.line(ctx, { points: [p(2 * GRID, 0, 0), p(2 * GRID, 2 * GRID, zb), p(0, 2 * GRID, za)], closed: true });
+            const two = await draw.line(ctx, { points: [P(2 * G, 0, 0), P(2 * G, 2 * G, zb), P(0, 2 * G, za)], closed: true });
             if (!two.ok) return { result: two };
             const mesh = doc.lastMesh!;
             doc.markVerb();
@@ -324,7 +327,7 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             if (!made.ok) return { result: setupRefused('insert.setup-refused', `the inserted ${step.round ? 'cylinder' : 'box'} was refused: ${made.error?.code}`) };
             const t = (step.turn % 4) * Math.PI / 2;
             const [c, s] = [Math.round(Math.cos(t)), Math.round(Math.sin(t))];
-            const [x, y, z] = g(step.by);
+            const [x, y, z] = at(step.by);
             const faces = target.mesh.faces.size;
             doc.markVerb();
             const result = await insert(doc.ctx(target.path), { other, matrix: { elements: [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, x, y, z, 1] } });
@@ -334,26 +337,27 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             // A sheet w × d, a crease at x folded flat (−180°, the right part over onto the left), then the stack folded about a line across it.
             const path = doc.newContext('Layers');
             const ctx = doc.ctx(path);
-            const [w, d] = [step.size[0] * GRID, step.size[1] * GRID];
-            const sheet = await draw.rectangle(ctx, { corners: [p(0, 0, 0), p(w, 0, 0), p(w, d, 0), p(0, d, 0)] });
+            const [w, d] = [step.size[0] * G, step.size[1] * G];
+            const sheet = await draw.rectangle(ctx, { corners: [P(0, 0, 0), P(w, 0, 0), P(w, d, 0), P(0, d, 0)] });
             if (!sheet.ok) return { result: sheet };
             const mesh = doc.lastMesh!;
-            const x = ((step.crease % Math.max(1, step.size[0] - 1)) + 1) * GRID;
+            const x = ((step.crease % Math.max(1, step.size[0] - 1)) + 1) * G;
             if (x >= w) return null;
-            const line = await draw.line(ctx, { points: [p(x, 0, 0), p(x, d, 0)] });
+            const line = await draw.line(ctx, { points: [P(x, 0, 0), P(x, d, 0)] });
             if (!line.ok) return { result: line };
             const crease = line.created.halfEdges.map((id) => mesh.halfEdges.get(id)).find((h) => h?.face && h.twin?.face)?.id;
             if (!crease) return { result: setupRefused('fold-layers.no-crease', 'the line did not divide the sheet') };
-            const ground = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).some((v) => v.position.x === 0 && v.position.y === 0))?.id;
+            const [ox, oy] = P(0, 0, 0);
+            const ground = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).some((v) => v.position.x === ox && v.position.y === oy))?.id;
             const flat = await fold(ctx, { faceIds: [...mesh.faces.keys()], groundFaceId: ground, angles: [{ edgeId: crease, degrees: -180 }] });
             if (!flat.ok) return { result: flat };
             // The stack lies over [min(0, 2x − w), x] × [0, d]; the line crosses it at y, the moving side above.
-            const y = ((step.line % Math.max(1, step.size[1])) + 0.5) * GRID;
-            const above = Math.min(d, y + GRID / 4);
+            const y = ((step.line % Math.max(1, step.size[1])) + 0.5) * G;
+            const above = Math.min(d, y + G / 4);
             doc.markVerb();
             const result = await foldLayers(ctx, {
                 faceIds: [...mesh.faces.keys()], layerFaceIds: [...mesh.faces.keys()], groundFaceId: ground,
-                from: p(Math.min(0, 2 * x - w) - GRID, y, 0), to: p(x + GRID, y, 0), moving: p(x / 2, above, 0),
+                from: P(Math.min(0, 2 * x - w) - G, y, 0), to: P(x + G, y, 0), moving: P(x / 2, above, 0),
                 kind: (['to-front', 'to-back', 'inside-reverse', 'outside-reverse'] as const)[step.kind % 4],
             });
             return { result, check: keepsArea(doc, mesh, w * d) };
@@ -362,14 +366,14 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             // A sheet w × d with an arc (or a cubic) across it from the bottom side to the top, bowed `bulge` quarter steps.
             const path = doc.newContext('CurvedFold');
             const ctx = doc.ctx(path);
-            const [w, d] = [step.size[0] * GRID, step.size[1] * GRID];
-            const sheet = await draw.rectangle(ctx, { corners: [p(0, 0, 0), p(w, 0, 0), p(w, d, 0), p(0, d, 0)] });
+            const [w, d] = [step.size[0] * G, step.size[1] * G];
+            const sheet = await draw.rectangle(ctx, { corners: [P(0, 0, 0), P(w, 0, 0), P(w, d, 0), P(0, d, 0)] });
             if (!sheet.ok) return { result: sheet };
             const mesh = doc.lastMesh!;
-            const mid = w / 2, bow = (step.bulge * GRID) / 4;
+            const mid = w / 2, bow = (step.bulge * G) / 4;
             const crease = step.cubic
-                ? await draw.curve(ctx, { controls: [p(mid, 0, 0), p(mid + bow, d / 3, 0), p(mid + bow, (2 * d) / 3, 0), p(mid, d, 0)] })
-                : await draw.arc(ctx, { start: p(mid, 0, 0), through: p(mid + bow, d / 2, 0), end: p(mid, d, 0) });
+                ? await draw.curve(ctx, { controls: [P(mid, 0, 0), P(mid + bow, d / 3, 0), P(mid + bow, (2 * d) / 3, 0), P(mid, d, 0)] })
+                : await draw.arc(ctx, { start: P(mid, 0, 0), through: P(mid + bow, d / 2, 0), end: P(mid, d, 0) });
             if (!crease.ok) return { result: crease };
             // The drawn edge with the sheet on both sides.
             const creaseEdgeId = crease.created.halfEdges.map((id) => mesh.halfEdges.get(id)).find((h) => h?.face && h.twin?.face)?.id;
@@ -384,7 +388,7 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             const { mesh } = placed[step.solid % placed.length];
             const normal: P3 = ([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]] as P3[])[step.axis % 4];
             // A read: no verb, nothing to undo. It must not throw, and what it cuts must measure sensibly.
-            const cut = section(modelOf(mesh), { origin: g(step.at), normal });
+            const cut = section(modelOf(mesh), { origin: at(step.at), normal });
             const bad = cut.regions.filter((r) => !(Number.isFinite(r.area) && r.area >= 0));
             return { result: read(), check: () => (bad.length ? [`section has ${bad.length} regions of area that is negative or not finite`] : []) };
         }
@@ -409,21 +413,21 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             // Points are loose marks (`draw.points` takes no host face): only an ellipse or a curve is drawn on one.
             const host = step.host === null || faces.length === 0 || step.shape === 2 ? null : faces[step.host % faces.length];
             const path = host ? host.path : [];
-            const o = g(step.at);
+            const o = at(step.at);
             const ctx = doc.ctx(path);
             doc.markVerb();
             if (step.shape === 0) {
                 const axis = g(step.a);
-                if (axis.every((v) => v === 0)) axis[0] = GRID;
-                const result = await draw.ellipse(ctx, { center: o, axis, secondRadius: (step.radius * GRID) / 2, ...(host ? { hostFaceId: host.face.id } : { normal: p(0, 0, 1) }) });
+                if (axis.every((v) => v === 0)) axis[0] = G;
+                const result = await draw.ellipse(ctx, { center: o, axis, secondRadius: (step.radius * G) / 2, ...(host ? { hostFaceId: host.face.id } : { normal: p(0, 0, 1) }) });
                 return { result };
             }
             if (step.shape === 1) {
                 const a = g(step.a), b = g(step.b);
-                const result = await draw.curve(ctx, { controls: [o, [o[0] + a[0], o[1] + a[1], o[2] + a[2]], [o[0] + b[0], o[1] + b[1], o[2] + b[2]], [o[0] + step.radius * GRID, o[1], o[2]]] });
+                const result = await draw.curve(ctx, { controls: [o, [o[0] + a[0], o[1] + a[1], o[2] + a[2]], [o[0] + b[0], o[1] + b[1], o[2] + b[2]], [o[0] + step.radius * G, o[1], o[2]]] });
                 return { result };
             }
-            const result = await draw.points(ctx, { points: [o, [o[0] + step.a[0] * GRID, o[1] + step.a[1] * GRID, o[2] + step.a[2] * GRID]] });
+            const result = await draw.points(ctx, { points: [o, [o[0] + step.a[0] * G, o[1] + step.a[1] * G, o[2] + step.a[2] * G]] });
             return { result };
         }
     }
