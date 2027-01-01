@@ -492,7 +492,7 @@ export function unthreadSlit(face: Face, he: HalfEdge, loop: number): HalfEdge |
         island = keep;
     }
     if (loop === -1) face.outerLoop = root;
-    else face.innerLoops[loop] = root;
+    else face.innerLoops.splice(loop, 1, root);
     face.isSimpleCache = null;
     return island;
 }
