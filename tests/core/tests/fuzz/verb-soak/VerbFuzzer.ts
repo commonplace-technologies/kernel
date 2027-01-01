@@ -79,6 +79,7 @@ import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
+import { READ_ONLY_OPS, runMoreStep, statedLosses, type MoreStep } from './moreSteps';
 import { say, sentences } from '../../../../../packages/kernel/src/core/messages/say';
 
 type P3 = [number, number, number];
@@ -171,7 +172,9 @@ export type VerbStep =
     | { op: 'imprint'; a: number; b: number }
     | { op: 'fold'; size: P3; crease: number; degrees: number }
     | { op: 'net'; size: P3; turn: number }
-    | { op: 'undo' };
+    | { op: 'undo' }
+    /** The verbs `moreSteps.ts` runs. */
+    | MoreStep;
 
 /**
  * Why a step failed.
@@ -327,7 +330,8 @@ export function chordGap(kernel: number, coarse: number, finer: number, floor = 
  * @internal
  */
 export class FuzzDocument {
-    readonly cm = new MeshHistory();
+    /** The one history; a reload (`moreSteps.ts`) starts a new one, as opening a saved file does. */
+    cm = new MeshHistory();
     readonly root = new HalfEdgeMesh();
     /** The meshes of their own, in the order the steps made them. */
     readonly placedMeshes: { id: string; mesh: HalfEdgeMesh }[] = [];
@@ -346,9 +350,14 @@ export class FuzzDocument {
     /** Run once just before the next step's verb, after its operands are read (the history stress arms a fault here). */
     beforeVerb: (() => void) | null = null;
 
+    /** The paper standing of the document just before the step's verb, when `readPaper` is set. */
+    paperAtVerb: PaperMap | null = null;
+    readPaper: (() => PaperMap) | null = null;
+
     /** Called just before a step's verb: what a refusal must leave and its undo give back. */
     markVerb(): void {
         this.verbBase = this.saved();
+        this.paperAtVerb = this.readPaper?.() ?? null;
         const hook = this.beforeVerb;
         this.beforeVerb = null;
         hook?.();
@@ -770,6 +779,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             doc.cm.undo();
             return { result: { ok: true, value: undefined, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } } };
         }
+        default: return runMoreStep(doc, step);
     }
 }
 
@@ -862,6 +872,8 @@ export async function runVerbSequence(
         if (paper?.saved !== saved) paper = { saved, faces: paperByFace(doc.meshes()) };
         return paper.faces;
     };
+    // What a step drew before its verb (a profile, or a solid the verb works on) is not the verb's loss.
+    doc.readPaper = () => paperOf(doc.saved());
     const fail = (index: number, step: VerbStep, kind: VerbFailureKind, messages: string[]): VerbRun => ({
         failure: { index, step, kind, signature: `${step.op}/${kind}:${norm(messages[0] ?? '')}`, messages },
         outcomes,
@@ -874,6 +886,7 @@ export async function runVerbSequence(
         doc.lastMesh = null;
         doc.operandsCross = false;
         doc.verbBase = null;
+        doc.paperAtVerb = null;
         const savedBefore = doc.saved();
         const paperBefore = paperOf(savedBefore);
         let ran: Awaited<ReturnType<typeof runStep>>;
@@ -933,18 +946,18 @@ export async function runVerbSequence(
             const measure = measureDisagrees(doc.lastMesh);
             if (measure) return fail(i, step, 'measure', [measure]);
         }
-        // An undo gives back a document already read; a step that warned
+        // An undo or a redo gives back a document already read; a step that warned
         // of its loss has said so.
-        if (step.op !== 'undo' && !result.notices.some((n) => n.level === 'warning' && LOSS_CODES.has(n.code))) {
-            const losses = paperLosses(paperBefore, paperOf(doc.saved()), result.ok ? result.became : undefined);
-            // A Boolean states the facets of curved walls its BSP fallback left (`CombineValue.faceted`); losses past that count are still losses.
-            if (losses.length > (step.op === 'combine' ? (result.value as { faceted?: number } | undefined)?.faceted ?? 0 : 0)) {
+        if (step.op !== 'undo' && step.op !== 'redo' && !result.notices.some((n) => n.level === 'warning' && LOSS_CODES.has(n.code))) {
+            const losses = paperLosses(doc.paperAtVerb ?? paperBefore, paperOf(doc.saved()), result.ok ? result.became : undefined);
+            // Losses a step's value states (`statedLosses`); losses past that count are still losses.
+            if (losses.length > statedLosses(step, result.value)) {
                 const lost = fail(i, step, 'paper', losses);
                 if (!(opts.knownPaper ?? pinned)(lost.failure!.signature)) return lost;
                 count(`${step.op}/paper-known`);
             }
         }
-        if (!opts.undoRedo) { opts.afterStep?.(doc.meshes(), i, step); continue; }
+        if (!opts.undoRedo || READ_ONLY_OPS.has(step.op)) { opts.afterStep?.(doc.meshes(), i, step); continue; }
         // A verb: undo gives back what it started from, redo what it made.
         // An undo step: redo gives back the document before it, undo again what it left.
         const savedAfter = doc.saved();
