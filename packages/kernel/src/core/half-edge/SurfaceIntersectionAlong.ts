@@ -203,13 +203,17 @@ export function surfaceIntersectionAlong(
     // 1e-8 of the scale past the seam, as rounding falls (OCCT ZE8: the
     // vertex cut there was off the seam, and the face's loop read it a
     // turn away). The seam's point is then found on the ruling itself.
-    const seamBetween = (x: Sample, y: Sample, which: 'a' | 'b'): Sample | null => {
+    const seamBetween = (x: Sample, y: Sample, which: 'a' | 'b', noneIfSmooth = false): Sample | null | 'none' => {
         let lo = x, hi = y;
         for (let k = 0; k < 50; k++) {
             const m = sampleAt(0.5 * (lo.s + hi.s), lo);
             if (!m) return null;
             if (Math.abs(m[which].u - lo[which].u) > 0.5) hi = m; else lo = m;
         }
+        // No step of the bisection jumped: `u` runs on between the two without
+        // crossing the seam (a curve that turns more than half round in one
+        // span, fuzz hunt bucket 960655813e), read as a plain span.
+        if (noneIfSmooth && hi === y && Math.abs(hi[which].u - lo[which].u) <= 0.5) return 'none';
         // The node is held at `u` 0 or 1 exactly: of the bisection's point,
         // the point on the seam ruling and `x`, the one nearer both
         // surfaces there. Where the curve is ill-conditioned (the seam
@@ -415,9 +419,9 @@ export function surfaceIntersectionAlong(
         const jumpA = Math.abs(to.a.u - from.a.u) > 0.5;
         const jumpB = Math.abs(to.b.u - from.b.u) > 0.5;
         if (jumpA && jumpB) return bothSeams(from, to, depth);
-        if (jumpA || jumpB) {
-            const which = jumpA ? 'a' : 'b';
-            const found = seamBetween(from, to, which);
+        const which = jumpA ? 'a' : 'b';
+        const found = jumpA || jumpB ? seamBetween(from, to, which, true) : 'none';
+        if (found !== 'none') {
             if (!found) return false;
             // Found at `from`'s own parameter but read across the seam from
             // it: `from` is on the seam, and is its left end.
@@ -457,7 +461,7 @@ export function surfaceIntersectionAlong(
     // cylinder) one point is both seams: a seam span there for each
     // surface, one after the other, both of no length.
     const bothSeams = (from: Sample, to: Sample, depth: number): boolean => {
-        const xa = seamBetween(from, to, 'a'), xb = seamBetween(from, to, 'b');
+        const xa = seamBetween(from, to, 'a') as Sample | null, xb = seamBetween(from, to, 'b') as Sample | null;
         if (!xa || !xb) return false;
         if (depth < CHART_REFINE_DEPTH && Math.abs(xa.s - xb.s) > PARAM_RESOLUTION * (to.s - from.s)) {
             const mid = sampleAt(0.5 * (xa.s + xb.s), from);
