@@ -52,8 +52,11 @@ function endsOf(he: HalfEdge): [Vector3, Vector3] {
     return [he.twin!.vertex.position, he.vertex.position];
 }
 
-/** The signed turn of an arc path edge about its curve's normal, or `null`. */
-function arcTurn(he: HalfEdge, tol: number): number | null {
+/**
+ * The signed turn of an arc path edge about its curve's normal, or `null`.
+ * @internal
+ */
+export function arcTurn(he: HalfEdge, tol: number): number | null {
     const c = he.curve as ArcCurve;
     const [a, b] = endsOf(he);
     for (const turn of [c.sweepAngle, -c.sweepAngle]) {
@@ -69,11 +72,15 @@ function arcTurn(he: HalfEdge, tol: number): number | null {
  * One piece of the path as it is swept: a line, or an arc turned by `turn`
  * about its normal (a path edge's own, or one of the arcs an ellipse or
  * Bézier edge is followed along, `SweepArcSpline.ts`).
+ * @internal
  */
-interface Leg { from: Vector3; to: Vector3; arc: ArcCurve | null; turn: number | null }
+export interface Leg { from: Vector3; to: Vector3; arc: ArcCurve | null; turn: number | null }
 
-/** The rigid motion that carries the profile along one leg. */
-function carry(leg: Leg): Matrix4 {
+/**
+ * The rigid motion that carries the profile along one leg.
+ * @internal
+ */
+export function carry(leg: Leg): Matrix4 {
     const { from: a, to: b, arc: c, turn } = leg;
     if (!c || turn === null) return new Matrix4().makeTranslation(b.x - a.x, b.y - a.y, b.z - a.z);
     return new Matrix4().makeTranslation(c.center.x, c.center.y, c.center.z)
@@ -81,8 +88,11 @@ function carry(leg: Leg): Matrix4 {
         .multiply(new Matrix4().makeTranslation(-c.center.x, -c.center.y, -c.center.z));
 }
 
-/** Unit tangent of a leg at its start (`0`) or end (`1`). */
-function tangent(leg: Leg, at: 0 | 1): Vector3 {
+/**
+ * Unit tangent of a leg at its start (`0`) or end (`1`).
+ * @internal
+ */
+export function tangent(leg: Leg, at: 0 | 1): Vector3 {
     const { from: a, to: b, arc: c, turn } = leg;
     if (!c || turn === null) return b.clone().sub(a).normalize();
     const p = at === 0 ? a : b;

@@ -14,6 +14,10 @@
  * 2.1919 ± 0.0004 for the circle and 2.8315 ± 0.0005 for the square, and
  * 2.9266 ± 0.0010 for the circle along the fuzz path of
  * `Sweep.pinchedMiter.test.ts` (it came out at πr²L = 2.8126 before).
+ *
+ * The issue's path ended by an arc (#1780) folded the same way: the arc is
+ * swept as a piece of its own, the profile revolved about its axis, and
+ * adds its area times its length (Pappus's centroid theorem) to the runs.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Quaternion, Vector3 } from '../math/linear';
@@ -24,6 +28,7 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { findSolidShells } from '../half-edge/DisjointShells';
 import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import { FRAMES, P, type Frame } from '../half-edge/PlaneResolve.testutil';
+import { arcFromThreePoints } from '../math/ArcMath';
 import { pathSweep, pathSweepParams } from './pathSweepVerb';
 import { activeMesh } from './VerbCore';
 
@@ -41,8 +46,19 @@ const PATH = [new Vector3(0, 0, 0), new Vector3(0, 0, 0.5), new Vector3(2, 0, -0
 /** A fuzz run's path (`Sweep.pinchedMiter.test.ts`): 0.5 along −x, a 132° turn back, then a second corner. */
 const PINCHED = [new Vector3(0, 0, 1), new Vector3(-0.5, 0, 1), new Vector3(0.5, -0.5, 2), new Vector3(0.5, -2, 1.5)];
 
+/** An arc of radius 2 turning 60° on from the issue's path, tangent to its last run, in y = 0. */
+interface Arc { center: Vector3; radius: number; turn: number; out: Vector3; along: Vector3; axis: Vector3 }
+const ARC: Arc = (() => {
+    const along = new Vector3(2, 0, -1).normalize();
+    const out = new Vector3(-1, 0, -2).normalize();
+    const radius = 2;
+    return { center: PATH[2].clone().addScaledVector(out, -radius), radius, turn: Math.PI / 3, out, along, axis: out.clone().cross(along) };
+})();
+/** The point of {@link ARC} turned `a` from its start. */
+const onArc = (a: number) => ARC.center.clone().addScaledVector(ARC.out, ARC.radius * Math.cos(a)).addScaledVector(ARC.along, ARC.radius * Math.sin(a));
+
 /** The profile (a circle radius 0.5 or a square side 1, in z = 0 about the origin) and the path as wires, in frame `f`. */
-function doc(f: Frame, kind: Kind, path: readonly Vector3[]): { ctx: MeshHostContext; mesh: HalfEdgeMesh; profileId: string; pathIds: string[] } {
+function doc(f: Frame, kind: Kind, path: readonly Vector3[], arc?: Arc): { ctx: MeshHostContext; mesh: HalfEdgeMesh; profileId: string; pathIds: string[] } {
     const ctx = meshVerbContext(new HalfEdgeMesh());
     const mesh = activeMesh(ctx);
     const o = P(f, 0, 0, 0);
@@ -56,6 +72,11 @@ function doc(f: Frame, kind: Kind, path: readonly Vector3[]): { ctx: MeshHostCon
     }
     const verts = path.map((p) => mesh.addVertex(P(f, p.x, p.y, p.z)));
     const pathIds = verts.slice(1).map((v, i) => mesh.makeFaceEdge(verts[i], v, true).id);
+    if (arc) {
+        const at = (a: number) => { const p = onArc(a); return P(f, p.x, p.y, p.z); };
+        const end = mesh.addVertex(at(arc.turn));
+        pathIds.push(mesh.makeArcEdge(verts[verts.length - 1], end, arcFromThreePoints(at(0), at(arc.turn / 2), at(arc.turn)), true).id);
+    }
     return { ctx, mesh, profileId, pathIds };
 }
 
@@ -66,7 +87,17 @@ function doc(f: Frame, kind: Kind, path: readonly Vector3[]): { ctx: MeshHostCon
  * to its miter: each run's prism, beyond its square end only as far as
  * the miter there, before its square start only from the miter there.
  */
-function inSwept(kind: Kind, path: readonly Vector3[], q: Vector3): boolean {
+function inSwept(kind: Kind, path: readonly Vector3[], q: Vector3, arc?: Arc): boolean {
+    if (arc) {
+        // The profile revolved about the arc's axis; the square's sides stay
+        // along the axis and out from it (the path lies in one plane).
+        const v = q.clone().sub(arc.center);
+        const h = v.dot(arc.axis);
+        const x = v.dot(arc.out), y = v.dot(arc.along);
+        const a = Math.atan2(y, x), rho = Math.hypot(x, y) - arc.radius;
+        const inProfile = kind === 'circle' ? rho * rho + h * h <= 0.25 : Math.abs(rho) <= 0.5 && Math.abs(h) <= 0.5;
+        if (a >= 0 && a <= arc.turn && inProfile) return true;
+    }
     const t = path.slice(1).map((p, k) => p.clone().sub(path[k]).normalize());
     let side = new Vector3(1, 0, 0);
     for (let k = 0; k < t.length; k++) {
@@ -103,8 +134,8 @@ function inMesh(mesh: HalfEdgeMesh, q: Vector3): boolean {
 }
 
 /** The sweep committed as one valid solid holding what the profile passes through, undone in one step. */
-async function sweepsRight(f: Frame, kind: Kind, path: readonly Vector3[], volume: number): Promise<void> {
-    const { ctx, mesh, profileId, pathIds } = doc(f, kind, path);
+async function sweepsRight(f: Frame, kind: Kind, path: readonly Vector3[], volume: number, arc?: Arc): Promise<void> {
+    const { ctx, mesh, profileId, pathIds } = doc(f, kind, path, arc);
     const before = JSON.stringify(mesh.toJSON());
     const r = await pathSweep(ctx, pathSweepParams.parse({ profileFaceId: profileId, pathEdgeIds: pathIds }));
     expect(r.ok).toBe(true);
@@ -119,13 +150,14 @@ async function sweepsRight(f: Frame, kind: Kind, path: readonly Vector3[], volum
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    const lo = path.reduce((a, p) => a.min(p), path[0].clone()).subScalar(0.8);
-    const span = path.reduce((a, p) => a.max(p), path[0].clone()).addScalar(0.8).sub(lo);
+    const through = arc ? [...path, ...[1, 2, 3, 4].map((i) => onArc((arc.turn * i) / 4))] : path;
+    const lo = through.reduce((a, p) => a.min(p), through[0].clone()).subScalar(0.8);
+    const span = through.reduce((a, p) => a.max(p), through[0].clone()).addScalar(0.8).sub(lo);
     let misses = 0;
     const N = 400;
     for (let i = 0; i < N; i++) {
         const q = new Vector3(lo.x + span.x * rnd(), lo.y + span.y * rnd(), lo.z + span.z * rnd());
-        if (inSwept(kind, path, q) !== inMesh(mesh, q.clone().applyMatrix4(f.m))) misses++;
+        if (inSwept(kind, path, q, arc) !== inMesh(mesh, q.clone().applyMatrix4(f.m))) misses++;
     }
     expect(misses).toBeLessThanOrEqual(N * 0.005);
 
@@ -140,4 +172,7 @@ describe.each(FRAMES)('a circle swept along a run too short to miter — $name',
 describe('a sweep along a run too short to miter', () => {
     it('a square: one valid solid, each run swept, the corner filled out to its miter', () => sweepsRight(FRAMES[0], 'square', PATH, 2.8314));
     it('a circle round two corners out of one plane: the same', () => sweepsRight(FRAMES[0], 'circle', PINCHED, 2.926));
+    // The runs' 2.8315 and 2.1919, and the arc's area × 2π/3 (#1780).
+    it('a square, the path ended by an arc: the same, and the arc swept round its axis', () => sweepsRight(FRAMES[0], 'square', PATH, 4.926, ARC));
+    it('a circle, the path ended by an arc: the same', () => sweepsRight(FRAMES[0], 'circle', PATH, 3.837, ARC));
 });
