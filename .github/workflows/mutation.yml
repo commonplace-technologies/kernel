@@ -1,0 +1,155 @@
+# Would the tests notice a wrong change? Mutation testing, sampled: for
+# each file in scripts/mutation/targets.json, small faults are planted one
+# at a time (scripts/mutation/run.mjs) and the tests that import the file
+# are run against each. The report (scripts/mutation/summary.mjs) gives
+# the share of faults a test noticed and lists the ones none did.
+#
+# Weekly: a fault costs one run of the file's tests, so forty faults in
+# each of eight files is a few worker-hours. A pull request that changes
+# this workflow or the scripts runs it too.
+#
+# The seed is fixed, so a file's sample is the same from week to week
+# until the file changes, and a share moves only when the file or its
+# tests do. The ratchet (scripts/mutation/baseline.json) holds each file's
+# share, with ten points of slack for the new sample a changed file
+# draws. Every target must report: a failed or missing one fails the week.
+# A run by hand can take another seed, to look at other faults.
+#
+# When the ratchet fails the week goes red and the report is added to the
+# one open `mutation` issue (opening one if there is none).
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Mutation (weekly)
+
+on:
+  schedule:
+    # Sundays at 03:00 UTC, clear of the nightly runs.
+    - cron: '0 3 * * 0'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/mutation.yml
+      - scripts/mutation/**
+  # A maintainer can start a run by hand from the Actions tab.
+  workflow_dispatch:
+    inputs:
+      count:
+        description: Faults to plant in each file
+        default: '40'
+      seed:
+        description: Seed of the sample
+        default: '202653'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  targets:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.read.outputs.matrix }}
+      seed: ${{ steps.read.outputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          SEED: ${{ inputs.seed }}
+        run: |
+          echo "matrix=$(node -e "console.log(JSON.stringify(require('./scripts/mutation/targets.json').targets))")" >> "$GITHUB_OUTPUT"
+          echo "seed=${SEED:-202653}" >> "$GITHUB_OUTPUT"
+
+  sample:
+    if: github.event.pull_request.draft != true
+    needs: targets
+    name: mutation ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Plant the faults
+        env:
+          FILE: ${{ matrix.target.file }}
+          TESTS: ${{ join(matrix.target.tests, ',') }}
+          COUNT: ${{ inputs.count || '40' }}
+          SEED: ${{ needs.targets.outputs.seed }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          node scripts/mutation/run.mjs "$FILE" --count "$COUNT" --seed "$SEED" --workers 4 \
+            --out mutation-out ${TESTS:+--tests "$TESTS"}
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-${{ matrix.target.name }}
+          path: mutation-out
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report:
+    needs: sample
+    if: github.event.pull_request.draft != true && (always())
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-*
+          path: mutation-in
+      - name: Report and ratchet
+        id: ratchet
+        run: |
+          set +e
+          node scripts/mutation/summary.mjs --in mutation-in --out mutation-report --check 2> ratchet.err
+          status=$?
+          cat ratchet.err
+          cat mutation-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          # The shares as one annotation, readable from the checks API.
+          echo "::notice title=Mutation shares::$(node -e "console.log(JSON.stringify(require('./mutation-report/scores.json')))")"
+          exit $status
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: mutation-report
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: File the fall on the mutation issue
+        if: failure() && steps.ratchet.outcome == 'failure' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="Mutation run: $RUN_URL (commit ${GITHUB_SHA:0:7}). The whole report is the run's summary and its mutation-report artifact."
+          body+=$'\n\n```\n'"$(cut -c1-300 ratchet.err | head -40)"$'\n```'
+          gh label create mutation --repo "$GITHUB_REPOSITORY" --color D93F0B \
+            --description "The tests notice fewer planted faults than the mutation baseline" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label mutation --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label mutation \
+              --title "Mutation (weekly): the tests notice fewer planted faults" --body "$body"
+          fi

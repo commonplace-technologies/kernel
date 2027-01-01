@@ -1,0 +1,105 @@
+{
+  "version": "0.1.3",
+  "models": {
+    "box": {
+      "counts": {
+        "faces": 6,
+        "edges": 12,
+        "vertices": 8
+      },
+      "closed": true,
+      "volume": 2,
+      "problems": 0
+    },
+    "cylinder": {
+      "counts": {
+        "faces": 3,
+        "edges": 3,
+        "vertices": 2
+      },
+      "closed": true,
+      "volume": 6.283185307183078,
+      "problems": 0
+    },
+    "box-minus-cylinder": {
+      "counts": {
+        "faces": 7,
+        "edges": 15,
+        "vertices": 10
+      },
+      "closed": true,
+      "volume": 3.497345175425577,
+      "problems": 0
+    },
+    "two-boxes-united": {
+      "counts": {
+        "faces": 12,
+        "edges": 30,
+        "vertices": 20
+      },
+      "closed": true,
+      "volume": 1.875,
+      "problems": 0
+    },
+    "curved-panel": {
+      "counts": {
+        "faces": 6,
+        "edges": 12,
+        "vertices": 8
+      },
+      "closed": true,
+      "volume": 0.34041108158919275,
+      "problems": 0
+    },
+    "folded-sheet": {
+      "counts": {
+        "faces": 2,
+        "edges": 7,
+        "vertices": 6
+      },
+      "closed": false,
+      "volume": null,
+      "problems": 0
+    },
+    "circle": {
+      "counts": {
+        "faces": 1,
+        "edges": 1,
+        "vertices": 1
+      },
+      "closed": false,
+      "volume": null,
+      "problems": 0
+    },
+    "curve": {
+      "counts": {
+        "faces": 0,
+        "edges": 1,
+        "vertices": 2
+      },
+      "closed": false,
+      "volume": null,
+      "problems": 0
+    },
+    "rounded-box": {
+      "counts": {
+        "faces": 7,
+        "edges": 15,
+        "vertices": 10
+      },
+      "closed": true,
+      "volume": 1.991415926535887,
+      "problems": 0
+    },
+    "revolved": {
+      "counts": {
+        "faces": 16,
+        "edges": 32,
+        "vertices": 16
+      },
+      "closed": true,
+      "volume": 9.42477796076818,
+      "problems": 0
+    }
+  }
+}

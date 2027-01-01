@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { findMeshDamage, repairable, repairMeshDamage } from './stlDamage';
 import { indexStl } from './stlMesh';
-import { readStl } from './stlApi';
+import { readStl } from './index';
 
 type P = readonly [number, number, number];
 type Tri = readonly [P, P, P];

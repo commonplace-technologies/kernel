@@ -10,7 +10,7 @@ import { loadRhino3dm } from './rhino3dmLoad';
 import { importThreeDm } from './importThreeDm.testutil';
 import { p3, cp4 } from './threeDmFixtures.testutil';
 import type { BuiltDefinition } from '../../kernel/src/core/io/generated-import/buildFromImportIR';
-import { read3dm } from './threeDmApi';
+import { read3dm } from './index';
 import { validateMesh } from '../../kernel/src/core/half-edge/MeshValidator';
 import type { LedgerEntry } from '../../kernel/src/core/io/generated-import/ledger';
 

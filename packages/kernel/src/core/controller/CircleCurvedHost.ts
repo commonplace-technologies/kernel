@@ -36,7 +36,9 @@ import { checkCircleOnWall, imprintCircleOnWall } from '../half-edge/DevelopedCi
 import { developedRingInDomain } from '../half-edge/DevelopedArcCrossing';
 import { geodesicRingInDomain } from '../half-edge/GeodesicArcCrossing';
 import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
-import { developPoint, type AnyDevelopment } from '../math/RuledDevelopment';
+import { developPoint, developedPartials, type AnyDevelopment } from '../math/RuledDevelopment';
+import { geodesicLog } from '../math/GeodesicCircle';
+import * as libm from '../math/fdlibm';
 import { APPROXIMATION_REL, PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { CURVED_PICK_ON_SURFACE_REL, PARAM_FD_STEP } from '../math/tolerances/other';
 import { hypot2 } from '../math/hypot';
@@ -266,6 +268,39 @@ export function developedRadiusTo(mesh: HalfEdgeMesh, host: CurvedCircleHost, p:
 }
 
 /**
+ * Where the local point `p` lies about the center on the rail host: its
+ * developed (on-surface) distance and its angle, from the developed
+ * `+∂S/∂u` at the center, counter-clockwise about the host's front (a
+ * developed arc's `startAngle`). On a wall that does not unroll, the
+ * geodesic distance and angle (ADR-108 D7, the inverse of the exponential
+ * map). `null` when `p` is not on the rail host.
+ * @internal
+ */
+export function polarOnHost(mesh: HalfEdgeMesh, host: CurvedCircleHost, p: Vector3): { distance: number; angle: number } | null {
+    const railHost = surfaceHostById(mesh, host.railHostId);
+    if (!railHost) return null;
+    const uv = uvOnHost(railHost, host.closed, p, ON_SURFACE_REL * Math.max(1, host.scale));
+    if (!uv) return null;
+    const [uc, vc] = host.center;
+    if (!host.dev) {
+        const sk = geodesicSurfaceOf(railHost, RAIL_ACCESS);
+        const log = sk ? geodesicLog(sk.surface, host.center, uv) : null;
+        return log ? { distance: log.distance, angle: log.angle } : null;
+    }
+    // The short way round a closed band.
+    const u = host.dev.closed ? uv[0] + Math.round(uc - uv[0]) : uv[0];
+    const a = developPoint(host.dev, uc, vc);
+    const b = developPoint(host.dev, u, uv[1]);
+    const { du } = developedPartials(host.dev, uc, vc);
+    const len = hypot2(du.x, du.y);
+    if (!(len > 0)) return null;
+    const x = b.x - a.x, y = b.y - a.y;
+    const e1x = du.x / len, e1y = du.y / len;
+    // ê₂ = ê₁ turned +90° (counter-clockwise about the host's front).
+    return { distance: hypot2(x, y), angle: libm.atan2(x * -e1y + y * e1x, x * e1x + y * e1y) };
+}
+
+/**
  * Where the cursor ray meets the rail host's surface (local frame): the
  * nearest hit on the rail host or on any `host-patch` lying on it at
  * offset 0 (an existing decal is still the same surface — the radius
@@ -353,14 +388,15 @@ export function previewRingLocal(mesh: HalfEdgeMesh, host: CurvedCircleHost, rad
 }
 
 /**
- * Imprint the circle (§4c.9 step 4). Must run inside a `SnapshotCommand`.
+ * Imprint the circle (§4c.9 step 4), its one vertex at `startAngle`
+ * ({@link polarOnHost}; default 0). Must run inside a `SnapshotCommand`.
  * Returns the produced half-edges for lineage stamping.
  * @throws {DevelopedTrimRejection} when refused; the mesh is untouched.
  * @internal
  */
-export function imprintCurvedCircle(mesh: HalfEdgeMesh, host: CurvedCircleHost, radius: number): HalfEdge[] {
+export function imprintCurvedCircle(mesh: HalfEdgeMesh, host: CurvedCircleHost, radius: number, startAngle?: number): HalfEdge[] {
     const face = mesh.faces.get(host.faceId);
     if (!face) throw new DevelopedTrimRejection('face-not-in-mesh', sentences(say('face-not-in-mesh#face-longer-model')));
-    const res = imprintCircleOnWall(mesh, face, host.center, radius);
+    const res = imprintCircleOnWall(mesh, face, host.center, radius, startAngle === undefined ? {} : { startAngle });
     return res.edges;
 }

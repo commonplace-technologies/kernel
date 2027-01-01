@@ -91,7 +91,7 @@ export interface CircleStepResult {
 export function drawCircleStep(
     commandManager: CommandExecutor,
     mesh: HalfEdgeMesh,
-    circle: { host: Face | null; center: Vector3; radius: number; normal: Vector3 },
+    circle: { host: Face | null; center: Vector3; radius: number; normal: Vector3; seam?: Vector3 },
     lineage: EntityLineage,
 ): CircleStepResult {
     let produced: HalfEdge[] = [];
@@ -101,7 +101,7 @@ export function drawCircleStep(
             // `segments` (the tool's) only affects the preview, not the
             // committed geometry. The circle is the operand (its diameter).
             produced = toleranceContext.withOperand(2 * circle.radius,
-                () => commitCircle(mesh, circle.host, circle.center, circle.radius, circle.normal));
+                () => commitCircle(mesh, circle.host, circle.center, circle.radius, circle.normal, circle.seam));
             stampTracedTopology(mesh, produced, preFaceIds, lineage);
         } finally {
             preFaceIds.release();
@@ -114,7 +114,7 @@ export function drawCircleStep(
 /**
  * Commit the on-surface circle of developed radius `radius` on a curved
  * wall (ADR-026 §4c.9 step 4) as one `SnapshotCommand` named
- * `Create circle`. The caller has checked the radius
+ * `Create circle`, its one vertex at `startAngle` (default 0). The caller has checked the radius
  * (`checkCurvedCircle`); a refusal the imprint throws all the same rolls
  * the command back.
  * @internal
@@ -126,12 +126,13 @@ export function drawCurvedCircleStep(
     host: CurvedCircleHost,
     radius: number,
     lineage: EntityLineage,
+    startAngle?: number,
 ): CircleStepResult {
     let produced: HalfEdge[] = [];
     const command = new SnapshotCommand(mesh, () => {
         const preFaceIds = markPresence(mesh, 'faces');
         try {
-            produced = mod.imprintCurvedCircle(mesh, host, radius);
+            produced = mod.imprintCurvedCircle(mesh, host, radius, startAngle);
             stampTracedTopology(mesh, produced, preFaceIds, lineage);
         } finally {
             preFaceIds.release();
@@ -204,6 +205,13 @@ export const drawCircleParams = z.object({
         .describe('The radius (at least 1000 × the weld: 0.001 in an empty model). On a curved wall, measured on the surface (the developed radius).'),
     normal,
     hostFaceId,
+    start: point
+        .optional()
+        .describe(
+            "Where the circle's one vertex goes, as [x, y, z] in the mesh's local frame: a point on the circle, "
+            + 'the radius from `center` in its plane (on a curved wall, on the wall, measured on the surface). '
+            + 'Omitted: the kernel places it.',
+        ),
 });
 
 /** @internal */
@@ -283,9 +291,27 @@ function placement(
 }
 
 /**
- * Draw a circle, as one undo step named `Create circle`. Refusals:
+ * The unit seam axis from `center` toward `start`, a point on the circle
+ * of `radius` in the plane through `center` square to `normal` (unit).
+ * `start-off-circle` when it is not on it, within the operand tolerance
+ * of the radius.
+ */
+function seamToward(center: Vector3, start: Vector3, radius: number, normal: Vector3): Vector3 {
+    const d = start.clone().sub(center);
+    // Relative to the circle's own size, not to where it is: far from the
+    // origin a tolerance read off the coordinates took starts well off it.
+    const tol = VERB_OPERAND_REL * Math.max(1, radius);
+    const off = d.dot(normal);
+    const inPlane = d.addScaledVector(normal, -off);
+    if (Math.abs(off) > tol || Math.abs(inPlane.length() - radius) > tol) throw new VerbOperandError(say('start-off-circle'));
+    return inPlane.normalize();
+}
+
+/**
+ * Draw a circle, as one undo step named `Create circle`, its one vertex
+ * at `start` when given. Refusals:
  * `radius-too-small`, `zero-normal`, `unknown-face`, `degenerate-face`,
- * `normal-off-host`, `center-off-host`, `unsupported-host`, and on a
+ * `normal-off-host`, `center-off-host`, `start-off-circle`, `unsupported-host`, and on a
  * curved wall the imprint's own reason (`exits-host-face`,
  * `host-kind-unsupported`, …).
  * @internal
@@ -305,7 +331,10 @@ export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?:
             }
             const center = vec(params.center);
             const where = placement(mesh, center, params);
-            if (where.kind === 'plane') return { mesh, center, where, curved: null };
+            if (where.kind === 'plane') {
+                const seam = params.start ? seamToward(center, vec(params.start), params.radius, where.normal) : undefined;
+                return { mesh, center, where, curved: null, seam, startAngle: undefined };
+            }
             const mod = curvedModule;
             if (!mod) throw new Error('The curved-wall circle did not load.');
             if (!mod.isCurvedCircleCandidate(where.face)) {
@@ -316,19 +345,26 @@ export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?:
             if (!resolved.ok) throw new VerbOperandError(resolved.refusal.message, resolved.refusal.reason);
             const refusal = mod.checkCurvedCircle(mesh, resolved.host, params.radius);
             if (refusal) throw new VerbOperandError(refusal.message, refusal.reason);
-            return { mesh, center, where, curved: { mod, host: resolved.host } };
+            let startAngle: number | undefined;
+            if (params.start) {
+                const polar = mod.polarOnHost(mesh, resolved.host, vec(params.start));
+                const tol = VERB_OPERAND_REL * Math.max(1, resolved.host.scale, params.radius);
+                if (!polar || Math.abs(polar.distance - params.radius) > tol) throw new VerbOperandError(say('start-off-circle'));
+                startAngle = polar.angle;
+            }
+            return { mesh, center, where, curved: { mod, host: resolved.host }, seam: undefined, startAngle };
         },
-        body: (_notify, { mesh, center, where, curved }) => {
+        body: (_notify, { mesh, center, where, curved, seam, startAngle }) => {
             const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
             if (where.kind === 'plane') {
                 const step = drawCircleStep(ctx.commandManager, mesh, {
-                    host: where.host, center, radius: params.radius, normal: where.normal,
+                    host: where.host, center, radius: params.radius, normal: where.normal, seam,
                 }, lineage);
                 const value: DrawCircleValue = { shape: 'circle', edgeIds: step.produced.map((h) => h.id), onCurvedWall: false };
                 return { committed: step.committed, value };
             }
             if (!curved) throw new Error('The curved-wall circle was not checked.');
-            const step = drawCurvedCircleStep(ctx.commandManager, mesh, curved.mod, curved.host, params.radius, lineage);
+            const step = drawCurvedCircleStep(ctx.commandManager, mesh, curved.mod, curved.host, params.radius, lineage, startAngle);
             const value: DrawCircleValue = { shape: 'circle', edgeIds: step.produced.map((h) => h.id), onCurvedWall: true };
             return { committed: step.committed, value };
         },

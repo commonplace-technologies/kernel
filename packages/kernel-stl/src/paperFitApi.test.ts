@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paperFit } from './paperFitApi';
+import { paperFit } from './index';
 import { unfold } from '../../kernel/src/core/kernelApi';
 import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import type { SurfaceFitPatch } from './surfaceFitApi';

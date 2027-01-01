@@ -131,7 +131,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
     'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 19, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
     // `closesPiercedPocket` and the fill's test of it: three, not routed.
-    'packages/kernel/src/core/arrangement/LoopFill.ts': 35, // two more since a line's loop over a face it lies in makes no second face (#1397)
+    'packages/kernel/src/core/arrangement/LoopFill.ts': 38, // two more since a line's loop over a face it lies in makes no second face (#1397); three more, not routed, in `arcSideTaken` (#1736)
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,

@@ -261,17 +261,49 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?
  * Whether two faces of `mesh` pass through each other that did not in
  * `start`, the mesh the edit began from (read only where `mesh` has a
  * crossing at all). A mesh read from a file may run through itself far from
- * the edit; that is not the edit's doing. A pair is known by its face ids:
- * a crossing face that the edit cut in pieces counts as a new one.
- * `faces`: only pairs of these faces are read.
+ * the edit; that is not the edit's doing. A pair is known by its face ids,
+ * or, where the edit cut a crossing face in pieces, by the faces its pieces
+ * lie in (a scan that ran through itself beside the pushed face, Thingi10K
+ * 338196). `faces`: only pairs of these faces are read.
  * @internal
  */
 export function crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh, faces?: ReadonlySet<string>): boolean {
-    const now = crossingPairs(mesh, { faces });
+    const fills: FacesFilled = new Map(), startFills: FacesFilled = new Map();
+    const now = crossingPairs(mesh, { faces, fills });
     if (now.length === 0) return false;
     const key = ([f, g]: readonly [string, string]) => (f < g ? `${f}|${g}` : `${g}|${f}`);
-    const had = new Set(crossingPairs(start(), { faces }).map(key));
-    return now.some((pair) => !had.has(key(pair)));
+    const from = start();
+    const before = crossingPairs(from, { faces, fills: startFills });
+    const had = new Set(before.map(key));
+    const fresh = now.filter((pair) => !had.has(key(pair)));
+    if (fresh.length === 0 || before.length === 0) return fresh.length > 0;
+    const tol = LINEAR_REL * scaleFor([...from.vertices.values()].map((v) => v.position));
+    // A face the start had under the same id is that face; another is a piece of whichever face it lies in.
+    const of = (id: string, was: string): boolean => id === was || (!from.faces.has(id) && liesIn(fills.get(id), startFills.get(was), tol));
+    return fresh.some(([f, g]) => !before.some(([h, k]) => (of(f, h) && of(g, k)) || (of(f, k) && of(g, h))));
+}
+
+/** Whether every triangle of `piece` lies in the fill `whole`: its corners and its middle within `tol` of a triangle there. */
+function liesIn(piece: ArrayLike<number> | undefined, whole: ArrayLike<number> | undefined, tol: number): boolean {
+    if (!piece || !whole) return false;
+    const at = (t: ArrayLike<number>, i: number) => new Vector3(t[i], t[i + 1], t[i + 2]);
+    const inWhole = (p: Vector3): boolean => {
+        for (let i = 0; i + 9 <= whole.length; i += 9) {
+            const c = [at(whole, i), at(whole, i + 3), at(whole, i + 6)];
+            const n = c[1].clone().sub(c[0]).cross(c[2].clone().sub(c[0]));
+            if (!(n.length() > 0)) continue;
+            n.normalize();
+            if (Math.abs(p.clone().sub(c[0]).dot(n)) > tol) continue;
+            // Left of each side, seen down the normal.
+            if (c.every((a, k) => n.clone().cross(c[(k + 1) % 3].clone().sub(a).normalize()).dot(p.clone().sub(a)) >= -tol)) return true;
+        }
+        return false;
+    };
+    for (let i = 0; i + 9 <= piece.length; i += 9) {
+        const [a, b, c] = [at(piece, i), at(piece, i + 3), at(piece, i + 6)];
+        if (![a, b, c, a.clone().add(b).add(c).divideScalar(3)].every(inWhole)) return false;
+    }
+    return true;
 }
 
 /** The ids of each pair of faces {@link checkFacesMeet} names. */
