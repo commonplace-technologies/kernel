@@ -93,8 +93,9 @@ export function checkZeroLengthLines(mesh: HalfEdgeMesh): string[] {
  * one edge passed as valid. A twisted straight-edged quad still has area
  * (its diagonals are not parallel); a face made thin on purpose (the
  * drag-start extrude of 1e-12) still has area and passes. Curved outlines
- * are left to rule 8d and the surface rules; one- and two-edge loops to
- * rule 8a.
+ * are left to rule 8d and the surface rules. A loop of one or two
+ * straight edges has no area at all (two lines between the same corners
+ * lie on each other): a file can hold one, though no verb draws it.
  *
  * On by default since 2026-11-25 (`validateMesh`'s `checkZeroArea`;
  * the retired limitation `zero-area-faces-are-reported-only-on-request`
@@ -164,7 +165,7 @@ function crossesItself(corners: readonly Point[], extent: number): boolean {
     return false;
 }
 
-/** The outer loop of a `planar` or `ruled` face of three or more straight edges, else null. */
+/** The outer loop of a `planar` or `ruled` face of straight edges, else null. */
 function straightOuterLoop(mesh: HalfEdgeMesh, face: Face): HalfEdge[] | null {
     const kind = face.surface.kind;
     if ((kind !== 'planar' && kind !== 'ruled') || !face.outerLoop) return null;
@@ -175,7 +176,7 @@ function straightOuterLoop(mesh: HalfEdgeMesh, face: Face): HalfEdge[] | null {
         if (e instanceof FaceLoopCorruption) return null; // rule 2 reports the loop
         throw e;
     }
-    if (outer.length < 3 || outer.some((e) => e.curve && e.curve.type !== 'line')) return null;
+    if (outer.length === 0 || outer.some((e) => e.curve && e.curve.type !== 'line')) return null;
     return outer;
 }
 
