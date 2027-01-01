@@ -24,6 +24,8 @@ on:
       - 'packages/*/src/**'
       - 'scripts/perf/budgets*'
       - 'scripts/perf/scaleModels.ts'
+      - 'test-models/import/**'
+      - 'test-models/cases/files/3dm/**'
       - '.github/workflows/budgets.yml'
   schedule:
     # Daily at 10:30 UTC, after the edit-speed nightly.

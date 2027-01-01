@@ -192,6 +192,8 @@ function bounds(mesh: HalfEdgeMesh): { min: Vec; max: Vec } {
  * Boolean asked whether a box missed), not making it. runCase leaves it out
  * of the operation's time and reports it as `<op> checks`, so a new check
  * does not read as a slower kernel (scripts/quality/measure.mjs, perf.yml).
+ * The `import` step is left as it is: it edits nothing, so its whole time
+ * is the judging of what was read, and that is what it has always reported.
  */
 let checkingMs = 0;
 function checking<T>(f: () => T): T {
@@ -338,17 +340,17 @@ async function pushFacesStep(model: Model, faces: number, distance: number): Pro
                 const key = `push#${i}.${j}${sign > 0 ? '+' : '-'}`;
                 const host = mesh.clone();
                 const problemsBefore = problemsOf(host, closed);
-                const facesBefore = facesOf(host);
+                const facesBefore = checking(() => facesOf(host));
                 const volBefore = closed ? volumeOf(host) : null;
                 const r = await offset(meshVerbContext(host), { mode: 'push', faceIds: [faceId], distance: sign * d });
                 if (!r.ok) { out[key] = { status: 'refused', detail: r.error?.code ?? 'unknown' }; continue; }
                 const added = [...problemsOf(host, closed)].filter((p) => !problemsBefore.has(p));
-                const facesAfter = facesOf(host);
+                const facesAfter = checking(() => facesOf(host));
                 const lost = facesBefore.curved - facesAfter.curved;
                 const volAfter = closed ? volumeOf(host) : null;
                 if (added.length) out[key] = { status: 'wrong', detail: `validator: ${added[0]}` };
                 else if (crossesAnew(host, mesh)) out[key] = { status: 'wrong', detail: CROSSES };
-                else if (lost > 0 && newPolygons(facesBefore, facesAfter, d / distance) >= FACETS_PER_CURVED_FACE * lost) out[key] = { status: 'wrong', detail: 'faceted' };
+                else if (lost > 0 && checking(() => newPolygons(facesBefore, facesAfter, d / distance)) >= FACETS_PER_CURVED_FACE * lost) out[key] = { status: 'wrong', detail: 'faceted' };
                 else if (volBefore !== null && volAfter !== null && sign * (volAfter - volBefore) < -1e-6 * Math.abs(volBefore)) out[key] = { status: 'wrong', detail: 'volume moved the wrong way' };
                 else out[key] = { status: 'ok' };
             }

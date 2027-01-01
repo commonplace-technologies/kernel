@@ -68,6 +68,9 @@ interface Budgets {
     knownGrowth: Record<string, string>;
 }
 
+/** Whether a growth job's record is past the limit: the one rule --check and --write both use. */
+const overLimit = (g: { ratio: number; memoryRatio: number; ms: [number, number] }) =>
+    (g.ratio > GROWTH_LIMIT && g.ms[1] - g.ms[0] > GROWTH_FLOOR_MS) || g.memoryRatio > GROWTH_LIMIT;
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const gc = () => (globalThis as { gc?: () => void }).gc?.();
 const rssMB = () => process.memoryUsage.rss() / 2 ** 20;
@@ -206,7 +209,8 @@ async function parent(): Promise<void> {
         if (a.error || b.error) { mark = `✗ ${a.error ?? b.error}`; problems.push(`${key}: ${a.error ?? b.error}`); }
         else {
             grown[key] = { ratio: +ratio.toFixed(2), memoryRatio: +memoryRatio.toFixed(2), ms: [Math.round(a.minMs), Math.round(b.minMs)] };
-            const over = (ratio > GROWTH_LIMIT && b.minMs - a.minMs > GROWTH_FLOOR_MS) || memoryRatio > GROWTH_LIMIT;
+            // overLimit reads the rounded record, so --check and --write judge the same numbers.
+            const over = overLimit(grown[key]);
             if (over && known) mark = `known: ${known}`;
             else if (over) { mark = `✗ grows faster than the input`; problems.push(`${key}: twice the input takes ${ratio.toFixed(1)}× as long, ${memoryRatio.toFixed(1)}× the memory`); }
             else if (known) { mark = '✗ back under the limit: remove it from knownGrowth'; if (!write) problems.push(`${key}: listed in knownGrowth but now ${ratio.toFixed(1)}×; remove the entry (--write does)`); }
@@ -247,7 +251,7 @@ async function parent(): Promise<void> {
         const knownGrowth: Budgets['knownGrowth'] = {};
         for (const [key, issue] of Object.entries(budgets.knownGrowth)) {
             const g = grown[key];
-            if (!g || g.ratio > GROWTH_LIMIT || g.memoryRatio > GROWTH_LIMIT) knownGrowth[key] = issue;
+            if (!g || overLimit(g)) knownGrowth[key] = issue;
         }
         const out: Budgets = {
             about: 'Budgets for scripts/perf/budgets.ts: each job\'s time in calibration units and in ms, and how much it raised peak memory, as last recorded with --write. growth is for reading only; knownGrowth lists the growth jobs allowed past the limit, each with the issue that owns it, and only shrinks.',
