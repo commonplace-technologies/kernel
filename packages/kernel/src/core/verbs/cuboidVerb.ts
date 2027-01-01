@@ -18,6 +18,7 @@ import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
 import { addOrientedCuboidShell } from '../half-edge/CuboidBuilder';
 import { degenerateLoopAreaFloorSq } from '../half-edge/FaceDetection';
+import { chordHasNoBearing } from '../half-edge/DegeneracyErrors';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import {
     FULL_TURN_TOLERANCE,
@@ -149,7 +150,9 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     normal.normalize();
     const sector: BaseSector = { center: v(base.center), rim: v(base.rim), normal, sweep: base.sweepDegrees / 180 * Math.PI };
     const radius = sectorRadius(sector);
-    if (!(radius > TOLERANCES.minExtrudeDistance)) {
+    // Far from the origin a small sector's rim can lie within the center's
+    // rounding, where its side could not be drawn.
+    if (!(radius > TOLERANCES.minExtrudeDistance) || chordHasNoBearing(sector.center, sector.rim)) {
         throw new VerbOperandError(say('degenerate-base', { why: 'radius' }));
     }
     if (Math.abs(sector.rim.clone().sub(sector.center).dot(normal)) > VERB_OPERAND_REL * radius) {

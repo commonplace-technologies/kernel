@@ -1,4 +1,4 @@
-// A circle or ellipse far from the origin draws when its radius is past
+// A circle, ellipse or sector base far from the origin draws when its radius is past
 // the center's rounding, and is refused as too small, not thrown, when it
 // is not. Its least radius was a multiple of the center's distance from
 // the origin, so a 1 circle at 1e9 threw (#1777).
@@ -31,5 +31,15 @@ describe('circle far from the origin', () => {
         expect(c.ok ? null : c.error.code).toBe('radius-too-small');
         const e = await draw.ellipse(new Model(), { center: [1e9, 0, 0], axis: [1e-7, 0, 0], secondRadius: 1, normal: [0, 0, 1] });
         expect(e.ok ? null : e.error.code).toBe('radius-too-small');
+    });
+
+    it('a sector base far out builds, and one whose rim is within its center\'s rounding is refused, not thrown', async () => {
+        await loadKernel();
+        const m = new Model();
+        const ok = await draw.cuboid(m, { base: { kind: 'sector', center: [5, 5, 2e10], rim: [6, 5, 2e10], normal: [0, 0, 1], sweepDegrees: 90 }, height: 1 });
+        expect(ok.ok).toBe(true);
+        expect(query(m).massProperties()!.shells![0].volume!).toBeCloseTo(Math.PI / 4, 6);
+        const tiny = await draw.cuboid(new Model(), { base: { kind: 'sector', center: [5, 5, 2e10], rim: [5.00001, 5, 2e10], normal: [0, 0, 1], sweepDegrees: 30 }, height: 1 });
+        expect(tiny.ok ? null : tiny.error.code).toBe('degenerate-base');
     });
 });
