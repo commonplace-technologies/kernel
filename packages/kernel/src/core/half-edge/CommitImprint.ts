@@ -59,6 +59,7 @@ import { addedSince, markPresence } from './PresenceMark';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { faceBounds, facesNear, meet, padFor } from './CommitImprintFaceGrid';
 import type { Box3 } from '../math/CurveSurfaceSolve';
+import { dropBareCopy } from './BareFaceCopy';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { activeWeldTolerance } from './Cutter';
 import { cornersMeet, edgeTube, joinScale } from './TouchBand';
@@ -827,16 +828,15 @@ function joinFacesLyingOnSolidFaces(
                         : (coincident ??= coincidentPairKeys(mesh)).has(pairKey(p, o)))) continue;
                     if (!shells.sameShell(p, o)) continue;
                 }
-                // Only where a face of the result is around `p` (the flange):
-                // a loose sheet laid exactly over a solid's face is left as it
-                // was (the imprint's `faces-overlap` note).
+                // Only where a face of the result is around `p` (the flange): a loose sheet laid exactly
+                // over a solid's face is left as it was (the imprint's `faces-overlap` note).
                 if (!pairs.some(({ h }) => h.twin?.face && h.twin.face !== o)) continue;
-                // `p` lies on `o`: remove it, then join what is around it.
-                mesh.deleteEntities(new Set([p.id]));
+                // `p` lies on `o`: remove it, then join what is around it; or `o`, where only `p` is around that.
+                if (!closed(o) && dropBareCopy(mesh, p, o, pairs)) pairs.length = 0;
+                else mesh.deleteEntities(new Set([p.id]));
                 const loose = new Set<string>();
                 for (const { h, g } of pairs) {
-                    // An edge `p` shares with `o` itself (the copy folded onto
-                    // it there) is `o`'s edge already.
+                    // An edge `p` shares with `o` itself (the copy folded onto it there) is `o`'s edge already.
                     if (h.twin?.face === o) continue;
                     const around = h.twin?.face ? h.twin : null;
                     if (!around) {

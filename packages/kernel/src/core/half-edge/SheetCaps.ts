@@ -9,6 +9,7 @@
  *
  * @module
  */
+import { flatFaceNormal } from './FaceRegion';
 import { Vector3 } from '../math/linear';
 import { FACE_PLANARITY } from '../math/tolerances/halfEdge';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
@@ -226,7 +227,7 @@ function earChords(ps: readonly Vector3[], taken: (i: number, j: number) => bool
 export function capPieces(mesh: HalfEdgeMesh, caps: readonly SheetCap[], keep?: string): Set<string> {
     const out = new Set<string>();
     for (const f of mesh.faces.values()) {
-        if (f.id === keep || f.surface.kind !== 'planar') continue;
+        if (f.id === keep || !flatFaceNormal(mesh, f)) continue; // (a cap of four edges can be a flat `ruled` quad)
         const corners = mesh.getFaceVertices(f).map((v) => v.position);
         if (caps.some((cap) => corners.every((p) => inCap(cap, p)))) out.add(f.id);
     }
@@ -240,7 +241,7 @@ export function capPieces(mesh: HalfEdgeMesh, caps: readonly SheetCap[], keep?: 
  */
 export function inCapPlane(mesh: HalfEdgeMesh, caps: readonly SheetCap[], faceId: string): boolean {
     const f = mesh.faces.get(faceId);
-    if (!f || f.surface.kind !== 'planar') return false;
+    if (!f || !flatFaceNormal(mesh, f)) return false;
     const corners = mesh.getFaceVertices(f).map((v) => v.position);
     return caps.some((cap) => corners.every((p) => Math.abs(offPlane(cap, p)) <= FACE_PLANARITY));
 }
