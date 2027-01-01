@@ -82,6 +82,14 @@ describe('drawCircle with a start', () => {
         expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Circle']);
     });
 
+    it('far from the origin: a start on the circle is taken', async () => {
+        const { ctx, mesh } = doc();
+        const r = await drawCircle(ctx, { center: [1e6, 0, 0], radius: 1, start: [1e6, 1, 0] });
+        expect(r.ok).toBe(true);
+        const rim = mesh.halfEdges.get(r.value!.edgeIds[0])!;
+        expect(rim.vertex.position.distanceTo(new Vector3(1e6, 1, 0))).toBeLessThan(1e-9);
+    });
+
     it('in a tilted plane: the start fixes the seam, whatever the normal', async () => {
         const { ctx, mesh } = doc();
         const n = new Vector3(1, 1, 1).normalize();
@@ -182,6 +190,9 @@ describe('drawCircle with a start', () => {
         await refused({ center: [2, 2, 2], radius: 1, hostFaceId: top.id, start: [3, 2, 2.5] });
         await refused({ center: [2, 2, 2], radius: 1, hostFaceId: top.id, start: [2, 2, 2] });
         await refused({ center: [9, 9, 0], radius: 1, start: [9, 9, 1] });
+        // Far from the origin the tolerance is still the circle's own.
+        await refused({ center: [1e9, 0, 0], radius: 1, start: [1e9 + 2, 0, 0] });
+        await refused({ center: [1e9, 0, 0], radius: 1, start: [1e9 + 1, 1e-2, 0] });
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
     });

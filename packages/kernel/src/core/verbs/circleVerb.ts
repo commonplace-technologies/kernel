@@ -293,11 +293,14 @@ function placement(
 /**
  * The unit seam axis from `center` toward `start`, a point on the circle
  * of `radius` in the plane through `center` square to `normal` (unit).
- * `start-off-circle` when it is not on it, within the operand tolerance.
+ * `start-off-circle` when it is not on it, within the operand tolerance
+ * of the radius.
  */
 function seamToward(center: Vector3, start: Vector3, radius: number, normal: Vector3): Vector3 {
     const d = start.clone().sub(center);
-    const tol = VERB_OPERAND_REL * Math.max(1, center.length(), start.length(), radius);
+    // Relative to the circle's own size, not to where it is: far from the
+    // origin a tolerance read off the coordinates took starts well off it.
+    const tol = VERB_OPERAND_REL * Math.max(1, radius);
     const off = d.dot(normal);
     const inPlane = d.addScaledVector(normal, -off);
     if (Math.abs(off) > tol || Math.abs(inPlane.length() - radius) > tol) throw new VerbOperandError(say('start-off-circle'));
