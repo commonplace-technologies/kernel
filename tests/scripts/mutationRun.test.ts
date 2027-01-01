@@ -49,6 +49,15 @@ describe('mutation run: the sites of a file', () => {
         expect(JSON.parse(out).tests).toEqual(['tests/scripts/mutationRun.test.ts', 'tests/scripts/mutationSummary.test.ts', 'tests/scripts/coverageReport.test.ts']);
     });
 
+    it('--all takes every site once in file order, and the shards share them out', () => {
+        const whole = list('--all').sample as (Site & { n: number })[];
+        expect(whole.map((s) => s.n)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        expect(whole.map((s) => s.line)).toEqual([...whole.map((s) => s.line)].sort((a, b) => a - b));
+        const shards = [1, 2, 3].map((k) => (list('--all', '--shard', `${k}/3`).sample as (Site & { n: number })[]).map((s) => s.n));
+        expect(shards).toEqual([[0, 3, 6], [1, 4, 7], [2, 5]]);
+        expect(() => list('--all', '--shard', '4/3')).toThrow();
+    });
+
     it('draws the same sample for the same seed, and no site twice', () => {
         const a = list('--count', '4', '--seed', '7');
         const b = list('--count', '4', '--seed', '7');
