@@ -83,7 +83,7 @@ try {
     link(manifest.name, DIST);
     const optional = new Set(Object.entries(manifest.peerDependenciesMeta ?? {}).filter(([, m]) => m.optional).map(([d]) => d));
     if (!optional.has('three')) throw new Error('kernel-package-smoke: three is not an optional peer dependency of the kernel package');
-    for (const dep of [...Object.keys(manifest.dependencies), ...Object.keys(manifest.peerDependencies).filter((d) => !optional.has(d))]) {
+    for (const dep of [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {}).filter((d) => !optional.has(d))]) {
         link(dep, join(ROOT, 'node_modules', dep));
         const types = TYPES[dep];
         if (types && existsSync(join(ROOT, 'node_modules', types))) link(types, join(ROOT, 'node_modules', types));
@@ -101,7 +101,7 @@ try {
     cpSync(OBJ_DIST, join(modules, objManifest.name), { recursive: true });
     cpSync(CIVIL_DIST, join(modules, civilManifest.name), { recursive: true });
     cpSync(CITYJSON_DIST, join(modules, cityJsonManifest.name), { recursive: true });
-    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(threeDmManifest.dependencies), ...Object.keys(threeMfManifest.dependencies), ...Object.keys(gltfManifest.dependencies), ...Object.keys(objManifest.dependencies)]) {
+    for (const dep of [...Object.keys(stepManifest.dependencies ?? {}), ...Object.keys(ifcManifest.dependencies ?? {}), ...Object.keys(foldManifest.dependencies ?? {}), ...Object.keys(stlManifest.dependencies ?? {}), ...Object.keys(dxfManifest.dependencies ?? {}), ...Object.keys(threeDmManifest.dependencies ?? {}), ...Object.keys(threeMfManifest.dependencies ?? {}), ...Object.keys(gltfManifest.dependencies ?? {}), ...Object.keys(objManifest.dependencies ?? {})]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
     // The entry, its lane-free twin, the math classes and the STEP package's, and no declaration
@@ -380,7 +380,7 @@ console.log('kernel-package-smoke: a city model read through', '${cityJsonManife
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeDmManifest, threeMfManifest, gltfManifest, objManifest, civilManifest, cityJsonManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, threeDmManifest, threeMfManifest, gltfManifest, objManifest, civilManifest, cityJsonManifest].flatMap((m) => [...Object.keys(m.dependencies ?? {}), ...Object.keys(m.peerDependencies ?? {})]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part
