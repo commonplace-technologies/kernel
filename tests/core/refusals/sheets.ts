@@ -3,6 +3,7 @@
  */
 import { expect } from 'vitest';
 import { Model, draw, query } from '@commonplace-technologies/kernel';
+import { RESOLUTION_REL } from '../../../packages/kernel/src/core/math/tolerances/basis';
 
 /**
  * A point.
@@ -10,7 +11,7 @@ import { Model, draw, query } from '@commonplace-technologies/kernel';
  */
 export type P = readonly [number, number, number];
 
-const near = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9;
+const near = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < RESOLUTION_REL;
 
 /**
  * The vertex at `p`.
