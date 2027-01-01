@@ -807,7 +807,10 @@ function booleanOnShells(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, option
         : { ok: true, mesh, sheets: { attached, loose } };
 }
 
-/** A face of `mesh` on no closed shell, beside one that is: open geometry a Boolean carries. Wires alone do not count. @internal */
+/**
+ * A face of `mesh` on no closed shell, beside one that is: open geometry a Boolean carries. Wires alone do not count.
+ * @internal
+ */
 export function hasSheetBesideSolid(mesh: HalfEdgeMesh): boolean {
     const { solids, hasSketch } = findSolidShells(mesh);
     if (!hasSketch || solids.length === 0) return false;
