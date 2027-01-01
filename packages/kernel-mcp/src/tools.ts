@@ -139,12 +139,26 @@ function needModel(scene: Scene, name: string): ToolResult | null {
     });
 }
 
-/** The edit tools that are one kernel verb each, and so take `dryRun`. */
+/**
+ * The edit tools that are one kernel verb each: {@link withDryRun} adds
+ * `dryRun` to them. The scene's own edits (`delete_model`, `set_units`,
+ * `undo`, `redo`) list `dryRun` themselves and answer it with
+ * {@link wouldRun}, so every edit takes it.
+ */
 const DRY_RUN_TOOLS: ReadonlySet<string> = new Set([
     'make_box', 'make_cylinder', 'draw_line', 'draw_rectangle', 'draw_circle', 'draw_arc', 'draw_curve', 'offset', 'revolve',
-    'loft', 'sweep', 'skin', 'develop', 'fillet', 'patch', 'erase', 'unite', 'subtract', 'intersect', 'transform_entities', 'mirror',
+    'loft', 'sweep', 'skin', 'develop', 'fillet', 'patch', 'erase', 'unite', 'subtract', 'intersect', 'transform_model', 'transform_entities', 'mirror',
     'mark_crease', 'fold',
 ]);
+
+const dryRunField = z.boolean().optional().describe('Ask whether the edit would run, without making it: the scene does not change.');
+
+/** What a dry run of one of the scene's own edits answers: it would run, and nothing changed. */
+function wouldRun(label: string, model?: string): ToolResult {
+    return okResult(`${label}: would run${model !== undefined ? ` in model "${model}"` : ''}. Nothing changed.`, {
+        ...(model !== undefined ? { model } : {}), wouldRun: true,
+    });
+}
 
 /** The sessions whose current call is a dry run (calls run one at a time; see {@link withDryRun}). */
 const dryRuns = new WeakSet<Session>();
@@ -155,9 +169,7 @@ const dryRuns = new WeakSet<Session>();
  * not change.
  */
 function withDryRun(session: Session, tool: ToolDefinition): ToolDefinition {
-    const input = (tool.input as z.ZodObject).extend({
-        dryRun: z.boolean().optional().describe('Ask whether the edit would run, without making it: the scene does not change.'),
-    });
+    const input = (tool.input as z.ZodObject).extend({ dryRun: dryRunField });
     return {
         ...tool,
         input,
@@ -738,6 +750,11 @@ export function buildTools(session: Session): ToolDefinition[] {
                     code: 'model-exists', message: `There is already a model "${copyTo}".`, kind: 'reference',
                 });
                 const copied = scene.get(model)!.model.clone();
+                if (dryRuns.has(session)) {
+                    // The copy is new and the scene's models stay as they are: ask the verb about the copy, and keep nothing.
+                    const asked = await move(copied, { matrix: matrixOf(m) }, { dryRun: true });
+                    return asked.ok ? wouldRun('Copy model', copyTo) : refusal('Copy model', asked);
+                }
                 const r = await scene.step('Copy model', [copyTo], async () => {
                     const made = scene.adopt(copyTo, copied);
                     const result = await move(made.model, { matrix: matrixOf(m) });
@@ -819,11 +836,12 @@ export function buildTools(session: Session): ToolDefinition[] {
             name: 'delete_model',
             title: 'Delete a model',
             description: 'Remove a whole model. Undo brings it back.',
-            input: z.object({ model: z.string().min(1).describe('The model to delete.') }),
+            input: z.object({ model: z.string().min(1).describe('The model to delete.'), dryRun: dryRunField }),
             destructive: true,
-            run: async ({ model }) => {
+            run: async ({ model, dryRun }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
+                if (dryRun) return wouldRun('Delete model', model);
                 await scene.step('Delete model', [model], async () => {
                     scene.remove(model);
                     return { changed: true, result: undefined };
@@ -835,9 +853,10 @@ export function buildTools(session: Session): ToolDefinition[] {
             name: 'undo',
             title: 'Undo',
             description: 'Take back the last edit.',
-            input: z.object({}),
-            run: async () => {
-                const label = scene.undo();
+            input: z.object({ dryRun: dryRunField }),
+            run: async ({ dryRun }) => {
+                if (dryRun && scene.canUndo()) return wouldRun('Undo');
+                const label = dryRun ? null : scene.undo();
                 return label ? okResult(`Undid ${label}.`, { canUndo: scene.canUndo(), canRedo: scene.canRedo() }) : refuse('nothing-to-undo', 'Nothing to undo.', 'reference');
             },
         }),
@@ -845,9 +864,10 @@ export function buildTools(session: Session): ToolDefinition[] {
             name: 'redo',
             title: 'Redo',
             description: 'Put back the last edit undo took back.',
-            input: z.object({}),
-            run: async () => {
-                const label = scene.redo();
+            input: z.object({ dryRun: dryRunField }),
+            run: async ({ dryRun }) => {
+                if (dryRun && scene.canRedo()) return wouldRun('Redo');
+                const label = dryRun ? null : scene.redo();
                 return label ? okResult(`Redid ${label}.`, { canUndo: scene.canUndo(), canRedo: scene.canRedo() }) : refuse('nothing-to-redo', 'Nothing to redo.', 'reference');
             },
         }),
@@ -856,9 +876,13 @@ export function buildTools(session: Session): ToolDefinition[] {
             title: 'Set units',
             description: "Say what the scene's numbers mean (millimeters, meters, inches, …). It moves nothing; exports and the "
                 + 'paper pattern read lengths in these units. Default meters.',
-            input: z.object({ units: z.enum(UNITS).describe('The unit one scene unit stands for. Coordinates keep their numbers; exports and the paper pattern read lengths in this unit.') }),
-            run: async ({ units }) => {
+            input: z.object({
+                units: z.enum(UNITS).describe('The unit one scene unit stands for. Coordinates keep their numbers; exports and the paper pattern read lengths in this unit.'),
+                dryRun: dryRunField,
+            }),
+            run: async ({ units, dryRun }) => {
                 if (scene.units === units) return okResult(`Units are already ${units}.`);
+                if (dryRun) return wouldRun('Set units');
                 await scene.setUnits(units as Units);
                 return okResult(`Units are ${units}.`);
             },
