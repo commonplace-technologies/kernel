@@ -24,6 +24,7 @@ on:
       - 'packages/kernel/src/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'config/tsconfig*.json'
       - 'packages/kernel-step/**'
       - 'scripts/corpus/**'
       - 'test-models/corpus/occt-boolean/**'

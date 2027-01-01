@@ -16,6 +16,8 @@ on:
       - 'packages/kernel/src/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'config/tsconfig*.json'
+      - 'vitest.config.ts'
       - 'packages/kernel-gltf/**'
       - 'scripts/gltf/**'
       - '.github/workflows/gltf.yml'

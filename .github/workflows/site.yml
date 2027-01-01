@@ -28,6 +28,8 @@ on:
     paths:
       - 'package.json'
       - 'package-lock.json'
+      - 'config/tsconfig*.json'
+      - 'scripts/testbed-types.mjs'
       - 'packages/**'
       - 'docs/**'
       - 'examples/kernel/**'

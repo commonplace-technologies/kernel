@@ -19,6 +19,7 @@ on:
       - 'packages/kernel/src/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'config/tsconfig*.json'
       - 'packages/kernel-fold/**'
       - 'scripts/corpus/**'
       - 'test-models/corpus/fold/**'

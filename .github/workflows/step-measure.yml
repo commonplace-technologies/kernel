@@ -28,6 +28,8 @@ on:
       - 'packages/kernel/src/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'config/tsconfig*.json'
+      - 'scripts/step-measure.mjs'
       - 'packages/kernel-step/**'
       - 'scripts/bench/**'
       - 'scripts/quality/**'

@@ -17,6 +17,7 @@ on:
       - 'packages/kernel/src/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'config/tsconfig*.json'
       - 'packages/kernel-ifc/**'
       - 'scripts/corpus/**'
       - 'test-models/corpus/ifc*/**'
