@@ -1,5 +1,5 @@
 /**
- * ADR-108 Layer 4 — a sweep along lines whose run is too short to miter.
+ * ADR-108 Layer 4 — a sweep along lines (and arcs) whose run is too short to miter.
  *
  * Along a path of lines the profile is carried by the least turn at each
  * corner and each corner is a miter: the walls of a run stop on the plane
@@ -17,7 +17,8 @@
  * (`SweepTightTurn.ts`):
  *
  * - each run, the profile placed where the run starts and extruded along
- *   it, a prism of its own;
+ *   it, a prism of its own; an arc joined smoothly to the runs beside it,
+ *   the profile revolved about its axis (#1780);
  * - each corner, the part of its miter outside the two prisms: the run
  *   into it carried on past it and cut at the miter plane, and the run out
  *   of it carried back before it and cut there too, each also cut to the
@@ -31,8 +32,10 @@
  * these pieces would be the same solid.
  *
  * Not taken (the sweep goes on as before): a path with an edge that is not
- * a line, a profile with a hole or an edge that is not a line or a conic,
- * a path the least turn does not carry, or no run too short.
+ * a line or an arc, a sharp corner at an arc, an arc whose axis reaches
+ * the profile (a tight turn, `SweepTightTurn.ts`), a profile with a hole
+ * or an edge that is not a line or a conic, a path the least turn does
+ * not carry, or no run too short.
  * @internal
  */
 import { Matrix4, Quaternion, Vector3 } from '../math/linear';
@@ -43,7 +46,9 @@ import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { extrudeFaceNormal } from './CurvedSurfaceBuilders';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { planExactSweep, planPathStations, profileBasisOf, sweepExact } from './SweepExact';
-import { placedProfile } from './SweepTightTurn';
+import { arcTurn, carry, placedProfile, tangent, type Leg } from './SweepTightTurn';
+import { revolve, revolveSweepOfDegrees } from './RevolveCompose';
+import { WELD_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { toleranceContext } from '../ToleranceContext';
 
@@ -133,7 +138,7 @@ function clip(poly: readonly [number, number][], a: [number, number], b: number)
  * @internal
  */
 export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: readonly HalfEdge[]): SweptPieces | null {
-    if (path.length < 2 || path.some((h) => !h.twin || h.curve.type !== 'line')) return null;
+    if (path.length < 2 || path.some((h) => !h.twin || (h.curve.type !== 'line' && h.curve.type !== 'arc'))) return null;
     if (profileFace.innerLoops.length > 0 || !profileFace.outerLoop) return null;
     const outer = mesh.getFaceHalfEdges(profileFace, 'outer');
     if (outer.some((h) => h.curve.type !== 'line' && h.curve.type !== 'arc' && h.curve.type !== 'ellipse')) return null;
@@ -142,21 +147,35 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     if (!stations || !basis) return null;
     const closed = stations.closed;
 
-    // The runs, and the profile where each starts: carried along each run,
-    // then turned by the least turn at its corner.
+    // The runs (each a line, or an arc turned about its axis), and the
+    // profile where each starts: carried along each run, then turned by the
+    // least turn at a sharp corner.
     const from = path.map((h) => h.twin!.vertex.position.clone());
     const to = path.map((h) => h.vertex.position.clone());
+    let size = 0;
+    for (const p of [...from, ...to]) size = Math.max(size, p.distanceTo(from[0]));
+    const tol = Math.max(toleranceContext.linear, WELD_REL * size);
+    const legs: Leg[] = [];
+    for (const [k, h] of path.entries()) {
+        const turn = h.curve.type === 'arc' ? arcTurn(h, tol) : null;
+        if (h.curve.type === 'arc' && turn === null) return null;
+        legs.push({ from: from[k], to: to[k], arc: h.curve.type === 'arc' ? h.curve : null, turn });
+    }
     const len = path.map((_, k) => to[k].distanceTo(from[k]));
-    const t = path.map((_, k) => to[k].clone().sub(from[k]).divideScalar(len[k]));
+    const ts = legs.map((l) => tangent(l, 0));
+    const te = legs.map((l) => tangent(l, 1));
+    const t = ts;
     const n = path.length;
     const next = (k: number) => (k + 1 < n ? k + 1 : closed ? 0 : -1);
-    const sharp = (k: number) => next(k) >= 0 && t[k].dot(t[next(k)]) < 1 - TOLERANCES.tangentParallelism;
+    const sharp = (k: number) => next(k) >= 0 && te[k].dot(ts[next(k)]) < 1 - TOLERANCES.tangentParallelism;
+    // A sharp corner is between two lines: an arc joins its neighbors smoothly.
+    if (path.some((_, k) => sharp(k) && (legs[k].arc || legs[next(k)].arc))) return null;
     const basisMatrix = new Matrix4().makeBasis(basis.u, basis.v, basis.u.clone().cross(basis.v)).setPosition(basis.centroid);
     const toProfile = invertMatrix4(basisMatrix.clone());
     const frames: Matrix4[] = [stations.start.clone()];
     for (let k = 0; k + 1 < n; k++) {
-        const moved = new Matrix4().makeTranslation(to[k].x - from[k].x, to[k].y - from[k].y, to[k].z - from[k].z).multiply(frames[k]);
-        frames.push(sharp(k) ? turnAbout(to[k], t[k], t[k + 1]).multiply(moved) : moved);
+        const moved = carry(legs[k]).multiply(frames[k]);
+        frames.push(sharp(k) ? turnAbout(to[k], te[k], ts[k + 1]).multiply(moved) : moved);
     }
     const placement = frames.map((f) => f.clone().multiply(toProfile));
 
@@ -183,6 +202,12 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     };
     const short = path.some((_, k) => offPath(k).some((r) => len[k] + endOffset(k, r) - startOffset(k, r) <= slack(k)));
     if (!short) return null;
+    // An arc whose axis reaches the profile is a tight turn (`SweepTightTurn.ts`), not taken here.
+    for (const [k, leg] of legs.entries()) {
+        if (!leg.arc) continue;
+        const out = from[k].clone().sub(leg.arc.center).normalize();
+        if (offPath(k).some((r) => leg.arc!.radius + r.dot(out) <= slack(k))) return null;
+    }
 
     // Every piece's profile is placed before anything is built: run 0
     // moves the profile itself.
@@ -217,7 +242,14 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     if (!first) throw new Error('sweepPastShortRuns: the first run could not be swept.');
     const run0 = sweepExact(mesh, profileFace, first);
     let finalCap = run0.finalCap;
-    for (let k = 1; k < n; k++) finalCap = extrude(mesh, placed[k], t[k].clone().multiplyScalar(len[k]));
+    for (let k = 1; k < n; k++) {
+        const { arc: c, turn } = legs[k];
+        if (!c || turn === null) { finalCap = extrude(mesh, placed[k], t[k].clone().multiplyScalar(len[k])); continue; }
+        // An arc: the profile revolved about its axis.
+        const direction = c.normal.clone().normalize().multiplyScalar(Math.sign(turn));
+        revolve(mesh, { kind: 'face', face: placed[k] }, { origin: c.center.clone(), direction }, revolveSweepOfDegrees((Math.abs(turn) * 180) / Math.PI));
+        finalCap = null;
+    }
 
     // Each corner's two extensions, and the solids that cut them to the
     // miter's wedge on each side of the miter plane.
