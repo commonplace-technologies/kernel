@@ -15,6 +15,7 @@ import { chordHasNoBearing } from './DegeneracyErrors';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { checkCoplanarFold } from './CoplanarFold';
 import { faceFoldsBack } from './FoldedBackLoop';
+import { joinsLaidFaces, laidPairsIfJoined } from './LoftJoinsLaidFaces';
 
 /**
  * Creates a general ruled surface face between two existing boundary
@@ -158,6 +159,8 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         if (!ops) return null;
         // ADR-110 D5: the cells of the complex before the new uses (below).
         const cellsBefore = cellCount(ops, mesh);
+        // Rails on two parts touching face to face: the face would join them (below).
+        const laid = laidPairsIfJoined(mesh, railAEdge, railBEdge);
         const copyA = needsUse(railAEdge) ? ops.freeCopyOfEdge(mesh, railAEdge) : railAEdge;
         const copyB = needsUse(railBEdge) ? ops.freeCopyOfEdge(mesh, railBEdge) : railBEdge;
         const drop = () => {
@@ -193,6 +196,10 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         // crosses itself (its faces' sides disagree with where they lie).
         // No face; the caller's command rolls back.
         if (cellCount(ops, mesh) < cellsBefore) return null;
+        // Two parts touching face to face stay apart; a face joining them
+        // makes one shell with those faces on each other (rule 36b;
+        // `LoftJoinsLaidFaces`). The caller's command rolls back.
+        if (laid && joinsLaidFaces(mesh, laid)) return null;
         return face;
     }
     // Both must be boundary edges (no face on the side we'll fill).
