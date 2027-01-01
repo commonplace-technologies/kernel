@@ -19,6 +19,7 @@ import { hasRails } from './FaceSurface';
 import { railPairOfFace } from './RailPairOfFace';
 import type { Face } from './HalfEdgeMesh';
 import type { ImprintCurve } from './Imprint';
+import { straightRailsFlat } from './StraightRails';
 
 /**
  * `fc` as a straight segment along one ruling of `a` or `b`, or `null`
@@ -103,4 +104,34 @@ export function straightSegment(fc: FaceFaceCurve): ImprintCurve | null {
     const straight = form.kind === 'ruling'
         || (form.kind === 'plane-section' && (form.record.kind === 'segment' || form.record.kind === 'ruling'));
     return straight && !fc.closed ? { curve: LINE_CURVE, start: fc.point(0), end: fc.point(1) } : null;
+}
+
+/** Whether `face` is flat: a plane, or two straight rails on one plane. */
+function isFlat(face: Face): boolean {
+    if (face.surface.kind === 'planar') return true;
+    return hasRails(face.surface) && straightRailsFlat(face.surface.railA, face.surface.railB);
+}
+
+/**
+ * `fc` as the straight segment between its ends when both faces are flat
+ * and it runs along the chord between them: two flat faces meet along a
+ * line. A flat face stored as two straight rails (a net's panel, a
+ * cylinder's flat side) is marched against another like a curved one, and
+ * where the curve runs along the rails, not across them, no ruling reads it
+ * straight: the cut came out as a `surface-intersection` edge, and the
+ * panel lost its certificate (a cylinder's side 3.5e-6 off a net's fold).
+ * The ends are the trace's own, so both operands cut the same line.
+ * @internal
+ */
+export function flatPairSegment(fc: FaceFaceCurve, a: Face, b: Face): ImprintCurve | null {
+    if (fc.form.kind !== 'marched' || fc.closed || !isFlat(a) || !isFlat(b)) return null;
+    const start = fc.point(0), end = fc.point(1);
+    const d = end.clone().sub(start);
+    if (!(d.length() > activeWeldTolerance())) return null;
+    for (const t of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
+        const p = fc.point(t);
+        const q = start.clone().addScaledVector(d, Math.max(0, Math.min(1, p.clone().sub(start).dot(d) / d.lengthSq())));
+        if (p.distanceTo(q) > activeWeldTolerance()) return null;
+    }
+    return { curve: LINE_CURVE, start, end };
 }
