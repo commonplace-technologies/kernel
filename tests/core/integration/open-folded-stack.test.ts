@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { fold, loadKernel, validate } from '../../../packages/kernel/src/kernel/index';
 import { setMeshPostconditionGate } from '../../../packages/kernel/src/core/commands/MeshPostconditionGate';
-import { foldLayers } from '../../../packages/kernel/src/kernel/experimental';
+import { foldLayers } from '../../../packages/kernel/src/kernel/core';
 import { activeMesh } from '../../../packages/kernel/src/core/verbs/VerbCore';
 import { meshVerbContext } from '../../../packages/kernel/src/core/kernelApi';
 import { HalfEdgeMesh } from '../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';

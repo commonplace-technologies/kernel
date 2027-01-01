@@ -12,7 +12,7 @@
  * the mesh now.
  */
 import { expect, it } from 'vitest';
-import { Model, draw, loadKernel, saveModel, sweep, validate } from '../../kernel/experimental';
+import { Model, draw, loadKernel, saveModel, sweep, validate } from '../../kernel/core';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { loadCommitImprint } from '../half-edge/CommitImprintCore';
 

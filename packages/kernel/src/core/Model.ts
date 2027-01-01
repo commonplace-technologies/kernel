@@ -24,15 +24,20 @@ import { copyOwnTolerances } from './ModelTolerances';
  * model's saves still say what became of its own ids.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export class Model {
     /**
      * A new, empty model.
-     * @param options.history The history its verbs commit through, shared with other models; leave out for one of its own.
      */
-    constructor(options: { readonly history?: MeshHistory } = {}) {
+    constructor(options: {
+        /**
+         * The history its verbs commit through, shared with other models; leave out for one of its own.
+         * @experimental
+         */
+        readonly history?: MeshHistory;
+    } = {}) {
         const mesh = new HalfEdgeMesh();
         bind(this, mesh);
         if (options.history) storeHistory(mesh, options.history);
@@ -45,7 +50,10 @@ export class Model {
 
     /** A copy of this model that shares nothing with it but `options.history`, when given. Ids are kept. */
     clone(options: {
-        /** The history the copy's verbs commit through, shared with other models; leave out for one of its own. */
+        /**
+         * The history the copy's verbs commit through, shared with other models; leave out for one of its own.
+         * @experimental
+         */
         readonly history?: MeshHistory;
     } = {}): Model {
         const copy = meshOf(this).clone();

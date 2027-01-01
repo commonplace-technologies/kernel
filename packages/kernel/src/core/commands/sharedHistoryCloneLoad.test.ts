@@ -1,7 +1,7 @@
 // One undo list across models made by `clone` and `loadModel`, and each
 // model's saves still say what became of its own ids since its version.
 import { describe, expect, it } from 'vitest';
-import { MeshHistory, Model, diff, draw, loadKernel, loadModel, offset, query, redo, saveModel, undo } from '../../kernel/experimental';
+import { MeshHistory, Model, diff, draw, loadKernel, loadModel, offset, query, redo, saveModel, undo } from '../../kernel/core';
 
 type P = [number, number, number];
 const square = (x: number): P[] => [[x, 0, 0], [x + 2, 0, 0], [x + 2, 2, 0], [x, 2, 0]];

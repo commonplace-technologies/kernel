@@ -1,7 +1,7 @@
 // `sweep` with `position: 'keep'`: the profile is swept where it is drawn,
 // not moved so the mean of its corners lies on the path.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, query, sweep, validate } from '../../kernel/experimental';
+import { Model, draw, loadKernel, query, sweep, validate } from '../../kernel/core';
 
 type P = [number, number, number];
 const SQUARE: P[] = [[1, 0, 0], [2, 0, 0], [2, 0, 1], [1, 0, 1]];

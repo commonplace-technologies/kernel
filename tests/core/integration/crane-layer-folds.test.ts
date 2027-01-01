@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../../../packages/kernel/src/core/math/linear';
 import { fold, loadKernel, markCrease, validate } from '../../../packages/kernel/src/kernel/index';
 import { setMeshPostconditionGate } from '../../../packages/kernel/src/core/commands/MeshPostconditionGate';
-import { foldLayers, unfold } from '../../../packages/kernel/src/kernel/experimental';
+import { foldLayers, unfold } from '../../../packages/kernel/src/kernel/core';
 import { activeMesh } from '../../../packages/kernel/src/core/verbs/VerbCore';
 import { kernelQuery } from '../../../packages/kernel/src/core/half-edge/KernelQuery';
 import { readFoldSheet } from '../../../packages/kernel/src/core/folding/FoldSheet';

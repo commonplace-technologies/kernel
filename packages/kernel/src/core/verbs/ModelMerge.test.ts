@@ -1,8 +1,8 @@
 // The record-by-record three-way merge (tier 1): the six cases of the
 // design note's probe, from one saved box edited apart two ways.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, loadModel, offset, query, saveModel } from '../../kernel/experimental';
-import type { ModelDocument } from '../../kernel/experimental';
+import { Model, draw, loadKernel, loadModel, offset, query, saveModel } from '../../kernel/core';
+import type { ModelDocument } from '../../kernel/core';
 import { meshOf } from '../half-edge/ModelTable';
 import { mergeSavedModels, type ModelMerge } from './ModelMerge';
 

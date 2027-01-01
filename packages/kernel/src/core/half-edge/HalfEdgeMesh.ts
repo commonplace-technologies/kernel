@@ -61,8 +61,8 @@ import { markCarried } from './CreationTags';
  * A directed half of an undirected edge. Twinned half-edges form the full edge; `next` chains form face/boundary loops.
  *
  * @since 2025-Q4
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export interface HalfEdge {
     /** The half-edge's id. Never reused within a mesh. */ id: string;
@@ -185,8 +185,8 @@ export interface HalfEdge {
  * A mesh vertex: a position plus one outgoing half-edge into the rotation fan.
  *
  * @since 2025-Q4
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export interface Vertex {
     /** The vertex's id. Never reused within a mesh. */ id: string;
@@ -241,8 +241,8 @@ export interface Vertex {
  * - A non-negative integer `n` — walk `innerLoops[n]` only.
  *
  * @since 2026-Q2
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export type FaceLoopSelector = 'outer' | 'all' | number;
 
@@ -273,8 +273,8 @@ export type FaceLoopSelector = 'outer' | 'all' | number;
  * tri-state variant `pointInFaceTrimmedTriState`.
  *
  * @since 2026-Q2
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export type ContainmentResult = 'inside' | 'outside' | 'indeterminate';
 
@@ -310,8 +310,8 @@ export type ContainmentResult = 'inside' | 'outside' | 'indeterminate';
  * "backfill" face synthesized to close the resulting manifold.
  *
  * @since 2025-Q4
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export interface Face {
     /** The face's id. Never reused within a mesh. */ id: string;
@@ -434,8 +434,8 @@ export interface Face {
  * Coordinate system: Z-up, unitless world-space.
  *
  * @since 2025-Q4
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export class HalfEdgeMesh implements IGeometryKernel {
     /** Always `'half-edge'`: names the kind of mesh. */ readonly type = 'half-edge' as const;

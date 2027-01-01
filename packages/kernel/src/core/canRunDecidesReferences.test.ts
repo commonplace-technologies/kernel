@@ -17,7 +17,7 @@
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import * as kernel from '../kernel/experimental';
+import * as kernel from '../kernel/core';
 import { VERB_OPERANDS } from './kernelOperands';
 import { meshVerbContext } from './kernelApi';
 import type { KernelVerbName } from './kernelCanRun';

@@ -92,8 +92,8 @@ export interface TessellationOptions {
  * A face's color attributes, as plain values.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface FaceAttributes {
     /** The face's id. */
@@ -108,8 +108,8 @@ export interface FaceAttributes {
  * One face's fill: flat triangles, three vertices each.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface FaceTriangles {
     /** The face the triangles fill. */
@@ -145,8 +145,8 @@ export interface FaceTriangles {
  * One edge as the viewport inks it.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface EdgePolyline {
     /** The edge's id (its canonical half's). */

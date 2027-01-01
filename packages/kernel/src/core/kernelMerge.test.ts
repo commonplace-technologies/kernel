@@ -1,8 +1,8 @@
 // The public three-way merge: the colleague's edits run again first, else
 // record by record, with conflicts by region, picks, and the saved record.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, loadModel, offset, query, reconcile, saveModel } from '../kernel/experimental';
-import type { ModelDocument } from '../kernel/experimental';
+import { Model, draw, loadKernel, loadModel, offset, query, reconcile, saveModel } from '../kernel/core';
+import type { ModelDocument } from '../kernel/core';
 import { meshOf } from './half-edge/ModelTable';
 
 const base = { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] } as const;

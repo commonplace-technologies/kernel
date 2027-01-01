@@ -58,6 +58,7 @@ import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './Degen
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
 import type { Writable } from '../math/Writable';
 
+import type { FaceDomain, RingMemberRecord } from './KernelQueryRecords';
 export type { EdgeHit, FaceHit } from './KernelQueryPick';
 export type {
     CurveDef, EdgeCrossing, EdgeFaceIntersection, EdgeFacePoint, EdgeIntersection, SurfaceDef, TangentPlane,
@@ -87,8 +88,8 @@ export { loadUnfolding } from '../analysis/UnfoldingCore';
  * A point or vector as plain numbers.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type Point3 = readonly [number, number, number];
 
@@ -96,8 +97,8 @@ export type Point3 = readonly [number, number, number];
  * The kinds of entity the kernel names.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type EntityKind = 'face' | 'edge' | 'vertex';
 
@@ -105,13 +106,16 @@ export type EntityKind = 'face' | 'edge' | 'vertex';
  * A face, as plain values.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface FaceRecord {
     /** The face's id. */
     readonly id: FaceId;
-    /** The surface kind (`'planar'`, `'ruled'`, `'nurbs-surface-bicubic'`, …). */
+    /**
+     * The surface kind (`'planar'`, `'ruled'`, `'nurbs-surface-bicubic'`, …).
+     * @experimental
+     */
     readonly surface: string;
     /** Whether the face is flat, whatever its surface kind (a ruled or trimmed face whose rails lie in one plane is). */
     readonly flat: boolean;
@@ -124,7 +128,10 @@ export interface FaceRecord {
      * treatments refuse it. `docs/kernel/QUERY.md` lists what each verb does.
      */
     readonly carried: boolean;
-    /** Where the face's surface came from, when fitted to a triangle mesh or one of its facets; absent on a face drawn or built exactly. */
+    /**
+     * Where the face's surface came from, when fitted to a triangle mesh or one of its facets; absent on a face drawn or built exactly.
+     * @experimental
+     */
     readonly source?: FaceSource;
     /** The outline's Newell normal (unit), traced along its edges (curved ones too), or `null` when degenerate. */
     readonly normal: Point3 | null;
@@ -150,8 +157,8 @@ export interface FaceRecord {
  * An edge, as plain values.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface EdgeRecord {
     /** The edge's canonical id: the id of one of its halves, always the same one. */
@@ -160,7 +167,10 @@ export interface EdgeRecord {
     readonly start: VertexId | null;
     /** The vertex the edge reaches. */
     readonly end: VertexId;
-    /** The curve kind (`'line'`, `'arc'`, `'bezier'`, …). */
+    /**
+     * The curve kind (`'line'`, `'arc'`, `'bezier'`, …).
+     * @experimental
+     */
     readonly curve: string;
     /** The faces on the edge: none for a wire, one for a boundary, two inside a shell, one more for each further use (a fin, an inner wall). */
     readonly faceIds: readonly FaceId[];
@@ -189,34 +199,11 @@ export interface EdgeRecord {
 }
 
 /**
- * One edge at a vertex, as the vertex's ring meets it (ADR-109): the
- * members of {@link KernelQuery.vertexRing} come in ring order, so the face
- * between one member and the next is the first's `twinFace` and the
- * second's `face`.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export interface RingMemberRecord {
-    /** The edge's canonical id. */
-    readonly edgeId: EdgeId;
-    /** The vertex at the edge's other end. */
-    readonly to: string;
-    /** The face on the side of the member before it in the ring, or `null`. */
-    readonly face: string | null;
-    /** The face on the side of the member after it in the ring, or `null`. */
-    readonly twinFace: string | null;
-    /** Whether the edge is a detached wire (ADR-109): in the ring, bounding no face. */
-    readonly wire: boolean;
-}
-
-/**
  * A vertex, as plain values.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface VertexRecord {
     /** The vertex's id. */
@@ -234,8 +221,8 @@ export interface VertexRecord {
  * and by faces (a face's holes are in the body of its outline).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface BodyRecord {
     /**
@@ -255,27 +242,11 @@ export interface BodyRecord {
 }
 
 /**
- * Where a face's parameters live: its plane frame (flat faces) or its surface's `(u, v)`.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export interface FaceDomain {
-    /** `'plane'` when the parameters are distances in the face's plane frame, `'uv'` when they are its surface's own. */
-    readonly space: 'plane' | 'uv';
-    /** The smallest and largest `u` the face spans. */
-    readonly u: readonly [number, number];
-    /** The smallest and largest `v` the face spans. */
-    readonly v: readonly [number, number];
-}
-
-/**
  * A point projected onto a face's surface.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface FaceProjection {
     /** The projected point's `u` in the face's domain. */
@@ -292,16 +263,16 @@ export interface FaceProjection {
  * Where a point lies against a face's trim.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type FacePointClass = 'inside' | 'outside' | 'unknown';
 /**
  * Where a point lies against a solid.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
 
@@ -313,8 +284,8 @@ export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
  * the model nor the next answer, and it does not follow later edits.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface KernelQuery {
     /** Always `'half-edge'`: names the kind of model read. */
@@ -344,7 +315,10 @@ export interface KernelQuery {
     vertexIds(): VertexId[];
     /** What an id names, or `null`. Either half of an edge reads as `'edge'`. */
     kindOf(id: string): EntityKind | null;
-    /** The canonical id of the edge `id` names (either half), or `null`. */
+    /**
+     * The canonical id of the edge `id` names (either half), or `null`.
+     * @experimental
+     */
     edgeIdOf(id: string): EdgeId | null;
 
     /** The face with this id, as plain values, or `null` when there is none. */
@@ -359,6 +333,7 @@ export interface KernelQuery {
      * The edges at a vertex in the order of its stored ring (ADR-109), or
      * `null` for an unknown vertex or a ring that does not close. O(degree),
      * where {@link vertex} scans the mesh and returns its edges unordered.
+     * @experimental
      */
     vertexRing(vertexId: VertexId): RingMemberRecord[] | null;
 
@@ -396,7 +371,10 @@ export interface KernelQuery {
      */
     faceTriangles(faceId: FaceId, maxDeviation?: number): Float64Array | null;
 
-    /** The parameter ranges {@link facePointAt} takes. */
+    /**
+     * The parameter ranges {@link facePointAt} takes.
+     * @experimental
+     */
     faceDomain(faceId: FaceId): FaceDomain | null;
     /** The point of the face's surface at `(u, v)` of its {@link faceDomain}. */
     facePointAt(faceId: FaceId, u: number, v: number): Point3 | null;
@@ -410,6 +388,7 @@ export interface KernelQuery {
      * Bézier), running from the edge's `start` (0) to its `end` (1) as
      * {@link edgePointAt} does; `on-surface` for a curve the kernel holds
      * on a surface, with no closed form to hand out.
+     * @experimental
      */
     edgeCurve(edgeId: EdgeId): CurveDef | null;
     /**
@@ -417,6 +396,7 @@ export interface KernelQuery {
      * cylinder, cone, sphere or torus where it is one to rounding, else
      * its rails or NURBS net; `other` for a surface with no definition to
      * hand out.
+     * @experimental
      */
     faceSurface(faceId: FaceId): SurfaceDef | null;
     /**
@@ -431,6 +411,7 @@ export interface KernelQuery {
      * Where an edge meets a face's surface, each point flagged `inside`
      * when it is on the face itself (within its trim). `null` for an edge
      * that is a curve on a surface, or a face the solver cannot read.
+     * @experimental
      */
     intersectEdgeFace(edgeId: EdgeId, faceId: FaceId): EdgeFaceIntersection | null;
     /**
@@ -465,6 +446,7 @@ export interface KernelQuery {
      * every edge with its provenance (`Unfolding.ts`). A typed refusal
      * when it has none. `null` while the unfold module loads (the load is
      * started; `loadUnfolding()` or `loadKernel()` awaits it).
+     * @experimental
      */
     develop(faceId: FaceId, options?: UnfoldOptions): DevelopResult | null;
     /**
@@ -473,6 +455,7 @@ export interface KernelQuery {
      * dihedral) or a cut, and the faces left off with their reasons.
      * `connect: false` gives one island per face. `null` while the unfold
      * module loads.
+     * @experimental
      */
     unfold(faceIds?: readonly FaceId[], options?: UnfoldOptions & {
         /** When `false`, each face is its own island. Defaults to `true`. */

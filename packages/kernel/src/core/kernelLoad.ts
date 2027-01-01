@@ -30,8 +30,8 @@ kernelPart('arrangement-face-sync', () => import('./arrangement/ArrangementFaceS
  * is harmless; a failed load rejects, and the next call retries it.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export async function loadKernel(options: KernelOptions = {}): Promise<void> {
     if (options.writer !== undefined && !setEntityWriter(options.writer)) {
@@ -44,8 +44,8 @@ export async function loadKernel(options: KernelOptions = {}): Promise<void> {
  * What a host tells the kernel as it starts it ({@link loadKernel}).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface KernelOptions {
     /**

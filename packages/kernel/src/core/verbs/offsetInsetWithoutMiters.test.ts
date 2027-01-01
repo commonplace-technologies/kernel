@@ -1,7 +1,7 @@
 // `offset` `inset` with `miters: false`: the frame is one ring round the
 // inner face, so a wall raised on it raises the whole border.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, offset, query, validate } from '../../kernel/experimental';
+import { Model, draw, loadKernel, offset, query, validate } from '../../kernel/core';
 
 type P = [number, number, number];
 const corners: P[] = [[0, 0, 0], [6, 0, 0], [6, 4, 0], [0, 4, 0]];

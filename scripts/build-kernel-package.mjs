@@ -54,19 +54,6 @@ const bin = (name) => join(ROOT, 'node_modules/.bin', name);
 run(bin('vite'), ['build', '-c', 'config/vite.kernel.config.ts', '--logLevel', 'warn']);
 run(bin('tsc'), ['-p', 'config/tsconfig.kernel.build.json']);
 
-// Every name is experimental in 0.1 (decision 2026-11-13), whatever its
-// tier in the host (ADR-065), so a declaration the package ships never
-// says `@stability stable`.
-const declarations = (dir) => readdirSync(dir).flatMap((n) => {
-    const abs = join(dir, n);
-    return statSync(abs).isDirectory() ? declarations(abs) : abs.endsWith('.d.ts') ? [abs] : [];
-});
-for (const abs of declarations(join(OUT, 'types'))) {
-    const text = readFileSync(abs, 'utf8');
-    const tiered = text.replace(/@stability stable\b/g, '@stability experimental (0.1)');
-    if (tiered !== text) writeFileSync(abs, tiered);
-}
-
 // The points the kernel gives out are its own `Vector3`s at run time
 // (packages/kernel/src/core/math/linear, ADR-132 §4); the host reads them as such through
 // the `Vec3Out` alias, and a consumer of the package reads them as the

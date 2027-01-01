@@ -11,8 +11,8 @@ declare const idKind: unique symbol;
  * A face's id.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type FaceId = string & { readonly [idKind]?: 'face' };
 
@@ -20,8 +20,8 @@ export type FaceId = string & { readonly [idKind]?: 'face' };
  * An edge's id: the id of its oldest half-edge.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type EdgeId = string & { readonly [idKind]?: 'edge' };
 
@@ -29,8 +29,8 @@ export type EdgeId = string & { readonly [idKind]?: 'edge' };
  * A vertex's id.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type VertexId = string & { readonly [idKind]?: 'vertex' };
 
@@ -38,7 +38,7 @@ export type VertexId = string & { readonly [idKind]?: 'vertex' };
  * A body's id: the id of its oldest face.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type BodyId = string & { readonly [idKind]?: 'body' };

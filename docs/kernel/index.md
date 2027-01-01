@@ -49,8 +49,9 @@ npm run example:kernel:step   # STEP interop
 These pages are for someone building their own modeler, a viewer, a
 fabrication tool or a script on the kernel. For what the kernel is and how
 it works without the code, read [How the kernel works, in plain
-language](HOW_IT_WORKS.md). Everything in 0.2 is
-experimental: names and signatures can change between releases.
+language](HOW_IT_WORKS.md). From 0.3.0 about a hundred names are stable,
+with the promise in [Stable and experimental names](STABILITY.md); every
+other name is experimental and can change between releases.
 
 ## Guides
 
@@ -70,6 +71,7 @@ experimental: names and signatures can change between releases.
 | [Move, rotate and scale](TRANSFORM.md) | `planTransform` and `transformEntities`: transforming corners, edges and faces with a live preview, which ids survive a weld or a split, and the refusal codes. |
 | [Erase](ERASE.md) | `erase`: deleting vertices, edges and faces, what each kind of id takes with it, and which ids survive. |
 | [Moving from 0.1 to 0.2](MIGRATING_0.2.md) | Every name 0.2.0 removes or renames with what to use instead, the `Model` that replaces the mesh, and a small 0.1 host ported. |
+| [Stable and experimental names](STABILITY.md) | Which names are stable from 0.3.0, what “stable” promises, and the parts of them that are still experimental. |
 | [Save and load](SAVE_AND_LOAD.md) | `saveModel` / `loadModel`, the format version, and what stays stable across a save. |
 | [Loading, host hooks and tolerances](LOADING.md) | The lane-free `./core` entry, loading each capability when it is first needed, the refusal and fallback hooks, and the tolerances a host reads and tunes. |
 | [Security](SECURITY.md) | How to report a vulnerability, what the kernel does with untrusted input, and which versions are supported. |

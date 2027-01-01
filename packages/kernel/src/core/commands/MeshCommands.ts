@@ -262,8 +262,8 @@ export function syncCurvedEdgeIndex(target: unknown): void {
  * ```
  *
  * @since 2025-Q4
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export class SnapshotCommand implements Command {
     private mesh: IGeometryKernel;

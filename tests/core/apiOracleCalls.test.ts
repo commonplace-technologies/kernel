@@ -15,7 +15,7 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
-import * as kernel from '../../packages/kernel/src/kernel/experimental';
+import * as kernel from '../../packages/kernel/src/kernel/core';
 import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 import { VERB_OPERANDS } from '../../packages/kernel/src/core/kernelOperands';
 import type { KernelVerbName } from '../../packages/kernel/src/core/kernelCanRun';

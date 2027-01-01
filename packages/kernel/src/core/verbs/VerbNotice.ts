@@ -9,8 +9,8 @@
  * - `error`: a failure that is not the person's doing.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface VerbNotice {
     /** How much the notice matters: `status`, `warning` or `error`, as above. */

@@ -135,8 +135,9 @@ an AI agent use them:
 
 ## Status
 
-Released as 0.2, and experimental: names and signatures can change
-between releases. On npm as
+Released as 0.2. From 0.3.0 about a hundred names are stable, with the
+promise in [Stable and experimental names](docs/kernel/STABILITY.md);
+every other name is experimental and can change between releases. On npm as
 [`@commonplace-technologies/kernel`](https://www.npmjs.com/package/@commonplace-technologies/kernel),
 with interop add-ons for STEP
 ([`kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step)),

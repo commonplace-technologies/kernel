@@ -28,8 +28,8 @@ export interface CameraLike {
  * `Matrix4.elements` layout, which a `Matrix4` is).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface Matrix4Like {
     /** The sixteen entries, column-major. */
@@ -135,8 +135,8 @@ export type SameKind<T> = new (...args: ReadonlyArray<number | string>) => T;
  * it gives out.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface Vector3Like {
     /** The x coordinate. */

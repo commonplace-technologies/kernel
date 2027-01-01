@@ -14,7 +14,8 @@
 //    `packages/kernel-ifc/src/index.ts`, `packages/kernel-fold/src/index.ts`, `packages/kernel-stl/src/index.ts`,
 //    `packages/kernel-dxf/src/index.ts`, `packages/kernel-3dm/src/index.ts`, `packages/kernel-3mf/src/index.ts`, `packages/kernel-gltf/src/index.ts`,
 //    `packages/kernel-civil/src/index.ts` and
-//    `packages/kernel/src/kernel/math.ts` @experimental ones. `packages/kernel-mcp/src/index.ts` is
+//    `packages/kernel/src/kernel/math.ts` @experimental ones (an
+//    experimental entry may also carry a @public name). `packages/kernel-mcp/src/index.ts` is
 //    frozen by name, tier not checked.
 // 3. Each name scripts/kernel/deprecations.json deprecates is still
 //    exported by the entry it names.
@@ -166,7 +167,10 @@ export function checkApi() {
         for (const r of reexportsOf(entry, problems)) {
             const e = members.get(`${r.from}#${r.name}`);
             const actual = e && e.tiers.size === 1 ? [...e.tiers][0] : undefined;
-            if (tier !== null && actual !== tier) problems.push(`${entry}:${r.line}: "${r.name}" from ${r.from} is ${actual ? `@${actual}` : 'not a tagged export of a member'}; this entry carries @${tier} names only`);
+            // A stable name keeps its promise wherever it is exported, so an
+            // experimental entry may also carry one (`./math` carries `Vector3Like`).
+            const fits = actual === tier || (tier === 'experimental' && actual === 'public');
+            if (tier !== null && !fits) problems.push(`${entry}:${r.line}: "${r.name}" from ${r.from} is ${actual ? `@${actual}` : 'not a tagged export of a member'}; this entry carries @${tier} names only`);
             if (seen.has(r.name)) problems.push(`${entry}:${r.line}: "${r.name}" is exported twice`);
             seen.add(r.name);
             surface[`${entry} ${r.name}`] = `${actual ?? 'untagged'} ${r.from}`;
