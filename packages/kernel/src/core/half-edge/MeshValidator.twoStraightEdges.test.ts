@@ -40,4 +40,19 @@ describe('rule 34: a face of two straight edges', () => {
         expect(result.ok).toBe(false);
         expect(result.problems.map((p) => p.message).join('\n')).toMatch(/zero-area face/);
     });
+
+    it('and a face of one straight edge, a loop from a corner to itself, is too', () => {
+        const loaded = loadModel({
+            vertices: [{ id: 'v0', position: [1, 0, 0], halfEdge: 'h0' }],
+            halfEdges: [
+                { id: 'h0', vertex: 'v0', twin: 't0', next: 'h0', prev: 'h0', face: 'f', curve: { type: 'line' } },
+                { id: 't0', vertex: 'v0', twin: 'h0', next: 't0', prev: 't0', face: null, curve: { type: 'line' } },
+            ],
+            faces: [{ id: 'f', outerLoop: 'h0', innerLoops: [], surface: { kind: 'planar' } }],
+        });
+        if (!loaded.ok) return; // Refused at load is as good: no face of no area gets through.
+        const result = validate(loaded.model);
+        expect(result.ok).toBe(false);
+        expect(result.problems.map((p) => p.message).join('\n')).toMatch(/zero-area face/);
+    });
 });
