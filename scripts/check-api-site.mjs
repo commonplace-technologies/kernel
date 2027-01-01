@@ -44,7 +44,7 @@ const decode = (s) => s
     .replace(/&(\w+);/g, (m, n) => ENTITIES[n] ?? m);
 const blank = (m) => m.replace(/[^\n]/g, '');
 /** A page's words: markup removed, entities decoded, line breaks kept. */
-const textOf = (html) => decode(html.replace(/<script[\s\S]*?<\/script>/g, blank).replace(/<[^>]*>/g, ''));
+const textOf = (html) => decode(html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, blank).replace(/<[^>]*>/g, ''));
 /** The same, without code: signatures and code blocks dropped, inline code a placeholder word. */
 const proseOf = (html) => textOf(html
     .replace(/<pre[\s\S]*?<\/pre>/g, blank)
