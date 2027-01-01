@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, query } from '@commonplace-technologies/kernel';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
-import { writeObj } from './objApi';
+import { writeObj } from './index';
 
 interface Parsed {
     v: [number, number, number][];

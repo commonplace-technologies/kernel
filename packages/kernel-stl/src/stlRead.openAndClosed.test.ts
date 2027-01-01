@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { computeMassProperties } from '../../kernel/src/core/half-edge/MassProperties';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
-import { readStl } from './stlApi';
+import { readStl } from './index';
 import { binaryStl, box } from './stlShapes.testutil';
 
 const solid = (at: number, side: number) => box([at, 0, 0], [at + side, side, side]);

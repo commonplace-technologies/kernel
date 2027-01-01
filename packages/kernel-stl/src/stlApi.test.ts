@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { kernelQuery, loadMassProperties } from '../../kernel/src/core/half-edge/KernelQuery';
 import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import { readFileSync } from 'node:fs';
-import { readStl, writeStl } from './stlApi';
+import { readStl, writeStl } from './index';
 import { readStep } from '../../kernel-step/src/stepApi';
 import { binaryStl, box, cylinder, sphere, torus } from './stlShapes.testutil';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';

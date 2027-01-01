@@ -26,6 +26,7 @@ on:
     # Sundays at 03:00 UTC, clear of the nightly runs.
     - cron: '0 3 * * 0'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/mutation.yml
       - scripts/mutation/**
@@ -48,6 +49,7 @@ concurrency:
 
 jobs:
   targets:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -63,6 +65,7 @@ jobs:
           echo "seed=${SEED:-202653}" >> "$GITHUB_OUTPUT"
 
   sample:
+    if: github.event.pull_request.draft != true
     needs: targets
     name: mutation ${{ matrix.target.name }}
     strategy:
@@ -99,7 +102,7 @@ jobs:
 
   report:
     needs: sample
-    if: always()
+    if: github.event.pull_request.draft != true && (always())
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

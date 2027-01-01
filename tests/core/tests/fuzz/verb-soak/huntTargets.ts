@@ -10,7 +10,7 @@
  */
 import type { HuntFailure, HuntTarget } from '../hunt/HuntTarget';
 import { setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
-import { arbRevolvePushSequence, arbVerbSequence } from './arbVerbSequence';
+import { arbRevolvePushSequence, arbVerbSequence, arbVerbSession } from './arbVerbSequence';
 import { arbStraddleCase, type StraddleCase } from './straddle';
 import { runVerbSequence, type VerbFailure, type VerbFailureKind, type VerbStep } from './VerbFuzzer';
 
@@ -71,7 +71,14 @@ export const VERB_HUNT_TARGETS = [
     {
         name: 'verbs/random',
         setup,
-        arbitrary: () => arbVerbSequence(10).map((steps) => ({ steps })),
+        arbitrary: () => arbVerbSequence(10, { more: true }).map((steps) => ({ steps })),
+        run: (c) => runSteps(c.steps),
+    } satisfies HuntTarget<VerbCase>,
+    {
+        // A long session (100 to 300 steps) with saves, reloads, undo and redo between the verbs.
+        name: 'verbs/session',
+        setup,
+        arbitrary: () => arbVerbSession().map((steps) => ({ steps })),
         run: (c) => runSteps(c.steps),
     } satisfies HuntTarget<VerbCase>,
     {
@@ -91,7 +98,7 @@ export const VERB_HUNT_TARGETS = [
         // the outcome must not depend on the frame or the operand order.
         name: 'verbs/frame',
         setup,
-        arbitrary: () => arbVerbSequence(10).map((steps) => ({ steps })),
+        arbitrary: () => arbVerbSequence(10, { more: true }).map((steps) => ({ steps })),
         run: (c) => runSteps(c.steps, true),
     } satisfies HuntTarget<VerbCase>,
 ];

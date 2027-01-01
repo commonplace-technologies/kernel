@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { kernelQuery } from '@commonplace-technologies/kernel/internal';
 import { validateMesh } from '@commonplace-technologies/kernel/internal';
-import { readFold, writeFold } from './foldApi';
+import { readFold, writeFold } from './index';
 import type { FoldDocument } from './FoldFile';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 

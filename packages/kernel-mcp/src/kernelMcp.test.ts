@@ -8,11 +8,11 @@ import { draw, loadKernel, query, reconcile, type ModelDocument } from '@commonp
 import { setMeshPostconditionGate } from '../../kernel/src/core/commands/MeshPostconditionGate';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
-import { createServer } from './server';
+import { createServer } from './index';
 import type { Session } from './tools';
 import { z } from 'zod';
 import { VERB_OPERANDS } from '../../kernel/src/core/kernelOperands';
-import { Scene } from './scene';
+import { Scene } from './index';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { bezierThrough } from './geometry';
 
@@ -121,6 +121,22 @@ describe('kernel MCP server', () => {
         const zero = await call('section', { origin: [0, 0, 0], normal: [0, 0, 0] });
         expect(zero.isError).toBe(true);
         expect(zero.data.code).toBe('invalid-operands');
+    });
+
+    it('reads a view\'s lines: the hole\'s walls hidden from the front, a plan cut with its section, nothing changed', async () => {
+        const front = await ok('view_lines', { view: 'front' });
+        expect(front.frame).toEqual({ right: [1, 0, 0], up: [0, 0, 1], forward: [0, 1, 0] });
+        expect(front.lines.length).toBeGreaterThan(0);
+        expect(front.lines.some((l: { hidden: boolean; kind: string }) => l.hidden && l.kind === 'silhouette')).toBe(true);
+        expect(front.faces.length).toBeGreaterThan(0);
+        expect(front.section).toBeUndefined();
+        expect(front.unchecked).toEqual({ models: [], faces: [] });
+        const plan = await ok('view_lines', { view: 'top', cut: { origin: [0, 0, 0.5], normal: [0, 0, 1] } });
+        expect(plan.section.regions).toHaveLength(1);
+        expect(plan.section.regions[0].area).toBeCloseTo(12 - Math.PI * 0.16, 6);
+        const across = await call('view_lines', { view: 'front', cut: { origin: [0, 0, 0], normal: [0, 0, 1] } });
+        expect(across.isError).toBe(true);
+        expect(across.data.code).toBe('invalid-operands');
     });
 
     it('subtracts a cutter model, keeps the cutter, and undoes and redoes it', async () => {

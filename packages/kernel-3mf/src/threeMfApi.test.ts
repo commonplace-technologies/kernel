@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { Model, draw, loadKernel, query } from '@commonplace-technologies/kernel';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { readStep } from '../../kernel-step/src/stepApi';
-import { write3mf } from './threeMfApi';
+import { write3mf } from './index';
 import { crc32 } from './zip';
 
 /** The entries of a ZIP archive whose entries are stored, checked against their CRC-32 and the central directory. */
