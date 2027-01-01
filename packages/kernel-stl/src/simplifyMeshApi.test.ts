@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { simplifyMesh } from './simplifyMeshApi';
-import { paperFit } from './paperFitApi';
+import { simplifyMesh } from './index';
+import { paperFit } from './index';
 import type { SurfaceFitPatch } from './surfaceFitApi';
 
 type P = { x: number; y: number; z: number };

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import '../../kernel/src/core/kernel';
-import { readIfc, serveIfcReads } from './ifcApi';
+import { readIfc, serveIfcReads } from './index';
 import { sameThreadWorker } from '../../kernel/src/core/io/generated-import/readWorker.testutil';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 

@@ -7,7 +7,7 @@ import { loadModel } from '../../kernel/src/core/modelApi';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { computeFaceSurfaceArea } from '../../kernel/src/core/half-edge/FaceArea';
 import type { HalfEdgeMesh } from '../../kernel/src/core/half-edge/HalfEdgeMesh';
-import { readStep, writeStep } from './stepApi';
+import { readStep, writeStep } from './index';
 
 const FILE = join(__dirname, '..', '..', '..', 'test-models', 'kernel', 'abc-72291-thread-runout-face.json');
 
