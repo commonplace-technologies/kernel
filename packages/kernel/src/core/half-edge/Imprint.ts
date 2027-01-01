@@ -1714,20 +1714,20 @@ export function patchIntersectionAlong(
     const spanAgrees = (from: Sample, to: Sample, ends: boolean): boolean => {
         const span: PatchIntersectionCurve = { type: 'patch-intersection', surfaces, nodes: [from.x, to.x], points: [from.p, to.p] };
         // The solved point must be on the curve, on this stretch of it.
-        const samples = stretchSamples(point, from.s, to.s); if (ends && turnsPastHalfCircle(samples)) return false;
+        const samples = stretchSamples(point, from.s, to.s);
         const qs = impl.pointsAt(span, [0.25, 0.5, 0.75, ...(ends ? checksBesideEnds(samples) : [])]);
         return qs.every((q) => onStretch(point, from.s, to.s, samples, q, follow));
     };
     const nodes: Node[] = [], points: Vector3[] = [];
     const addSpan = (from: Sample, to: Sample, depth: number): boolean => {
-        if (spanAgrees(from, to, depth < CHART_REFINE_DEPTH)) {
-            nodes.push(to.x);
-            points.push(to.p.clone());
-            return true;
-        }
-        if (depth >= CHART_REFINE_DEPTH) return false;
-        const mid = sampleAt(0.5 * (from.s + to.s), from);
-        return !!mid && addSpan(from, mid, depth + 1) && addSpan(mid, to, depth + 1);
+        const last = depth >= CHART_REFINE_DEPTH, agrees = spanAgrees(from, to, !last), kept = nodes.length;
+        if (!agrees && last) return false;
+        // One of more than half a turn is halved too, and kept whole where its halves will not do (the march's own jitter, not a turn: ABC 00066187).
+        const mid = agrees && (last || !turnsPastHalfCircle(stretchSamples(point, from.s, to.s))) ? null : sampleAt(0.5 * (from.s + to.s), from);
+        if (mid && addSpan(from, mid, depth + 1) && addSpan(mid, to, depth + 1)) return true;
+        nodes.length = points.length = kept;
+        if (agrees) { nodes.push(to.x); points.push(to.p.clone()); }
+        return agrees;
     };
     const advance = (from: Sample, s: number, depth: number): Sample | null => {
         const next = sampleAt(s, from);

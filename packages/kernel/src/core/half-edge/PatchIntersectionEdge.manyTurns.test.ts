@@ -44,6 +44,14 @@ describe('Where two surfaces meet along a curve of many turns', () => {
         const ts = Array.from({ length: 64 * turns + 1 }, (_, i) => i / (64 * turns));
         expect(length(patchIntersectionImplOrNull()!.pointsAt(curve, ts)) / length(ts.map(at))).toBeCloseTo(1, 2);
     });
+
+    it('a march that jumps ahead and back again for a moment is jitter, not turns (ABC 00066187)', () => {
+        const surface = spiralWall(3), grid = { kind: 'nurbs-surface-bicubic' as const, surface }, wall = gridSurfaceEval(grid);
+        const flat = flatRailPair(new Vector3(0, 0, 1), [new Vector3(-3, -3, 0), new Vector3(3, 3, 0)], null);
+        // A hundredth of the curve, read for a tenth of one of the chart's spans.
+        const at = (s: number) => wall.point(0.1 * (s > 0.5 && s < 0.504 ? s + 0.06 : s), 0.5);
+        expect(patchIntersectionAlong(at, { grid }, { rails: flat })).not.toBeNull();
+    });
 });
 
 describe('turnsPastHalfCircle', () => {
