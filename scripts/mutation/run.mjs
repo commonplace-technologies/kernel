@@ -27,7 +27,8 @@
 // Types, imports and string concatenation are left alone.
 //
 // The tests run are those that import the file by a relative or `@/`
-// path, or those named by `--tests`; they must pass before any fault is
+// path, or those named by `--tests` (a `*` in a file name stands for any
+// run of characters); they must pass before any fault is
 // planted. A file half the suite imports would take hours a fault, so at
 // most `--max-tests` files run: first the tests named after the file
 // (its name, then `.test` or `.<case>.test`), then the rest in path
@@ -103,7 +104,14 @@ function importers() {
 
 const named = option('--tests');
 const listOnly = argv.includes('--list');
-const tests = listOnly ? [] : named ? named.split(',') : importers().slice(0, Number(option('--max-tests', 25)));
+/** A `--tests` entry, or every file its one `*` stands for in the file name (`…/MeshValidator*.test.ts`). */
+function namedTests(entry) {
+    if (!entry.includes('*')) return [entry];
+    const [before, after] = basename(entry).split('*');
+    const dir = dirname(entry);
+    return readdirSync(join(ROOT, dir)).filter((n) => n.startsWith(before) && n.endsWith(after) && n.length >= before.length + after.length).sort().map((n) => posix.join(dir, n));
+}
+const tests = named ? [...new Set(named.split(',').flatMap(namedTests))] : listOnly ? [] : importers().slice(0, Number(option('--max-tests', 25)));
 if (tests.length === 0 && !listOnly) {
     console.error(`no test imports ${target}: name some with --tests`);
     process.exit(2);
@@ -190,9 +198,9 @@ if (lines) {
     while (sample.length < count && pool.length > 0) sample.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
 }
 
-// `--list`: the sample as JSON, and nothing run.
+// `--list`: the sample as JSON (and the tests `--tests` names), and nothing run.
 if (listOnly) {
-    console.log(JSON.stringify({ file: target, sites: sites.length, sample: sample.map((site) => ({ line: lineOf(site), kind: site.kind, was: wasOf(site), became: site.text })) }));
+    console.log(JSON.stringify({ file: target, tests, sites: sites.length, sample: sample.map((site) => ({ line: lineOf(site), kind: site.kind, was: wasOf(site), became: site.text })) }));
     process.exit(0);
 }
 
