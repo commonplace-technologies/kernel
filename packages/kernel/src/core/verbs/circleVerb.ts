@@ -41,6 +41,7 @@ import { CIRCLE_MIN_RADIUS_LINEAR, VERB_OPERAND_REL, VERB_PARALLEL_SIN, ZERO_NOR
 import { toleranceContext } from '../ToleranceContext';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
 import { say, sentences } from '../messages/say';
+import { coordinateFloor, magnitudeFor } from '../math/ScaleRelativeTolerance';
 
 type CurvedCircleModule = typeof import('../controller/CircleCurvedHost');
 type EllipseDrawModule = typeof import('../half-edge/EllipseDraw');
@@ -66,8 +67,10 @@ const loadEllipse = kernelPart('ellipse-draw',
  * the drawing tool's, in screen pixels. 0.001 with no radius given.
  * @internal
  */
-export function circleMinRadius(radius = 0): number {
-    return toleranceContext.withOperand(2 * radius, () => toleranceContext.linearTimes(CIRCLE_MIN_RADIUS_LINEAR));
+export function circleMinRadius(radius = 0, center?: Vector3): number {
+    const least = toleranceContext.withOperand(2 * radius, () => toleranceContext.linearTimes(CIRCLE_MIN_RADIUS_LINEAR));
+    // Past the center's rounding, as `makeCircleEdge` holds it: not a multiple of its distance from the origin.
+    return center ? Math.max(least, 2 * coordinateFloor(magnitudeFor([center]))) : least;
 }
 
 /**
@@ -325,11 +328,11 @@ export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?:
         imprint: { kind: 'drawn' },
         check: () => {
             const mesh = activeMesh(ctx);
-            const minRadius = circleMinRadius(params.radius);
+            const center = vec(params.center);
+            const minRadius = circleMinRadius(params.radius, center);
             if (!(params.radius >= minRadius)) {
                 throw new VerbOperandError(say('radius-too-small', { which: 'radius', min: minRadius }));
             }
-            const center = vec(params.center);
             const where = placement(mesh, center, params);
             if (where.kind === 'plane') {
                 const seam = params.start ? seamToward(center, vec(params.start), params.radius, where.normal) : undefined;
@@ -384,7 +387,7 @@ function planEllipse(
     const n = where.normal;
     const a = vec(params.axis);
     const U = a.addScaledVector(n, -a.dot(n));
-    const minRadius = circleMinRadius(Math.max(U.length(), params.secondRadius));
+    const minRadius = circleMinRadius(Math.max(U.length(), params.secondRadius), center);
     if (!(U.length() >= minRadius)) {
         throw new VerbOperandError(say('radius-too-small', { which: 'first', min: minRadius }));
     }
