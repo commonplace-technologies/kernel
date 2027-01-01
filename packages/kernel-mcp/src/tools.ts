@@ -603,9 +603,10 @@ export function buildTools(session: Session): ToolDefinition[] {
                 radius: z.number().positive().describe('The radius, in scene units.'),
                 normal: vec3.default([0, 0, 1]).describe("The circle's plane normal. Ignored on a face, which gives the plane."),
                 hostFaceId: id.optional().describe('A face to draw on: the center must lie on it.'),
+                start: point("Where the circle's one vertex goes: a point on the circle").optional(),
             }),
-            run: ({ model, center, radius, normal, hostFaceId }) => runVerb(session, 'Circle', model, true, (ctx, dry) => draw.circle(ctx, {
-                center, radius, ...(hostFaceId ? { hostFaceId } : { normal }),
+            run: ({ model, center, radius, normal, hostFaceId, start }) => runVerb(session, 'Circle', model, true, (ctx, dry) => draw.circle(ctx, {
+                center, radius, ...(hostFaceId ? { hostFaceId } : { normal }), ...(start ? { start } : {}),
             }, dry)),
         }),
         defineTool({
