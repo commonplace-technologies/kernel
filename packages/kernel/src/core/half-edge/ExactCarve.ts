@@ -59,12 +59,13 @@ import { cylinderWallSweep, patchOnCylinder } from './CylinderWallSweep';
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
  * whole solid (nothing would be left), else the Boolean's refusal or the
- * faces it would leave faceted.
+ * faces it would leave faceted. `disjoint` when the two do not meet.
  * @internal
  */
 export interface CarveRefusal {
     emptied: boolean;
     detail: string;
+    disjoint?: boolean;
 }
 
 /**

@@ -213,8 +213,12 @@ function curveDefsOf(c: SectionCurve, M: Matrix4): CurveDef[] {
     return [{ kind: 'on-surface', curve: rec.kind }];
 }
 
-/** An arc of `center + cos θ·axisU + sin θ·axisV`: a circular arc when the axes are equal and square, else an elliptical one. */
-function conicDef(k: { center: Vector3; axisU: Vector3; axisV: Vector3; startAngle: number; sweepAngle: number }): CurveDef {
+/**
+ * An arc of `center + cos θ·axisU + sin θ·axisV`: a circular arc when the
+ * axes are equal and square, else an elliptical one.
+ * @internal
+ */
+export function conicDef(k: { center: Vector3; axisU: Vector3; axisV: Vector3; startAngle: number; sweepAngle: number }): CurveDef {
     const { center, axisU, axisV } = k;
     const start = toDegrees(k.startAngle), sweep = toDegrees(k.sweepAngle);
     const normal = axisU.clone().cross(axisV).normalize();
@@ -273,14 +277,24 @@ export function section(scene: Model | readonly PlacedModel[], plane: SectionPla
     const n = new Vector3(...plane.normal);
     if (!(n.length() > 0)) throw new TypeError('section: the plane\'s normal is zero.');
     n.normalize();
+    const x = acrossOf(n);
+    return sectionInFrame(scene, { origin: new Vector3(...plane.origin), x, y: n.clone().cross(x), z: n }, options, plane.origin);
+}
+
+/**
+ * {@link section} in a frame of the caller's: `z` the unit normal toward
+ * the viewer, `x` and `y` the unit axes the points are written in. A
+ * view's section is written in the view's own axes this way.
+ * @internal
+ */
+export function sectionInFrame(
+    scene: Model | readonly PlacedModel[], frame: SectionCutFrame, options: SectionOptions = {}, given: Point3 = tuple(frame.origin),
+): Section {
+    const { origin, x, y, z: n } = frame;
     const single = meshOrNull(scene);
     const placed: SectionCutBody[] = single
         ? [{ mesh: single }]
         : (scene as readonly PlacedModel[]).map((p) => ({ mesh: meshOf(p.model), matrix: p.matrix ? new Matrix4().fromArray(Array.from(p.matrix)) : null }));
-    const x = acrossOf(n);
-    const y = n.clone().cross(x);
-    const origin = new Vector3(...plane.origin);
-    const frame: SectionCutFrame = { origin, x, y, z: n };
     const cut = cutSection(placed, frame, { cache: CACHE, versions: placed.map((b) => versionOf(b.mesh)), keepFaceModels: false });
 
     const inFrame = (p: Vector3): Point2 => { const q = p.clone().sub(origin); return [q.dot(x) + 0, q.dot(y) + 0]; };
@@ -329,7 +343,7 @@ export function section(scene: Model | readonly PlacedModel[], plane: SectionPla
             }
         }
     }
-    return { frame: { origin: [...plane.origin], normal: tuple(n), uAxis: tuple(x), vAxis: tuple(y) }, regions, traces };
+    return { frame: { origin: [...given], normal: tuple(n), uAxis: tuple(x), vAxis: tuple(y) }, regions, traces };
 }
 
 function matrixOf(b: SectionCutBody): Matrix4 {

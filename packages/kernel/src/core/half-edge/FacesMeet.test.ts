@@ -10,7 +10,7 @@ import { cylinder, placed, sphere } from './RevolvedSolids.testutil';
 import { loadFacesMeet, type FacesMet } from './FacesMeetCore';
 import type { EdgeCurveJSON } from './EdgeCurve';
 import { validateMesh } from './MeshValidator';
-import { checkFacesMeet } from './FacesMeet';
+import { checkFacesMeet, crossesAnew } from './FacesMeet';
 import { RADIAL_FRAMES, boxWithFin } from './RadialFixtures.testutil';
 import { collectRadialRing } from './RadialRingCore';
 import { calculateNewellVector } from './MeshNormals';
@@ -90,6 +90,22 @@ describe('rule 45: faces that share no edge do not pass through each other', () 
         const errors = checkFacesMeet(prism([[0, 0], [3, 3], [3, 0], [0, 1]]));
         expect(errors.length).toBeGreaterThan(0);
         expect(errors.every((e) => /share no edge and pass through each other \(rule 45\)/.test(e))).toBe(true);
+    });
+
+    it('tells a crossing an edit made from one that was there, among the faces asked for', () => {
+        // Two notches from the left: the first runs out through the wall x = 4 from the start, the second once its tip is moved.
+        const start = prism([[0, 0], [4, 0], [4, 4], [0, 4], [0, 3.5], [3.5, 3], [0, 2.5], [0, 1.5], [4.5, 1], [0, 0.5]]);
+        const copy = new HalfEdgeMesh();
+        copy.fromJSON(start.toJSON());
+        expect(checkFacesMeet(copy).length).toBeGreaterThan(0);
+        expect(crossesAnew(copy, () => start)).toBe(false);
+        const tip = [...copy.vertices.values()].filter((v) => v.position.y === 3);
+        expect(tip).toHaveLength(2);
+        for (const v of tip) v.position.x = 4.5;
+        expect(crossesAnew(copy, () => start)).toBe(true);
+        const second = new Set([...copy.faces.values()].filter((f) => copy.getFaceVertices(f).some((v) => tip.includes(v))).map((f) => f.id));
+        const others = new Set([...copy.faces.keys()].filter((id) => !second.has(id)));
+        expect(crossesAnew(copy, () => start, others)).toBe(false);
     });
 
     it('is off in validateMesh unless asked for', () => {

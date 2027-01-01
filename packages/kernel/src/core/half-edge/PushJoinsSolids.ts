@@ -31,6 +31,7 @@ import { meshStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import type { CarverOrLoading, ExactCarver } from './ExactCarve';
 import { activeWeldTolerance } from './Cutter';
 import { computeSignedVolume } from './MeshValidator';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { computeFaceBoundingSphere, MAX_BOUNDARY_WALK_STEPS, paddedCurveBox, type FaceBoundingSphere } from './FaceBounds';
 
@@ -239,11 +240,13 @@ export function joinSolidsThePushMet(
             kept.push(other);
             continue;
         }
-        // Solids that only touch stay apart (decision 2026-12-19): a union that bounds as much as the two apart, of
-        // solids that touched before the push, met nothing the push swept in. Joined, the weld dragged the other
-        // solid's corners by the push and twisted its walls (fuzz hunt bucket 8365c9b4ee: a 1.5e-6 pull of a side
-        // beside a solid resting on top).
-        if (atStart && !(apart - computeSignedVolume(solid) > pad ** 3) && touchedAtStart(start ??= atStart(), faceId, other, drill)) {
+        // Solids that only touch stay apart (decision 2026-12-19): a union that bounds as much as the two apart (to
+        // the volume's resolution), of solids that touched before the push, met nothing the push swept in. Joined,
+        // the weld dragged the other solid's corners by the push and twisted its walls (fuzz hunt bucket
+        // 8365c9b4ee: a 1.5e-6 pull of a side beside a solid resting on top; a half cylinder's flat side pushed
+        // beside its mirror copy, where the two volumes differ by 1e-13 in rounding).
+        const overlapBand = Math.max(pad ** 3, RESOLUTION_REL * Math.abs(apart));
+        if (atStart && !(apart - computeSignedVolume(solid) > overlapBand) && touchedAtStart(start ??= atStart(), faceId, other, drill)) {
             solid.fromJSON(trial);
             kept.push(other);
             continue;
