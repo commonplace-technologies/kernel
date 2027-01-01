@@ -22,7 +22,8 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { withCurveGridsInPlace } from '../half-edge/CurveGridShare';
 import { meshUnionOfParts, shellAabb, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { aabbOverlap, type AABB } from '../half-edge/VolumeClassifier';
-import { meshDifference, meshUnion, type BooleanResult } from '../bsp/MeshBoolean';
+import { meshDifference, meshIntersection, meshUnion, type BooleanResult } from '../bsp/MeshBoolean';
+import type { CornerFill } from '../half-edge/SweepShortRuns';
 
 /**
  * What {@link uniteMadeShells} did.
@@ -46,6 +47,15 @@ function shellEntityIds(mesh: HalfEdgeMesh, faces: readonly Face[]): Set<string>
     return ids;
 }
 
+/** The box of all of `mesh`'s vertices, or `null` when it has none. */
+function meshAabb(mesh: HalfEdgeMesh): AABB | null {
+    let box: AABB | null = null;
+    for (const v of mesh.vertices.values()) {
+        box = box ? { min: box.min.min(v.position), max: box.max.max(v.position) } : { min: v.position.clone(), max: v.position.clone() };
+    }
+    return box;
+}
+
 /** `a` grown to hold `b`. */
 function grown(a: AABB, b: AABB): AABB {
     return { min: a.min.clone().min(b.min), max: a.max.clone().max(b.max) };
@@ -55,16 +65,27 @@ function grown(a: AABB, b: AABB): AABB {
  * Unite `shells` (each the faces of one closed shell of `mesh`, in the
  * order the step built them) into one solid, exactly, in `mesh`; the
  * faces of the union, or why not (the mesh then unchanged). The shells'
- * entities are replaced by the union's. Needs the exact engine loaded
+ * entities are replaced by the union's. Each of `fills` (a sweep along
+ * a run too short to miter, `SweepShortRuns.ts`) names one of the shells,
+ * a run carried past a corner, cut to what it shares with the fill's solid
+ * before the union. Needs the exact engine loaded
  * (`loadExactBooleanEngine`).
  * @internal
  */
-export function uniteMadeShells(mesh: HalfEdgeMesh, shells: readonly (readonly Face[])[]): UniteMadeShellsResult {
+export function uniteMadeShells(mesh: HalfEdgeMesh, shells: readonly (readonly Face[])[], fills: readonly CornerFill[] = []): UniteMadeShellsResult {
     if (shells.length < 2) return { ok: true, faces: shells.flat() };
     const idSets = shells.map((s) => new Set(s.map((f) => f.id)));
     const parts = solidShellsKeepingIds(mesh, idSets);
     // A shell with no box (no faces) meets every box.
     const boxes = idSets.map((ids) => shellAabb(mesh, ids));
+    for (const fill of fills) {
+        const e = idSets.findIndex((s) => [...s].some((id) => fill.extension.has(id)));
+        if (e < 0) return { ok: false, detail: 'a run carried past a corner is not a closed shell the sweep made' };
+        const r = meshIntersection(parts[e], fill.cut, { exactFirst: true, exactOnly: true, refitCurvedFaces: true });
+        if (!r.ok) return { ok: false, detail: r.detail };
+        parts[e] = r.mesh;
+        boxes[e] = meshAabb(r.mesh);
+    }
     const meets = (a: AABB | null, b: AABB | null) => !a || !b || aabbOverlap(a, b);
 
     // In the order built, each next part the first whose box meets the

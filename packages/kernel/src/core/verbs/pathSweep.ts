@@ -18,6 +18,7 @@ import type { HalfEdge, HalfEdgeMesh, Face, Vertex } from '../half-edge/HalfEdge
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
 import type { SweepPlacement } from '../half-edge/SweepExact';
+import type { CornerFill } from '../half-edge/SweepShortRuns';
 import { kernelPart } from '../kernelPart';
 import { edgeOf } from '../half-edge/RadialRingCore';
 import { loadCommitImprint } from '../half-edge/CommitImprintCore';
@@ -322,12 +323,12 @@ export interface PathSweepStepResult {
  * it), when it made more than one; throws, refusing the sweep, where the
  * union cannot be made exactly.
  */
-function uniteSweptPieces(mesh: HalfEdgeMesh, before: ReadonlySet<string>): void {
+function uniteSweptPieces(mesh: HalfEdgeMesh, before: ReadonlySet<string>, fills: readonly CornerFill[] = []): void {
     const ops = madeShellUnion();
     const made = new Set([...mesh.faces.keys()].filter((id) => !before.has(id)));
     const shells = ops.madeClosedShells(mesh, made);
     if (shells.length < 2) return;
-    const united = ops.uniteMadeShells(mesh, shells);
+    const united = ops.uniteMadeShells(mesh, shells, fills);
     if (united.ok) return;
     throw Object.assign(new Error(sentences(say('sweep.self-crossing-not-united'))), {
         reason: 'unsupported-geometry',
@@ -377,7 +378,7 @@ export function sweepPathStep(
                 // refused: the result is checked exactly for crossing itself
                 // after the commit, and the footer says where it does.
                 const before = new Set(mesh.faces.keys());
-                kernel.sweepProfileAlongPath(mesh, profileFace, pathHalfEdges, { tightPath: 'keep', frameMode: options?.frameMode, placed: options?.placed });
+                const swept = kernel.sweepProfileAlongPath(mesh, profileFace, pathHalfEdges, { tightPath: 'keep', frameMode: options?.frameMode, placed: options?.placed });
                 // A path exactly as tight as the profile folds a wall flat:
                 // refused here, typed, rather than by the commit's check.
                 kernel.assertSweptWallsDoNotFoldFlat(mesh, [...mesh.faces.values()].filter((f) => !before.has(f.id)));
@@ -386,7 +387,9 @@ export function sweepPathStep(
                 // united here into the one solid they stand for, or the
                 // sweep is refused, so its volume never counts an overlap
                 // twice.
-                uniteSweptPieces(mesh, before);
+                // Along a run too short to miter, each run carried past a corner is
+                // cut to the miter's wedge first (`SweepShortRuns.ts`).
+                uniteSweptPieces(mesh, before, swept.cornerFills);
                 if (pathEdgeIds.length > 0) {
                     mesh.deleteEntities(new Set(pathEdgeIds));
                 }
