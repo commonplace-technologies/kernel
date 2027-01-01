@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
-const BASELINE = join(HERE, 'baseline.json');
+const BASELINE_BESIDE = join(HERE, 'baseline.json');
 const SLACK = { statementsNeverRun: 200, functionsNeverCalled: 20, branchesNeverTaken: 250, throwsNeverRun: 15 };
 const WHOLE_FILE_MIN = 20;
 
@@ -46,6 +46,8 @@ const value = (name) => {
     return i >= 0 ? argv[i + 1] : undefined;
 };
 const inDir = value('--in');
+// `--baseline <file>`: another baseline than the one beside this script (the script's own tests).
+const BASELINE = value('--baseline') ?? BASELINE_BESIDE;
 const outDir = value('--out');
 if (!inDir) {
     console.error('usage: node scripts/coverage/report.mjs --in <dir> [--out <dir>] [--check | --write]');
@@ -78,10 +80,13 @@ if (reports.length === 0) {
     process.exit(2);
 }
 const merged = new Map();
+const emptyShards = [];
 for (const report of reports) {
+    let statements = 0;
     for (const [recorded, cov] of Object.entries(JSON.parse(readFileSync(report, 'utf8')))) {
         const file = repoPath(recorded);
         if (!file || !counted(file)) continue;
+        statements += Object.keys(cov.s).length;
         const into = merged.get(file);
         if (!into) {
             merged.set(file, cov);
@@ -94,6 +99,7 @@ for (const report of reports) {
             into.b[k] = have.map((n, i) => n + (cov.b[k][i] ?? 0));
         }
     }
+    if (statements === 0) emptyShards.push(report);
 }
 
 // --- count ------------------------------------------------------------------
@@ -125,6 +131,15 @@ for (const [file, cov] of [...merged].sort(([a], [b]) => a.localeCompare(b))) {
         }
     }
     files.push(row);
+}
+
+// A shard report with no source statement in it is a broken run (the include
+// pattern, the paths, a shard that died), not a suite that runs everything:
+// the other shards would hide it, and every count would read as a fall.
+if (emptyShards.length > 0) {
+    console.error(`${emptyShards.length} of the ${reports.length} shard reports under ${inDir} hold no statement of packages/*/src: nothing to report`);
+    for (const report of emptyShards) console.error(`  ${report}`);
+    process.exit(2);
 }
 
 const KEYS = ['statements', 'statementsRun', 'functions', 'functionsRun', 'branches', 'branchesRun', 'throws', 'throwsRun'];
