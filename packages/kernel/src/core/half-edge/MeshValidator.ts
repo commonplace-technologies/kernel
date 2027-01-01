@@ -19,9 +19,8 @@ import {
     type SurfaceTrim,
 } from './EdgeCurve';
 import { isAdmissibleLoopLength, isShortLoop, densifyLoop, newellNormal, curvedLoopRing, curvedHolesInPlane, holesOffFlatFace } from './ShortCurvedLoop';
-import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
-import { sampleHalfEdgeAtParameters, tessellateSurfaceTrim } from './EdgeTessellation';
+import { sampleHalfEdgeAtParameters, tessellateHalfEdge, tessellateSurfaceTrim } from './EdgeTessellation';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { checkHostPatchFaces, isTrimRailWall } from './HostPatchCore';
 import { checkCoplanarFold } from './CoplanarFold';
