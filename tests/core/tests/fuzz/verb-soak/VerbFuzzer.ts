@@ -68,6 +68,7 @@ import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core
 import { findSolidShells, solidPartOf } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
 import { computeFaceSurfaceArea } from '../../../../../packages/kernel/src/core/half-edge/FaceArea';
 import { computeSignedVolume } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
+import { meshBoundingBox } from '../../../../../packages/kernel/src/core/half-edge/MeshBoundingBox';
 import { clearSoupMemo, soupVolume } from './soupVolume';
 import { sortInMeshOrder } from '../../../../../packages/kernel/src/core/half-edge/LocalReach';
 import { isCurvedFaceDescription } from '../../../../../packages/kernel/src/core/scene/IntersectionOverlay';
@@ -618,8 +619,9 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const n = new Vector3(...normal).normalize();
             let origin: P3 = [step.by[0] * GRID, step.by[1] * GRID, step.by[2] * GRID];
             if (step.copy) {
-                let far = -Infinity;
-                for (const v of mesh.vertices.values()) far = Math.max(far, v.position.dot(n));
+                // The box takes in curved edges' bulge: a round part's vertices may all lie on one seam line.
+                const box = meshBoundingBox(mesh)!; let far = -Infinity;
+                for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) far = Math.max(far, x * n.x + y * n.y + z * n.z);
                 const at = n.clone().multiplyScalar(far + step.gap * GRID);
                 origin = [at.x, at.y, at.z];
             }
