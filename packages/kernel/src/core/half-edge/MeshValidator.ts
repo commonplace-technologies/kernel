@@ -18,10 +18,9 @@ import {
     SurfaceTrimUnresolved,
     type SurfaceTrim,
 } from './EdgeCurve';
-import { isAdmissibleLoopLength, isShortLoop, densifyLoop, newellNormal, curvedLoopRing, curvedHolesInPlane } from './ShortCurvedLoop';
-import { tessellateHalfEdge } from './EdgeTessellation';
+import { isAdmissibleLoopLength, isShortLoop, densifyLoop, newellNormal, curvedLoopRing, curvedHolesInPlane, holesOffFlatFace } from './ShortCurvedLoop';
 import { deviationOf } from './RenderDeviation';
-import { sampleHalfEdgeAtParameters, tessellateSurfaceTrim } from './EdgeTessellation';
+import { sampleHalfEdgeAtParameters, tessellateHalfEdge, tessellateSurfaceTrim } from './EdgeTessellation';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { checkHostPatchFaces, isTrimRailWall } from './HostPatchCore';
 import { checkCoplanarFold } from './CoplanarFold';
@@ -1710,6 +1709,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                     ?? innerLoopEdges[lj].map((e) => e.vertex.position);
                 return (ringTests[lj] = other.length < 3 ? null : { ring: other, inside: planarPolygonTest(other, planeNormal) });
             };
+            for (const li of holesOffFlatFace(face.surface.kind, outerEdges, !!outerCurvedRing, innerLoopEdges, shortInnerRings, developedLoop, (pts) => isLoopPlanar([...polyPoints.map((position) => ({ position })), ...pts], planeNormal.clone().normalize()))) errors.push(`Face ${faceId}: innerLoops[${li}] lies off the face's plane (inner loop must be contained in the face)`);
             for (let li = 0; li < innerLoopEdges.length; li++) {
                 if (developedLoop[li]) continue; // rule 15(f)
                 const ring = shortInnerRings[li];

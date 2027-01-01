@@ -150,3 +150,36 @@ export function curvedHolesInPlane(
         }
     });
 }
+
+/**
+ * Validator rule 8d on a FLAT face: the inner loops that do not lie in the
+ * outer loop's plane (`inPlane`, given a loop's samples), by index. The
+ * containment tests read a hole projected onto the plane, so a hole lifted
+ * off its face reads as inside. A face is flat when it is `planar`, or
+ * `ruled` with an outer loop whose drawn boundary is in one plane
+ * (`outerCurvedFlat`, or every edge a line): a ruling between two points of
+ * a plane lies in it. Any other face (a curved wall whose corners are
+ * coplanar, a patch) gives none. A developed loop (`skip`) is read by rule
+ * 15 instead; a short loop is read through its ring (`rings`), a longer
+ * curved one through its dense boundary, a straight one by its corners.
+ * @internal
+ */
+export function holesOffFlatFace(
+    kind: string,
+    outerEdges: readonly HalfEdge[],
+    outerCurvedFlat: boolean,
+    innerLoops: readonly (readonly HalfEdge[])[],
+    rings: readonly (Vector3[] | undefined)[],
+    skip: readonly boolean[],
+    inPlane: (points: { position: Vector3 }[]) => boolean,
+): number[] {
+    const straight = outerEdges.every((e) => !e.curve || e.curve.type === 'line');
+    if (kind !== 'planar' && !(kind === 'ruled' && (straight || outerCurvedFlat))) return [];
+    const off: number[] = [];
+    innerLoops.forEach((edges, li) => {
+        if (skip[li]) return;
+        const points = rings[li] ?? curvedLoopRing(edges) ?? edges.map((e) => e.vertex.position);
+        if (points.length > 0 && !inPlane(points.map((position) => ({ position })))) off.push(li);
+    });
+    return off;
+}
