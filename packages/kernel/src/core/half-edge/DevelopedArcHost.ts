@@ -103,6 +103,7 @@ import {
 } from '../math/TorsalDevelopment';
 import { hypot2 } from '../math/hypot';
 import * as libm from '../math/fdlibm';
+import { sampleLocal } from './RailSampleLocal';
 
 // ─── Host development ───────────────────────────────────────────
 
@@ -328,8 +329,11 @@ function torsalHost(host: Face, access: RailAccess): HostDevelopment {
         torsalCache.set(host, { key, result });
         return result;
     }
+    // Sampled relative to a corner of the host (`RailSampleLocal.ts`):
+    // far from the origin the differences read the rails, not rounding.
+    const origin = access.sampleRail(railA, [0])[0];
     const t = developTorsal(
-        { a: (u) => access.sampleRail(railA, [u])[0], b: (u) => access.sampleRail(railB, [1 - u])[0] },
+        { a: (u) => sampleLocal(railA, [u], origin, access.sampleRail)[0], b: (u) => sampleLocal(railB, [1 - u], origin, access.sampleRail)[0], origin },
         { closed },
     );
     const result = torsalResult(t);
