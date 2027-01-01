@@ -16,7 +16,7 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { traceRegionCycle } from './FaceRegion';
-import { isDetachedWire } from './VertexRing';
+import { collectVertexRing, isDetachedWire } from './VertexRing';
 
 /**
  * One tree of wires hanging off corner `at` of the face's outline, as the
@@ -42,7 +42,8 @@ export type FaceWireScan =
  * reach (not the corners they hang from). `unsupported` when a run is not
  * a tree hanging off one corner, or reaches another vertex of one of the
  * face's loops: a wire from one corner to another, or to a hole, is not
- * something that moves rigidly with the face.
+ * something that moves rigidly with the face; nor is a wire to a
+ * vertex that edges off the run also leave.
  * @internal
  */
 export function collectFaceWires(mesh: HalfEdgeMesh, face: Face): FaceWireScan {
@@ -79,6 +80,15 @@ export function collectFaceWires(mesh: HalfEdgeMesh, face: Face): FaceWireScan {
             if (h.vertex !== at) {
                 if (loopVertices.has(h.vertex)) {
                     return { kind: 'unsupported', reason: /* internal */ 'a wire reaches another vertex of the face\'s loops' };
+                }
+                // A wire's far end that other edges leave too (a corner of
+                // another part's face the wire was drawn to) does not move
+                // rigidly with this face: moving it would drag that face's
+                // corner off its curves (fuzz hunt bucket 813890a046, a line
+                // across a box's bottom to a developable strip's corner).
+                if (!vertices.has(h.vertex)
+                    && collectVertexRing(h.vertex, mesh.loopWalkBound(), 'collectFaceWires').some((x) => !onRun.has(x))) {
+                    return { kind: 'unsupported', reason: /* internal */ 'a wire reaches a vertex other edges leave' };
                 }
                 vertices.add(h.vertex);
             }
