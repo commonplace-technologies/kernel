@@ -58,4 +58,13 @@ describe('a push of a thread\'s side', () => {
         expect(result.error?.stops?.[0]).toBeCloseTo(limit, 9);
         expect(after).toBe(before);
     }, 60_000);
+
+    it('takes a bare coil away at its whole height, and no nearer', async () => {
+        const gone = await push(-RIDGE);
+        expect(gone.result.error?.message).toBeUndefined();
+        expect(gone.mesh.faces.size).toBe(0);
+        const thin = await push(-0.99 * RIDGE);
+        expect(thin.result.ok).toBe(true);
+        expect(thin.after! / thin.before!).toBeCloseTo(0.01, 6);
+    }, 60_000);
 });
