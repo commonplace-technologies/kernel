@@ -44,6 +44,8 @@ on:
       - scripts/where-users-run/**
       - scripts/kernel/clean-install.mjs
       - tests/where-users-run/**
+      - tests/core/tests/fuzz/long-session/**
+      - vitest.config.ts
   # A maintainer can start a run by hand from the Actions tab.
   workflow_dispatch:
 

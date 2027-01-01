@@ -34,6 +34,7 @@ for (const run of runs.slice(1)) {
         const r = reference.stages[i];
         for (const key of ['faces', 'problems']) if (s[key] !== r[key]) failures.push(`${run.runtime}, ${s.stage}: ${key} ${s[key]}, ${reference.runtime} ${r[key]}`);
         for (const key of ['volume', 'area']) {
+            if (!Number.isFinite(s[key]) || !Number.isFinite(r[key])) { failures.push(`${run.runtime}, ${s.stage}: ${key} ${s[key]}, ${reference.runtime} ${r[key]} (not a finite number)`); continue; }
             if (s[key] === r[key]) continue;
             const d = rel(s[key], r[key]);
             (d > 1e-9 ? failures : notes).push(`${run.runtime}, ${s.stage}: ${key} ${s[key]}, ${reference.runtime} ${r[key]} (relative ${d.toExponential(2)})`);

@@ -45,10 +45,28 @@ const COUNT = Math.max(1, Number.parseInt(process.env.LONG_SESSION_SEQUENCES ?? 
 const SEED = Number.parseInt(process.env.LONG_SESSION_SEED ?? '20270101', 10);
 const ONLY = process.env.LONG_SESSION_ONLY;
 
-/** Every vertex position to the last bit, sorted, and the counts: the mesh with its ids left out. */
+const at = (v: { position: { x: number; y: number; z: number } }): string => `${v.position.x},${v.position.y},${v.position.z}`;
+
+/** A face loop as the positions it visits, started at its least position, so the loop's first half-edge does not matter. */
+function loopKey(start: HalfEdge | null): string {
+    if (!start) return '-';
+    const around: string[] = [];
+    let h: HalfEdge | null = start;
+    do { around.push(at(h.vertex)); h = h.next; } while (h && h !== start && around.length <= 100000);
+    const first = around.indexOf([...around].sort()[0]);
+    return [...around.slice(first), ...around.slice(0, first)].join(' ');
+}
+
+/**
+ * The mesh with its ids left out: every vertex position to the last bit,
+ * every half-edge as the positions it runs between (which carries the twin
+ * pairs and the wires), every face as its loops, and the counts.
+ */
 function meshDigest(id: string, mesh: HalfEdgeMesh): string {
-    const positions = [...mesh.vertices.values()].map((v) => `${v.position.x},${v.position.y},${v.position.z}`).sort();
-    const hash = createHash('sha256').update(positions.join(';')).digest('hex').slice(0, 16);
+    const positions = [...mesh.vertices.values()].map(at).sort();
+    const halfEdges = [...mesh.halfEdges.values()].map((h) => `${h.twin ? at(h.twin.vertex) : '-'}>${at(h.vertex)}${h.next ? '' : ' wire'}`).sort();
+    const faces = [...mesh.faces.values()].map((f) => [loopKey(f.outerLoop), ...f.innerLoops.map(loopKey).sort()].join(' | ')).sort();
+    const hash = createHash('sha256').update([positions, halfEdges, faces].map((part) => part.join(';')).join('\n')).digest('hex').slice(0, 16);
     return `${id}:${mesh.vertices.size}/${mesh.halfEdges.size}/${mesh.faces.size}:${hash}`;
 }
 
