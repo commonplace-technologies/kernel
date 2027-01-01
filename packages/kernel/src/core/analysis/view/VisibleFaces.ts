@@ -15,7 +15,7 @@
  * Reads the meshes; changes nothing.
  * @internal
  */
-import earcut from 'earcut';
+import { earcut } from '../../math/earcut';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { kernelTessellation } from '../../half-edge/KernelTessellation';
 import { Arrangement2D } from '../../arrangement/Arrangement2D';

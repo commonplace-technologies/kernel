@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import earcutUpstream from 'earcut';
 import { earcut } from './earcut';
 import { WorkTooLarge } from '../WorkBudget';
 
@@ -25,8 +24,13 @@ function star(n: number, r: () => number, cx = 0, cy = 0, scale = 1): number[] {
     return out;
 }
 
+/** npm earcut 3.0.2's triangles for `cases()`, as `digest` reads them: taken from the package when the copy was made. */
+const UPSTREAM_DIGEST = 'd01389a3';
+
 describe('earcut (counted copy of earcut 3.0.2)', () => {
-    it('gives upstream earcut\'s triangles, triangle for triangle', () => {
+    /** The cases below, in one list: 300 random rings (some with holes, some snapped to a grid), and one ring in 3D. */
+    function cases(): { data: number[]; holes?: number[]; dim?: number }[] {
+        const out: { data: number[]; holes?: number[]; dim?: number }[] = [];
         for (let seed = 1; seed <= 300; seed++) {
             const r = rng(seed);
             const n = 3 + Math.floor(r() * (seed % 3 === 0 ? 400 : 40));
@@ -35,17 +39,27 @@ describe('earcut (counted copy of earcut 3.0.2)', () => {
             const nh = Math.floor(r() * 3);
             for (let h = 0; h < nh; h++) {
                 holes.push(data.length / 2);
-                data.push(...star(3 + Math.floor(r() * 12), r, (r() - 0.5) * 2, (r() - 0.5) * 2, 0.5).reverse());
+                for (const x of star(3 + Math.floor(r() * 12), r, (r() - 0.5) * 2, (r() - 0.5) * 2, 0.5).reverse()) data.push(x);
             }
             // Snap some points onto a grid: duplicates and collinear runs take earcut's later passes.
             if (seed % 5 === 0) for (let i = 0; i < data.length; i++) data[i] = Math.round(data[i] * 2) / 2;
-            expect(earcut(data, holes.length ? holes : undefined), `seed ${seed}`).toEqual(earcutUpstream(data, holes.length ? holes : undefined));
+            out.push({ data, holes: holes.length ? holes : undefined });
         }
-    });
+        out.push({ data: [0, 0, 5, 1, 0, 5, 1, 1, 5, 0, 1, 5], dim: 3 });
+        return out;
+    }
 
-    it('takes a 3D coordinate list as upstream does', () => {
-        const data = [0, 0, 5, 1, 0, 5, 1, 1, 5, 0, 1, 5];
-        expect(earcut(data, undefined, 3)).toEqual(earcutUpstream(data, undefined, 3));
+    /** FNV-1a over every index of every case's triangles, in order, with each case's length. */
+    function digest(tri: (c: { data: number[]; holes?: number[]; dim?: number }) => number[]): string {
+        let h = 0x811c9dc5;
+        const mix = (x: number) => { h = Math.imul(h ^ (x >>> 0), 0x01000193) >>> 0; };
+        for (const c of cases()) { const t = tri(c); mix(t.length); for (const i of t) mix(i); }
+        return h.toString(16);
+    }
+
+    it('gives upstream earcut 3.0.2\'s triangles, triangle for triangle', () => {
+        // The digest of npm earcut 3.0.2's triangles for the same cases, taken when the copy was made.
+        expect(digest((c) => earcut(c.data, c.holes, c.dim))).toBe(UPSTREAM_DIGEST);
     });
 
     it('triangulates a smooth 200,000-point ring and a 10,000-point ring of jittered radii inside their budgets', () => {
