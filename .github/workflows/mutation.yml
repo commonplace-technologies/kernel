@@ -4,16 +4,28 @@
 # are run against each. The report (scripts/mutation/summary.mjs) gives
 # the share of faults a test noticed and lists the ones none did.
 #
-# Weekly: a fault costs one run of the file's tests, so forty faults in
-# each of eight files is a few worker-hours. A pull request that changes
+# Weekly: a fault costs one run of the file's tests, so two samples of
+# forty faults in each of eight files are a few worker-hours. A pull request that changes
 # this workflow or the scripts runs it too.
 #
-# The seed is fixed, so a file's sample is the same from week to week
-# until the file changes, and a share moves only when the file or its
-# tests do. The ratchet (scripts/mutation/baseline.json) holds each file's
-# share, with ten points of slack for the new sample a changed file
-# draws. Every target must report: a failed or missing one fails the week.
-# A run by hand can take another seed, to look at other faults.
+# Two samples of each file, and they answer different questions.
+#
+# The HELD sample has a fixed seed, so it is the same faults from week to
+# week until the file changes, and its share moves only when the file or
+# its tests do. The ratchet (scripts/mutation/baseline.json) holds each
+# file's share on it, with ten points of slack for the new sample a
+# changed file draws. Its faults are known: tests have been written with
+# its survivors in view, so its share says nothing fell, not how good
+# the tests are.
+#
+# The FRESH sample is the number to quote. Its seed is the number GitHub
+# gives the run (nobody picks it, and it is new each week), so its faults
+# are ones no test was written against. No baseline holds it: it is
+# reported, with its seed, and only has to be whole.
+#
+# Every target must report in both: a failed or missing one fails the
+# week. A run by hand can name the held sample's seed. A pull request
+# that changes this workflow or the scripts runs the held sample only.
 #
 # When the ratchet fails the week goes red and the report is added to the
 # one open `mutation` issue (opening one if there is none).
@@ -37,7 +49,7 @@ on:
         description: Faults to plant in each file
         default: '40'
       seed:
-        description: Seed of the sample
+        description: Seed of the held sample
         default: '202653'
 
 permissions:
@@ -54,24 +66,29 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.read.outputs.matrix }}
-      seed: ${{ steps.read.outputs.seed }}
+      samples: ${{ steps.read.outputs.samples }}
     steps:
       - uses: actions/checkout@v4
       - id: read
         env:
           SEED: ${{ inputs.seed }}
+          FRESH: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "matrix=$(node -e "console.log(JSON.stringify(require('./scripts/mutation/targets.json').targets))")" >> "$GITHUB_OUTPUT"
-          echo "seed=${SEED:-202653}" >> "$GITHUB_OUTPUT"
+          held="{\"name\":\"held\",\"seed\":\"${SEED:-202653}\"}"
+          fresh="{\"name\":\"fresh\",\"seed\":\"$FRESH\"}"
+          if [ "$EVENT" = pull_request ]; then echo "samples=[$held]" >> "$GITHUB_OUTPUT"; else echo "samples=[$held,$fresh]" >> "$GITHUB_OUTPUT"; fi
 
   sample:
     if: github.event.pull_request.draft != true
     needs: targets
-    name: mutation ${{ matrix.target.name }}
+    name: mutation ${{ matrix.target.name }} (${{ matrix.sample.name }})
     strategy:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.targets.outputs.matrix) }}
+        sample: ${{ fromJSON(needs.targets.outputs.samples) }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -86,7 +103,7 @@ jobs:
           FILE: ${{ matrix.target.file }}
           TESTS: ${{ join(matrix.target.tests, ',') }}
           COUNT: ${{ inputs.count || '40' }}
-          SEED: ${{ needs.targets.outputs.seed }}
+          SEED: ${{ matrix.sample.seed }}
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
           node scripts/mutation/run.mjs "$FILE" --count "$COUNT" --seed "$SEED" --workers 4 \
@@ -95,7 +112,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mutation-${{ matrix.target.name }}
+          name: mutation-${{ matrix.sample.name }}-${{ matrix.target.name }}
           path: mutation-out
           retention-days: 7
           if-no-files-found: ignore
@@ -115,18 +132,30 @@ jobs:
           node-version: 20
       - uses: actions/download-artifact@v4
         with:
-          pattern: mutation-*
-          path: mutation-in
+          pattern: mutation-held-*
+          path: mutation-in/held
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-fresh-*
+          path: mutation-in/fresh
       - name: Report and ratchet
         id: ratchet
         run: |
           set +e
-          node scripts/mutation/summary.mjs --in mutation-in --out mutation-report --check 2> ratchet.err
-          status=$?
+          status=0
+          # The fresh sample first: it is the number to quote, and no baseline holds it.
+          if [ -d mutation-in/fresh ]; then
+            node scripts/mutation/summary.mjs --in mutation-in/fresh --out mutation-report/fresh --check --no-baseline \
+              --title "Fresh sample: faults no test was written against" 2> ratchet.err || status=$?
+            cat mutation-report/fresh/summary.md >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Mutation shares (fresh sample)::$(node -e "console.log(JSON.stringify(require('./mutation-report/fresh/scores.json')))")"
+          fi
+          node scripts/mutation/summary.mjs --in mutation-in/held --out mutation-report/held --check \
+            --title "Held sample: the ratchet's fixed faults" 2>> ratchet.err || status=$?
           cat ratchet.err
-          cat mutation-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat mutation-report/held/summary.md >> "$GITHUB_STEP_SUMMARY"
           # The shares as one annotation, readable from the checks API.
-          echo "::notice title=Mutation shares::$(node -e "console.log(JSON.stringify(require('./mutation-report/scores.json')))")"
+          echo "::notice title=Mutation shares (held sample)::$(node -e "console.log(JSON.stringify(require('./mutation-report/held/scores.json')))")"
           exit $status
       - name: Upload the report
         if: always()

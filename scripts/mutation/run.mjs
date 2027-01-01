@@ -61,7 +61,8 @@ if (!target || target.startsWith('--')) {
 const count = Number(option('--count', 40));
 const workers = option('--workers', '2');
 const outDir = option('--out');
-let state = Number(option('--seed', 1)) >>> 0;
+const seed = Number(option('--seed', 1)) >>> 0;
+let state = seed;
 /** A linear congruential generator (the Numerical Recipes constants): the same seed, the same sample. */
 const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 
@@ -240,6 +241,7 @@ try {
 const survived = results.filter((r) => r.verdict === 'survived');
 const report = {
     file: target,
+    seed,
     tests: tests.length,
     sites: sites.length,
     planted: results.length,
