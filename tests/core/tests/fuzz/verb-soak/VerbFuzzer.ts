@@ -120,12 +120,12 @@ const REJECTED_PUSH = sentences(say('cannot-build#invalid-result')); // `cannot-
  */
 export type VerbStep =
     /**
-     * `nudge` (model units) moves the base off the grid point, and `twist`
+     * `nudge` (grid units of a scale-1 document, so it scales with the document) moves the base off the grid point, and `twist`
      * (radians) turns it further about z: the tolerance-straddling cases
      * (`straddle.ts`) place a feature an exact multiple of a tolerance away.
      */
     | { op: 'box'; root: boolean; at: P3; size: P3; turn: number; jitter: number; nudge?: P3; twist?: number }
-    /** `nudge` as a box's; `grow` (model units) is added to the radius. */
+    /** `nudge` as a box's; `grow` (as `nudge`, scaled with the document) is added to the radius. */
     | { op: 'cylinder'; root: boolean; at: P3; radius: number; height: number; axis: number; wedge: number; jitter: number; nudge?: P3; grow?: number }
     /**
      * `root` revolves in the root's mesh, beside its loose shells, about a
@@ -146,7 +146,7 @@ export type VerbStep =
     /** `near` picks `face` among the faces next to a revolve's (`revolveNeighborhood`), not the document's. */
     /**
      * `facing` picks `face` among the flat faces whose normal points that
-     * way, and `extra` (model units) is added to the distance.
+     * way, and `extra` (as a box's `nudge`, scaled with the document) is added to the distance.
      */
     | { op: 'push'; face: number; steps: number; reach: number; near?: boolean; facing?: P3; extra?: number }
     | { op: 'offset'; mode: 'move' | 'wall' | 'inset'; face: number; steps: number; reach: number; near?: boolean; facing?: P3; extra?: number }

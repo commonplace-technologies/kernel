@@ -51,15 +51,15 @@ describe('the verb fuzzer drawn elsewhere', () => {
         expect(await failureOf([{ op: 'push', face: 0, steps: 1, reach: 1 }, ...STEPS.slice(0, 3)], { part: 'occt/box-round-hole.step' })).toBeNull();
     }, 120_000);
 
-    // https://github.com/commonplace-technologies/kernel/issues/1764: at a northing near ten million,
-    // a circle swept along a level path commits a solid with no volume.
-    it.fails('sweeps a circle along a level path near a northing of ten million', async () => {
+    // https://github.com/commonplace-technologies/kernel/issues/1764 (fixed): at a northing near ten million,
+    // a circle swept along a level path committed a solid with no volume.
+    it('sweeps a circle along a level path near a northing of ten million', async () => {
         expect(await failureOf([{ op: 'sweep', size: 1, path: [[1, 0, 0]], circle: true }], { scale: 1, origin: [612_011, 9_874_559, 4_300] })).toBeNull();
     }, 60_000);
 
-    // https://github.com/commonplace-technologies/kernel/issues/1763: at a UTM site in millimeters, a line
-    // drawn across a sheet throws in the arrangement's local read (self-checks on, as the tests run).
-    it.fails('folds a sheet at a UTM site in millimeters', async () => {
+    // https://github.com/commonplace-technologies/kernel/issues/1763 (fixed): at a UTM site in millimeters, a line
+    // drawn across a sheet threw in the arrangement's local read (self-checks on, as the tests run).
+    it('folds a sheet at a UTM site in millimeters', async () => {
         expect(await failureOf([{ op: 'fold', size: [2, 1, 0], crease: 2, degrees: 180 }], { scale: 1000, origin: [487_647_000, 4_398_512_000, 1_609_000] })).toBeNull();
     }, 60_000);
 });
