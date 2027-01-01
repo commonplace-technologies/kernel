@@ -296,11 +296,11 @@
             ]
         },
         "draw.cuboid: n separate boxes, one call each": {
-            "ratio": 2.96,
+            "ratio": 4.57,
             "memoryRatio": 1,
             "ms": [
-                194,
-                575
+                613,
+                2800
             ]
         },
         "draw.line: a rectangle on one panel of a n-face façade": {
@@ -312,19 +312,19 @@
             ]
         },
         "subtract: a box from n separate boxes": {
-            "ratio": 1.68,
+            "ratio": 1.65,
             "memoryRatio": 1,
             "ms": [
-                66,
-                111
+                74,
+                121
             ]
         },
         "unite: a box with n separate boxes": {
-            "ratio": 1.54,
+            "ratio": 1.63,
             "memoryRatio": 1,
             "ms": [
-                66,
-                102
+                76,
+                124
             ]
         },
         "validate: a n-face façade": {
@@ -409,6 +409,7 @@
         }
     },
     "knownGrowth": {
-        "draw.line: a closed zigzag of n points": "https://github.com/commonplace-technologies/kernel/issues/1750"
+        "draw.line: a closed zigzag of n points": "https://github.com/commonplace-technologies/kernel/issues/1750",
+        "draw.cuboid: n separate boxes, one call each": "https://github.com/commonplace-technologies/kernel/issues/1769"
     }
 }

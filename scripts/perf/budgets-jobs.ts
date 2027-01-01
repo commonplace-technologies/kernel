@@ -302,7 +302,7 @@ export const JOBS: Job[] = [
 export const GROWTH: GrowthJob[] = [
     { key: 'draw.line: a closed zigzag of {n} points', n: 250, make: async (n) => { const m = new Model(); const pts = zigzag(n); return async () => ok('zigzag', await draw.line(m, { points: pts, closed: true })); } },
     { key: 'draw.line: {n} separate lines, one call each', n: 100, make: async (n) => { const m = new Model(); return async () => { for (let i = 0; i < n; i++) ok('line', await draw.line(m, { points: [[i, 0, 0], [i, 1, 0]] })); }; } },
-    { key: 'draw.cuboid: {n} separate boxes, one call each', n: 50, make: async (n) => () => boxes(n) },
+    { key: 'draw.cuboid: {n} separate boxes, one call each', n: 100, make: async (n) => () => boxes(n) },
     { key: 'draw.line: a rectangle on one panel of a {n}-face façade', n: 4000, make: async (n) => { const m = facade(n); return async () => ok('line', await draw.line(m, { points: [[0.4, 0, 0.4], [0.5, 0, 0.4], [0.5, 0, 0.5], [0.4, 0, 0.5]], closed: true })); } },
     { key: 'subtract: a box from {n} separate boxes', n: 50, make: async (n) => { const m = await boxes(n); const o = await box([0.5, 0.5, -1], [1.5, 1.5, 2]); return async () => ok('subtract', await subtract(m, { other: o })); } },
     { key: 'unite: a box with {n} separate boxes', n: 50, make: async (n) => { const m = await boxes(n); const o = await box([0.5, 0.5, 0.5], [1.5, 1.5, 1.5]); return async () => ok('unite', await unite(m, { other: o })); } },

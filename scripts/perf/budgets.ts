@@ -31,15 +31,15 @@
  *   more), or
  *   raised peak memory by more than GROWTH_LIMIT times as much (when that
  *   is over MEMORY_FLOOR_MB), unless the job is listed in budgets.json's
- *   `knownGrowth` with the issue that owns it. A listed job that is back
- *   under the limit fails too, until the entry is removed: the list only
- *   shrinks;
+ *   `knownGrowth` with the issue that owns it. A listed job that is clearly
+ *   back under the limit (GROWTH_FIXED) fails too, until the entry is
+ *   removed: the list only shrinks;
  * - a job that throws, refuses or runs past JOB_LIMIT_S;
  * - a job with no budget, or a budget with no job: run `--write`.
  *
  * `--write` records today's numbers for every job measured, so a real
  * slowdown can only be recorded by a change a reviewer sees. It keeps
- * `knownGrowth` as it is, except that it drops entries now under the limit.
+ * `knownGrowth` as it is, except that it drops entries now clearly under the limit.
  */
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
@@ -71,6 +71,13 @@ interface Budgets {
 /** Whether a growth job's record is past the limit: the one rule --check and --write both use. */
 const overLimit = (g: { ratio: number; memoryRatio: number; ms: [number, number] }) =>
     (g.ratio > GROWTH_LIMIT && g.ms[1] - g.ms[0] > GROWTH_FLOOR_MS) || g.memoryRatio > GROWTH_LIMIT;
+/**
+ * Whether a known growth job is fixed: clearly under the limit, not just
+ * under it on one run, so a job near the limit does not flip its entry in
+ * and out of the list from run to run.
+ */
+const GROWTH_FIXED = 2.5;
+const fixed = (g: { ratio: number; memoryRatio: number }) => g.ratio <= GROWTH_FIXED && g.memoryRatio <= GROWTH_FIXED;
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const gc = () => (globalThis as { gc?: () => void }).gc?.();
 const rssMB = () => process.memoryUsage.rss() / 2 ** 20;
@@ -213,6 +220,7 @@ async function parent(): Promise<void> {
             const over = overLimit(grown[key]);
             if (over && known) mark = `known: ${known}`;
             else if (over) { mark = `✗ grows faster than the input`; problems.push(`${key}: twice the input takes ${ratio.toFixed(1)}× as long, ${memoryRatio.toFixed(1)}× the memory`); }
+            else if (known && !fixed(grown[key])) mark = `known: ${known} (under the limit on this run)`;
             else if (known) { mark = '✗ back under the limit: remove it from knownGrowth'; if (!write) problems.push(`${key}: listed in knownGrowth but now ${ratio.toFixed(1)}×; remove the entry (--write does)`); }
         }
         growthRows.push(`| ${g.key.replace('{n}', 'n')} | ${g.n}: ${fmtMs(a.minMs)} | ${2 * g.n}: ${fmtMs(b.minMs)} | ${Number.isNaN(ratio) ? '–' : ratio.toFixed(2)} | ${memoryRatio.toFixed(2)} | ${mark} |`);
@@ -251,7 +259,7 @@ async function parent(): Promise<void> {
         const knownGrowth: Budgets['knownGrowth'] = {};
         for (const [key, issue] of Object.entries(budgets.knownGrowth)) {
             const g = grown[key];
-            if (!g || overLimit(g)) knownGrowth[key] = issue;
+            if (!g || !fixed(g)) knownGrowth[key] = issue;
         }
         const out: Budgets = {
             about: 'Budgets for scripts/perf/budgets.ts: each job\'s time in calibration units and in ms, and how much it raised peak memory, as last recorded with --write. growth is for reading only; knownGrowth lists the growth jobs allowed past the limit, each with the issue that owns it, and only shrinks.',
