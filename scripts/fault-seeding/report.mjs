@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Merge fault-seeding shards (run.mjs --out) into one table.
 //
-//   node scripts/fault-seeding/report.mjs <shard output>… [--summary <markdown file>] [--json <merged output>]
+//   node scripts/fault-seeding/report.mjs <shard output>… [--expect N] [--summary <markdown file>] [--json <merged output>]
+//
+// Fewer shard files than `--expect` fails (exit 1): a partial run is not a result.
 //
 // A fault counts as caught when its verdict is `caught`, `hang`,
 // `load-failed` or `died`; `stale` faults (their text no longer in the
@@ -16,7 +18,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const FAULTS = new Map(JSON.parse(readFileSync(join(ROOT, 'tests/core/tests/fuzz/fault-seeding/faults.json'), 'utf8')).faults.map((f) => [f.id, f]));
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
-const files = args.filter((a, i) => !a.startsWith('--') && !['--summary', '--json'].includes(args[i - 1]));
+const files = args.filter((a, i) => !a.startsWith('--') && !['--summary', '--json', '--expect'].includes(args[i - 1]));
+const expect = Number(opt('expect') ?? 0);
+if (files.length < expect) { console.error(`fault seeding: ${files.length} of ${expect} shard files; a partial run is not a result`); process.exit(1); }
 const shards = files.map((f) => JSON.parse(readFileSync(f, 'utf8')));
 const results = shards.flatMap((s) => s.results).sort((a, b) => a.id.localeCompare(b.id));
 const CAUGHT = new Set(['caught', 'hang', 'load-failed', 'died']);

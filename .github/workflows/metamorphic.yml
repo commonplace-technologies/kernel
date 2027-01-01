@@ -80,7 +80,8 @@ jobs:
           MM_SEED: ${{ github.event_name == 'pull_request' && '1' || github.run_number }}
           MM_OUT: mm-${{ matrix.shard }}.jsonl
           NODE_OPTIONS: --max-old-space-size=6144
-        run: npm run corpus:metamorphic -- occt-boolean > mm-${{ matrix.shard }}.log 2>&1 || true
+        # A shard that crashes or times out fails its job; the report still runs and fails on the missing shard.
+        run: npm run corpus:metamorphic -- occt-boolean > mm-${{ matrix.shard }}.log 2>&1 || { tail -50 mm-${{ matrix.shard }}.log; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -105,4 +106,4 @@ jobs:
           path: mm
           merge-multiple: true
       - name: Compare with the known breaks
-        run: node scripts/corpus/metamorphic-report.mjs occt-boolean mm/*.jsonl --summary "$GITHUB_STEP_SUMMARY"
+        run: node scripts/corpus/metamorphic-report.mjs occt-boolean mm/*.jsonl --expect 12 --summary "$GITHUB_STEP_SUMMARY"

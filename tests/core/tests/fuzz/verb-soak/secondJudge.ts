@@ -46,7 +46,8 @@ import type { HalfEdgeMesh } from '../../../../../packages/kernel/src/core/half-
 import { findSolidShells, solidPartOf } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
 import { computeSignedVolume } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
 import { computeFaceSurfaceArea } from '../../../../../packages/kernel/src/core/half-edge/FaceArea';
-import { BOOLEAN_VOLUME_BOUND_REL } from '../../../../../packages/kernel/src/core/math/tolerances/halfEdge';
+import { BOOLEAN_VOLUME_BOUND_REL, RENDER_DEVIATION_REL } from '../../../../../packages/kernel/src/core/math/tolerances/halfEdge';
+import { APPROXIMATION_REL } from '../../../../../packages/kernel/src/core/math/tolerances/basis';
 import { intersect as combineIntersect, subtract as combineSubtract, unite as combineUnite } from '../../../../../packages/kernel/src/kernel';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { FINE_SOUP } from './soupVolume';
@@ -241,7 +242,7 @@ export function judgePoints(a: Soup, b: Soup, band: number, seed: number): [numb
 export function membershipBreaks(kind: JudgedBoolean, a: Soup, b: Soup, r: Soup, opts: { loose?: boolean; seed?: number } = {}): string[] {
     const box = boxOf([a, b]);
     if (!box || box.diagonal === 0) return [];
-    const band = (opts.loose ? 5e-3 : 1e-3) * box.diagonal;
+    const band = (opts.loose ? 5 : 1) * RENDER_DEVIATION_REL * box.diagonal;
     const out: string[] = [];
     for (const p of judgePoints(a, b, band, opts.seed ?? 1)) {
         if (nearSurface(a, p, band) || nearSurface(b, p, band) || nearSurface(r, p, band)) continue;
@@ -311,7 +312,7 @@ export async function judgeBefore(edited: HalfEdgeMesh, other: HalfEdgeMesh, kin
     const box = boxOf([a, b]);
     let area = 0;
     for (const m of [edited, other]) for (const f of m.faces.values()) area += computeFaceSurfaceArea(m, f);
-    return { kind, a, b, va: kernelVolume(edited), vb: kernelVolume(other), partner, band: 1e-6 * (box?.diagonal ?? 0) * area, seed };
+    return { kind, a, b, va: kernelVolume(edited), vb: kernelVolume(other), partner, band: APPROXIMATION_REL * (box?.diagonal ?? 0) * area, seed };
 }
 
 /**
@@ -333,7 +334,7 @@ export function judgeAfter(before: JudgeBefore, result: HalfEdgeMesh, value: unk
     // unite: V(A∪B) + V(A∩B) = V(A) + V(B); subtract: V(A−B) + V(A∩B) = V(A); intersect: V(A∩B) + V(A−B) = V(A).
     const lhs = vr + p.volume;
     const rhs = before.kind === 'unite' ? va + vb : va;
-    const rel = faceted || p.loose ? Math.max(BOOLEAN_VOLUME_BOUND_REL, 1e-3) : loose ? 1e-3 : 1e-6;
+    const rel = faceted || p.loose ? Math.max(BOOLEAN_VOLUME_BOUND_REL, RENDER_DEVIATION_REL) : loose ? RENDER_DEVIATION_REL : APPROXIMATION_REL;
     const tol = Math.max(rel * Math.max(Math.abs(va), Math.abs(vb)), before.band);
     if (Math.abs(lhs - rhs) > tol) {
         const name = { unite: 'V(A∪B) + V(A∩B) ≠ V(A) + V(B)', subtract: 'V(A−B) + V(A∩B) ≠ V(A)', intersect: 'V(A∩B) + V(A−B) ≠ V(A)' }[before.kind];

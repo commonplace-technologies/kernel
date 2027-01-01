@@ -3,13 +3,15 @@
 // `MM_OUT` JSON lines) and compare them with the relations known to break
 // (test-models/corpus/<suite>/metamorphic-known.json).
 //
-//   node scripts/corpus/metamorphic-report.mjs <suite> <file.jsonl>… [--summary <file.md>] [--write]
+//   node scripts/corpus/metamorphic-report.mjs <suite> <file.jsonl>… [--expect N] [--summary <file.md>] [--write]
 //
 // A break is a case id and a relation (`inclusion-exclusion: …`,
 // `order: …`, `motion: …`). The run fails (exit 1) on a break the known
 // list does not hold, and on a case that threw. A known break that no
 // longer breaks is reported as fixed, and `--write` drops it (and adds
 // every new break: for a first baseline, or after a reviewed change).
+// A named file that is missing, or fewer files than `--expect` (a shard
+// that died before writing), fails the run: a partial run is not a pass.
 // Until a baseline is recorded (`breaks` is null), the run reports and
 // does not fail.
 import { existsSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
@@ -21,7 +23,10 @@ const args = process.argv.slice(2);
 const write = args.includes('--write');
 const si = args.indexOf('--summary');
 const summary = si >= 0 ? args[si + 1] : null;
-const rest = args.filter((a, i) => a !== '--write' && (si < 0 || (i !== si && i !== si + 1)));
+const ei = args.indexOf('--expect');
+const expect = ei >= 0 ? Number(args[ei + 1]) : 0;
+const valued = new Set([si, si + 1, ei, ei + 1].filter((i, k) => (k < 2 ? si : ei) >= 0));
+const rest = args.filter((a, i) => a !== '--write' && !valued.has(i));
 const [suite, ...files] = rest;
 if (!suite || files.length === 0) {
     console.error('usage: metamorphic-report.mjs <suite> <file.jsonl>… [--summary <file.md>] [--write]');
@@ -33,8 +38,12 @@ const known = Array.isArray(listed?.breaks) ? listed : null;
 const knownSet = new Set((known?.breaks ?? []).map((b) => `${b.id}\t${b.relation}`));
 
 const cases = [];
+const missing = files.filter((f) => !existsSync(f));
+if (missing.length || files.length < expect) {
+    console.error(`metamorphic report: ${missing.length ? `missing ${missing.join(', ')}` : ''}${files.length < expect ? ` ${files.length} of ${expect} shard files` : ''}; a partial run is not a pass`);
+    process.exit(1);
+}
 for (const f of files) {
-    if (!existsSync(f)) continue;
     for (const line of readFileSync(f, 'utf8').split('\n')) if (line.trim()) cases.push(JSON.parse(line));
 }
 const tally = {};
