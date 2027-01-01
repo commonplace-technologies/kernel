@@ -140,11 +140,16 @@ jobs:
           path: mutation-in/fresh
       - name: Report and ratchet
         id: ratchet
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
           set +e
           status=0
           # The fresh sample first: it is the number to quote, and no baseline holds it.
-          if [ -d mutation-in/fresh ]; then
+          # Every run but a pull request's plants it, so there a folder with no
+          # result (every fresh job failed) fails the week as a missing target does.
+          if [ "$EVENT" != pull_request ]; then
+            mkdir -p mutation-in/fresh
             node scripts/mutation/summary.mjs --in mutation-in/fresh --out mutation-report/fresh --check --no-baseline \
               --title "Fresh sample: faults no test was written against" 2> ratchet.err || status=$?
             cat mutation-report/fresh/summary.md >> "$GITHUB_STEP_SUMMARY"
