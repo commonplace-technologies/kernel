@@ -261,7 +261,7 @@ export function addPolygonPrismShell(
         wireVerts.push(mesh.makeEdgeVertex(wireVerts[i - 1], wirePoints[i].clone()).vertex);
     }
     mesh.makeFaceEdge(wireVerts[wireVerts.length - 1], firstVert, /* skipFaceDetection */ true);
-    const baseFace = faceOnWireLoop(mesh, wireVerts, 'addPolygonPrismShell');
+    const baseFace = faceOnWireLoop(mesh, wireVerts, 'addPolygonPrismShell', PATH_NORMAL_AREA_CALIBRATION);
 
     const baseOuterHE = baseFace.outerLoop;
     if (!baseOuterHE) {
@@ -443,7 +443,7 @@ export function addCurvedPolygonPrismShell(
         }
     }
     layWire(wireVerts[wireVerts.length - 1], firstVert, wireCurves[wireCurves.length - 1]);
-    const baseFace = faceOnWireLoop(mesh, wireVerts, 'addCurvedPolygonPrismShell');
+    const baseFace = faceOnWireLoop(mesh, wireVerts, 'addCurvedPolygonPrismShell', PATH_NORMAL_AREA_CALIBRATION);
 
     const baseOuterHE = baseFace.outerLoop;
     if (!baseOuterHE) {

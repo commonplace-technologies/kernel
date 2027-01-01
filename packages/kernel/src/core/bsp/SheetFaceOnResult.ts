@@ -13,6 +13,8 @@
  * @module
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { Vector3 } from '../math/linear';
+import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { pointInFaceTrimmedTriState } from '../half-edge/PointLocation';
@@ -53,6 +55,38 @@ export function sheetFacesOnResult(
         if (on) out.push(s);
     }
     return out;
+}
+
+/**
+ * The sheet faces of `mesh` (of `sheets`) that lie on a wall the edit made:
+ * flat, in the plane of one result face, every part of them on it, where
+ * the solid had no face before (`before`). The wall covers such a piece as
+ * it covers the one {@link sheetFacesOnResult} reads, but need not match it
+ * corner for corner: a pocket's new wall joins the wall in its plane beside
+ * it, or has a corner more where an arc of its outline is cut in two (fuzz
+ * hunt 9469d959f3).
+ *
+ * @internal
+ */
+export function sheetFacesOnNewWall(mesh: HalfEdgeMesh, sheets: ReadonlySet<Face>, before: HalfEdgeMesh, tolOf: (h: HalfEdge) => number): Face[] {
+    const results = [...mesh.faces.values()].filter((f) => !sheets.has(f));
+    const lieOn = (on: HalfEdgeMesh, faces: readonly Face[], n: Vector3, points: readonly Vector3[], tol: number, all: boolean): boolean => faces.some((f) => {
+        const nf = flatFaceNormal(on, f);
+        if (!nf || 1 - Math.abs(nf.dot(n)) > TOLERANCES.tangentParallelism) return false;
+        const d = on.getFaceVertices(f, 'outer')[0].position.dot(nf);
+        const covers = (p: Vector3): boolean => Math.abs(p.dot(nf) - d) <= tol && pointInFaceTrimmedTriState(on, p, f) === 'inside';
+        return all ? points.every(covers) : points.some(covers);
+    });
+    return [...sheets].filter((s) => {
+        const n = flatFaceNormal(mesh, s), fill = n ? faceFillTriangles(mesh, s) : null;
+        if (!n || !fill || fill.length === 0) return false;
+        const middles: Vector3[] = [];
+        for (let i = 0; i + 8 < fill.length; i += 9) {
+            middles.push(new Vector3(fill[i] + fill[i + 3] + fill[i + 6], fill[i + 1] + fill[i + 4] + fill[i + 7], fill[i + 2] + fill[i + 5] + fill[i + 8]).divideScalar(3));
+        }
+        const tol = Math.max(...mesh.getFaceHalfEdges(s, 'outer').map(tolOf));
+        return lieOn(mesh, results, n, middles, tol, true) && !lieOn(before, [...before.faces.values()], n, middles, tol, false);
+    });
 }
 
 /**

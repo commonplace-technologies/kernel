@@ -48,7 +48,7 @@ import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { tessellateMeshForBsp } from './TessellationGateway';
 import { buildBspTree, classifyPointAgainstBspTree, type BspNode } from './BspTree';
-import { edgeRunsInFace, sheetFacesOnResult } from './SheetFaceOnResult';
+import { edgeRunsInFace, sheetFacesOnNewWall, sheetFacesOnResult } from './SheetFaceOnResult';
 
 /**
  * What cuts a part's sheets before they are carried: the solids inside
@@ -86,6 +86,8 @@ export interface CarryOptions {
      * the push moved off a sheet's edge is not the edge the sheet stood on.
      */
     joinWithin?: number;
+    /** The solids before the edit: a sheet piece that lies on a wall the edit made goes ({@link sheetFacesOnNewWall}). */
+    before?: HalfEdgeMesh;
     /**
      * The joins to leave out, by their ends ({@link joinKey}). Given, each
      * join is read once made (validator rule 30), and the first that leaves
@@ -453,6 +455,7 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
     const chord = (h: HalfEdge): number => TOLERANCES.booleanTessellationChord * scaleOf(h);
     // A sheet face lying on a result face is that face (`SheetFaceOnResult.ts`): the rest of its sheet joins the result there.
     const stacked = sheetFacesOnResult(mesh, sheetSet, (h) => within(attachedBefore, h, chord(h)), chord);
+    if (options.before) for (const f of sheetFacesOnNewWall(mesh, sheetSet, options.before, chord)) if (!stacked.includes(f)) stacked.push(f);
     removeFaces(mesh, stacked);
     for (const f of stacked) sheetSet.delete(f);
 
