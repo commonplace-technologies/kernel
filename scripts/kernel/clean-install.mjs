@@ -315,8 +315,9 @@ together().then((r) => runUserProgram().then((program) => ({ ...r, program })))
                     const root = join(project, dir);
                     const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
                     const server = createServer((req, res) => {
-                        const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-                        const file = path.endsWith('/') ? join(path, 'index.html') : path;
+                        const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+                        // Read the URL's slash, not the joined path's: Windows joins with `\`.
+                        const file = join(root, pathname.endsWith('/') ? `${pathname}index.html` : pathname);
                         if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404).end(); return; }
                         res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
                     });
