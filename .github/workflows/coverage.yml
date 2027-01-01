@@ -1,0 +1,138 @@
+# Which source no test runs: the whole suite under V8 coverage, merged
+# into one report (scripts/coverage/report.mjs), and held by a ratchet
+# (scripts/coverage/baseline.json): the statements, functions, branches
+# and `throw` statements no test reaches may not rise past the baseline's
+# slack, and no file may join the files no test runs.
+#
+# Nightly, not on every pull request: the suite under coverage is about
+# 160 worker-minutes. A pull request that changes this workflow or the
+# report script runs it too, so a change to either is tried before it
+# merges.
+#
+# A test that fails here is not this workflow's finding (ci.yml and the
+# other nightly runs judge the tests; recording coverage slows them, so a
+# test with a tight time limit can fail here alone). The shards report
+# what ran and go on. The finding is the ratchet: when it fails, the night
+# goes red and the report is added to the one open `coverage` issue
+# (opening one if there is none).
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Coverage (nightly)
+
+on:
+  schedule:
+    # Daily at 06:00 UTC, before the shipped-settings run (08:00 UTC).
+    - cron: '0 6 * * *'
+  pull_request:
+    paths:
+      - .github/workflows/coverage.yml
+      - scripts/coverage/**
+  # A maintainer can start a run by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shard:
+    name: coverage shard ${{ matrix.shard }}/8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Tests, coverage recorded
+        # `|| true`: a failed test does not stop the report (see above);
+        # `--coverage.reportOnFailure` writes the shard's coverage anyway.
+        run: |
+          npx vitest run --maxWorkers=4 --shard=$SHARD/8 --testTimeout=120000 \
+            --coverage --coverage.provider=v8 --coverage.reporter=json \
+            --coverage.reportsDirectory=coverage-out/shard-$SHARD \
+            --coverage.include='packages/*/src/**/*.ts' --coverage.exclude='**/*.test.ts' \
+            --coverage.reportOnFailure 2>&1 | tee coverage-$SHARD.log || true
+          test -f coverage-out/shard-$SHARD/coverage-final.json
+        env:
+          SHARD: ${{ matrix.shard }}
+          NODE_OPTIONS: --max-old-space-size=6144
+      - name: Upload the shard's coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: |
+            coverage-out/shard-${{ matrix.shard }}/coverage-final.json
+            coverage-${{ matrix.shard }}.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-shard-*
+          path: coverage-in
+      - name: All eight shards reported
+        run: test "$(find coverage-in -name coverage-final.json | wc -l)" -eq 8
+      - name: Report and ratchet
+        id: ratchet
+        run: |
+          set +e
+          node scripts/coverage/report.mjs --in coverage-in --out coverage-report --check 2> ratchet.err
+          status=$?
+          cat ratchet.err
+          cat coverage-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          failed=$(grep -hE '^ *(FAIL|×)' coverage-in/*/coverage-*.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-200 | sort -u)
+          if [ -n "$failed" ]; then
+            { echo '### Tests that failed under coverage'; echo; echo '```'; echo "$failed" | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # The counts as one annotation, readable from the checks API.
+          echo "::notice title=Coverage counts::$(node -e "const c=require('./coverage-report/counts.json');console.log(JSON.stringify(c))")"
+          exit $status
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-report
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: File the fall on the coverage issue
+        if: failure() && steps.ratchet.outcome == 'failure' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="Coverage run: $RUN_URL (commit ${GITHUB_SHA:0:7}). The whole report is the run's summary and its coverage-report artifact."
+          body+=$'\n\n```\n'"$(cut -c1-300 ratchet.err | head -60)"$'\n```'
+          gh label create coverage --repo "$GITHUB_REPOSITORY" --color D93F0B \
+            --description "Source that no test runs rose past the coverage baseline" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label coverage --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label coverage \
+              --title "Coverage (nightly): source no test runs rose" --body "$body"
+          fi
