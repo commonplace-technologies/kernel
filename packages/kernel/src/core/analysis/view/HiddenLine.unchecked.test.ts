@@ -9,11 +9,11 @@ import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../../half-edge/CuboidBuilder';
 import { projectionPlaneFrame } from './ProjectionPlaneFrame';
-import type { ProjectableMeshItem } from './ProjectedEntities';
+import { projectMeshesToPlane, type ProjectableMeshItem } from './ProjectedEntities';
 import type { CutConvention } from './CutConventions';
 import { buildVisibilityTester } from './HiddenLine';
 
-const broken = vi.hoisted(() => ({ meshes: new Set<unknown>(), rails: false }));
+const broken = vi.hoisted(() => ({ meshes: new Set<unknown>(), rails: false, answers: false }));
 
 vi.mock('../../half-edge/MeshGLConverter', async (original) => {
     const m = await original<typeof import('../../half-edge/MeshGLConverter')>();
@@ -32,6 +32,16 @@ vi.mock('./HiddenLineRailFace', async (original) => {
         constructor(...args: ConstructorParameters<typeof m.RailPairFace>) {
             if (broken.rails) throw new Error('not evaluable');
             super(...args);
+        }
+
+        override covers(...args: Parameters<InstanceType<typeof m.RailPairFace>['covers']>): boolean {
+            if (broken.answers) throw new Error('refused the point');
+            return super.covers(...args);
+        }
+
+        override silhouettes(...args: Parameters<InstanceType<typeof m.RailPairFace>['silhouettes']>) {
+            if (broken.answers) throw new Error('refused the view');
+            return super.silhouettes(...args);
         }
     }
     return { ...m, RailPairFace };
@@ -83,6 +93,22 @@ describe('hidden-line removal — what it could not check', () => {
             expect(tester.unchecked).toEqual({ items: [], faces: [{ item: 0, faceId: wall.id }] });
         } finally {
             broken.rails = false;
+        }
+    });
+
+    it('a curved face whose evaluator fails while answering, listed once', () => {
+        const mesh = cylinder(1, 2);
+        const wall = [...mesh.faces.values()].find((f) => f.surface.kind !== 'planar')!;
+        // A box behind the cylinder: its front edges ask the wall.
+        const items = [item(mesh), item(box([-3, 3, 0.5], [3, 4, 1.5]))];
+        broken.answers = true;
+        try {
+            const tester = buildVisibilityTester(items, SOUTH, HALFSPACE, [], []);
+            expect(tester.unchecked.faces).toEqual([]);
+            projectMeshesToPlane(items, SOUTH, HALFSPACE, tester);
+            expect(tester.unchecked).toEqual({ items: [], faces: [{ item: 0, faceId: wall.id }] });
+        } finally {
+            broken.answers = false;
         }
     });
 });

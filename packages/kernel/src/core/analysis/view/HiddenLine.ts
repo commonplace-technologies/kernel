@@ -100,7 +100,7 @@ export function buildVisibilityTester(
     let hi = -Infinity;
     const worldTris: { pts: FramePoint[]; flags: boolean[]; keep: readonly Keep[]; owner: number; grow: number }[] = [];
     // The exactly-known faces behind nominating triangles.
-    const owners: { occ: CurvedOccluder; keep: readonly Keep[] }[] = [];
+    const owners: { occ: CurvedOccluder; keep: readonly Keep[]; item: number; faceId: string }[] = [];
     /** The curved faces that trace silhouettes, per item (built once). */
     type Tracer = { silhouettes(n: Vector3): SilhouettePolyline[] };
     const tracers = new Map<ProjectableMeshItem, Map<Face, Tracer>>();
@@ -111,6 +111,14 @@ export function buildVisibilityTester(
     const keepUncut = keepConstraints({ kind: 'range', cutAt: Infinity, near: null, far: null });
 
     const unchecked: VisibilityUnchecked = { items: [], faces: [] };
+    const reported = new Set<string>();
+    /** Report a face once, whenever its evaluator first fails. */
+    const uncheckedFace = (item: number, faceId: string): void => {
+        const key = `${item}#${faceId}`;
+        if (reported.has(key)) return;
+        reported.add(key);
+        unchecked.faces.push({ item, faceId });
+    };
     items.forEach((item, index) => {
         const inScope = !scoped || (item.path ?? []).length >= scope.length
             && scope.every((id, i) => (item.path ?? [])[i] === id);
@@ -169,8 +177,8 @@ export function buildVisibilityTester(
                     } catch {
                         occ = null; // not evaluable: its triangles decide
                     }
-                    if (!occ) unchecked.faces.push({ item: index, faceId: face.id });
-                    o = occ ? owners.push({ occ, keep }) - 1 : -1;
+                    if (!occ) uncheckedFace(index, face.id);
+                    o = occ ? owners.push({ occ, keep, item: index, faceId: face.id }) - 1 : -1;
                     ownerOf.set(f, o);
                     if (o >= 0 && occ instanceof ParamFace) {
                         for (const [a, b, c] of occ.gridTriangles()) {
@@ -259,13 +267,14 @@ export function buildVisibilityTester(
 
     const n = new Vector3(...frame.n);
     const ownerCovers = (o: number, p: Vector3, tolerant: boolean): boolean => {
-        const { occ: face, keep } = owners[o];
+        const { occ: face, keep, item, faceId } = owners[o];
         try {
             return face.covers(p, n, tolerant ? eps : 0, (hit) => {
                 const fp = toFrame(hit.x, hit.y, hit.z);
                 return keep.some((run) => run.every((f) => f(fp) >= 0));
             });
         } catch {
+            uncheckedFace(item, faceId);
             return false; // an evaluator that refuses the point covers nothing
         }
     };
@@ -282,6 +291,7 @@ export function buildVisibilityTester(
                 try {
                     rp = kind === 'rail' ? new RailPairFace(item, face) : ParamFace.of(item, face);
                 } catch {
+                    uncheckedFace(items.indexOf(item), face.id);
                     return;
                 }
             }
@@ -290,6 +300,7 @@ export function buildVisibilityTester(
             try {
                 traced = rp.silhouettes(n);
             } catch {
+                uncheckedFace(items.indexOf(item), face.id);
                 return; // a surface the evaluator refuses traces nothing
             }
             for (const sil of traced) out.push({ faceId: face.id, points: sil.points, exact: sil.exact, between: sil.between });

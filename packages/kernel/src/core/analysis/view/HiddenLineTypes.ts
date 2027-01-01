@@ -73,7 +73,11 @@ export interface VisibilityTester {
      * What the tester could not check exactly: items it could not
      * triangulate, which hide nothing, and curved faces whose true surface
      * it could not evaluate, whose triangles decide instead (within their
-     * chord deviation of the surface). Empty when every answer is exact.
+     * chord deviation of the surface), or whose evaluator failed while
+     * answering (it then covers nothing there, and traces no silhouette).
+     * A face is listed once; read the list after the last question, since
+     * a failure while answering adds to it. Empty when every answer is
+     * exact.
      */
     readonly unchecked: VisibilityUnchecked;
 }
