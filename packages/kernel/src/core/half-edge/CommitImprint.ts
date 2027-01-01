@@ -774,13 +774,13 @@ function landSheetEdges(
  * stands on the solid's edge as a new use. An edge
  * of `p` with nothing on its other side goes with `p`. A `p` with no face
  * round it at all (a loose sheet laid exactly over a solid's face) is
- * left as it was. Needs the radial-edge operations;
+ * left as it was, in a shell of its own. Needs the radial-edge operations;
  * without them, or when a join is refused, `p` stays (the imprint's
  * `faces-overlap` note says why). Returns how many faces it removed, and
  * their ids with those of the solid faces they lay on.
  */
 function joinFacesLyingOnSolidFaces(
-    mesh: HalfEdgeMesh, faces: readonly Face[], closed: (f: Face) => boolean,
+    mesh: HalfEdgeMesh, on: readonly Face[], closed: (f: Face) => boolean,
 ): { removed: number; ids: Set<string> } {
     const done = new Set<string>();
     let removed = 0;
@@ -790,10 +790,10 @@ function joinFacesLyingOnSolidFaces(
     const near = (a: Vertex, b: Vertex): boolean => cornersMeet(a, b, tol);
     let candidates: ((loop: readonly HalfEdge[]) => Face[]) | null = null;
     let shells = shellLabels(mesh);
-    let coincident: Set<string> | null = null;
-    // A join can put two shells in one, so the faces are read again with the shells as
-    // they are then until a pass joins nothing (a circle round fins: tool soak seed 33).
-    for (let joined = true; joined;) {
+    let [faces, coincident, met]: [readonly Face[], Set<string> | null, Face[]] = [on, null, []];
+    // A join can put two shells in one, so the faces, and those with a copy in that shell, are read again
+    // with the shells as they are then until a pass joins nothing (a circle round fins: tool soak seed 33).
+    for (let joined = true; joined; faces = [...faces, ...facesWithCopyInShell(mesh, met, tol)], met = []) {
         joined = false;
         for (const p of faces) {
             if (mesh.faces.get(p.id) !== p || p.innerLoops.length > 0 || closed(p)) continue;
@@ -829,8 +829,8 @@ function joinFacesLyingOnSolidFaces(
                     if (!shells.sameShell(p, o)) continue;
                 }
                 // Only where a face of the result is around `p` (the flange): a loose sheet laid exactly
-                // over a solid's face is left as it was (the imprint's `faces-overlap` note).
-                if (!pairs.some(({ h }) => h.twin?.face && h.twin.face !== o)) continue;
+                // over a solid's face is left as it was (the imprint's `faces-overlap` note), unless in its shell.
+                if (!pairs.some(({ h }) => h.twin?.face && h.twin.face !== o) && !(closed(o) && shells.sameShell(p, o))) continue;
                 // `p` lies on `o`: remove it, then join what is around it; or `o`, where only `p` is around that.
                 if (!closed(o) && dropBareCopy(mesh, p, o, pairs)) pairs.length = 0;
                 else mesh.deleteEntities(new Set([p.id]));
@@ -854,7 +854,7 @@ function joinFacesLyingOnSolidFaces(
                 done.add(p.id);
                 done.add(o.id);
                 removed++;
-                [joined, shells, candidates, coincident] = [true, shellLabels(mesh), null, null];
+                [joined, met, shells, candidates, coincident] = [true, [...met, p, o], shellLabels(mesh), null, null];
                 break;
             }
         }

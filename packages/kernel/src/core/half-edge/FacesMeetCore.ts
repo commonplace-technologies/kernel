@@ -35,8 +35,8 @@ export type FacesFilled = Map<string, ArrayLike<number>>;
 export interface FacesMeetImpl {
     /** Rule 45's messages, one per pair of faces that share no edge and pass through each other. */
     checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet; fills?: FacesFilled }): string[];
-    /** Whether faces of `mesh` pass through each other that did not in the mesh `start` gives. */
-    crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh): boolean;
+    /** Whether faces of `mesh` pass through each other that did not in the mesh `start` gives; `faces`: of these faces only. */
+    crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh, faces?: ReadonlySet<string>): boolean;
     /** How far `point`, on `face`'s fill, strays from its surface; `null` where that cannot be read. */
     strayAt(mesh: HalfEdgeMesh, face: Face, point: Vector3): number | null;
 }

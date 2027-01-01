@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, query } from '@commonplace-technologies/kernel';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
-import { writeGltf } from './gltfApi';
+import { writeGltf } from './index';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the parsed glTF JSON is read loosely, as a viewer reads it */
 

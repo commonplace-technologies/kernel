@@ -1,0 +1,13 @@
+{
+  "$comment": "The files the weekly mutation workflow samples (scripts/mutation/run.mjs): the checks everything else leans on, and the code a stranger's bytes reach first. `tests` names the test files where none imports the file directly.",
+  "targets": [
+    { "name": "validator", "file": "packages/kernel/src/core/half-edge/MeshValidator.ts" },
+    { "name": "faces-meet", "file": "packages/kernel/src/core/half-edge/FacesMeet.ts" },
+    { "name": "exact-predicates", "file": "packages/kernel/src/core/math/ExactPredicates.ts" },
+    { "name": "operands", "file": "packages/kernel/src/core/kernelOperands.ts" },
+    { "name": "load-check", "file": "packages/kernel/src/core/half-edge/StoredGeometryCheck.ts", "tests": ["packages/kernel/src/core/half-edge/MeshDocument.test.ts"] },
+    { "name": "dxf-read", "file": "packages/kernel-dxf/src/dxfRead.ts" },
+    { "name": "stl-read", "file": "packages/kernel-stl/src/stlRead.ts", "tests": ["packages/kernel-stl/src/stlRead.control.test.ts", "packages/kernel-stl/src/stlRead.openAndClosed.test.ts", "packages/kernel-stl/src/stlApi.test.ts", "packages/kernel-stl/src/stlDamage.test.ts", "packages/kernel-stl/src/stlMesh.test.ts"] },
+    { "name": "arc-math", "file": "packages/kernel/src/core/math/ArcMath.ts" }
+  ]
+}

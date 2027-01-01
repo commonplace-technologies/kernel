@@ -94,7 +94,9 @@
     "^(results|history|corpus-summary|occt-summary)\\.json$",
     "^summary\\.md$",
     "^(hunt-out/.*|buckets|shard-\\d+)(\\.json)?$",
-    "^(quality(-measures)?|measures|usability|file)\\.(json|md)$"
+    "^(quality(-measures)?|measures|usability|file)\\.(json|md)$",
+    "^(coverage-final|files|counts|scores)\\.json$",
+    "^scripts/(coverage|mutation)/baseline\\.json$"
   ],
   "missingFileSkip": [
     "^vendor/design-system/fonts/OFL\\.txt$",

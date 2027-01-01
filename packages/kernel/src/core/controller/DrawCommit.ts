@@ -66,6 +66,11 @@ export function resolveDrawVertex(mesh: HalfEdgeMesh, p: Vector3): Vertex {
  *   or crossing a sheet along a copy of the sheet's outline, leaving the
  *   piece they share twice, one on the other.
  *
+ * `seam`, a unit vector in the plane from the center, places the circle's
+ * one vertex (the first of the three arcs'); a vertex there on a vertex or
+ * an edge already in the mesh draws the circle as the three arcs, welded to
+ * it. Without it the seam is a fixed axis square to `normal`.
+ *
  * Returns the produced half-edges (for lineage stamping).
  * @internal
  */
@@ -75,10 +80,32 @@ export function commitCircle(
     center: Vector3,
     radius: number,
     normal: Vector3,
+    seam?: Vector3,
 ): HalfEdge[] {
-    if (host) return imprintCircle(mesh, host, center, radius, normal);
-    if (circleMeetsPlaneGeometry(mesh, center, radius, normal)) return circleArcs(mesh, center, radius, normal);
-    return [mesh.makeCircleEdge(center, radius, normal).edge];
+    // A start on a vertex or an edge already there is drawn as arcs, so it
+    // welds to it.
+    if (seam && startMeetsGeometry(mesh, center.clone().addScaledVector(seam, radius))) {
+        return circleArcs(mesh, center, radius, normal, seam);
+    }
+    if (host) return imprintCircle(mesh, host, center, radius, normal, seam);
+    if (circleMeetsPlaneGeometry(mesh, center, radius, normal)) return circleArcs(mesh, center, radius, normal, seam);
+    return [mesh.makeCircleEdge(center, radius, normal, seam).edge];
+}
+
+/** A vertex or an edge within the weld of `p`. */
+function startMeetsGeometry(mesh: HalfEdgeMesh, p: Vector3): boolean {
+    const tol = activeWeldTolerance();
+    return !!mesh.findVertexAt(p, tol) || !!mesh.findEdgeAtPoint(p, tol);
+}
+
+/**
+ * The circle's seam axis: `seam` (a unit vector in the plane, toward its
+ * one vertex) when given, else a fixed one square to `normal`.
+ */
+function seamAxis(normal: Vector3, seam?: Vector3): Vector3 {
+    if (seam) return seam.clone();
+    const seed = Math.abs(normal.z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
+    return new Vector3().crossVectors(seed, normal).normalize();
 }
 
 /**
@@ -173,10 +200,10 @@ function imprintCircle(
     center: Vector3,
     radius: number,
     normal: Vector3,
+    seam?: Vector3,
 ): HalfEdge[] {
     // The seam axis u ⟂ normal (as `circleArcs` places its first arc).
-    const seed = Math.abs(normal.z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
-    const u = new Vector3().crossVectors(seed, normal).normalize();
+    const u = seamAxis(normal, seam);
 
     const rim = normalizeArcBasis({
         type: 'arc',
@@ -196,7 +223,7 @@ function imprintCircle(
         if (!(e instanceof ImprintMonogonRejection)) throw e;
     }
 
-    return circleArcs(mesh, center, radius, normal);
+    return circleArcs(mesh, center, radius, normal, seam);
 }
 
 /**
@@ -205,10 +232,9 @@ function imprintCircle(
  * `makeArcEdgeWithCrossings`), welded to what is there by
  * {@link resolveDrawVertex}.
  */
-function circleArcs(mesh: HalfEdgeMesh, center: Vector3, radius: number, normal: Vector3): HalfEdge[] {
-    // In-plane frame (u, w): u ⟂ normal, w = normal × u.
-    const seed = Math.abs(normal.z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
-    const u = new Vector3().crossVectors(seed, normal).normalize();
+function circleArcs(mesh: HalfEdgeMesh, center: Vector3, radius: number, normal: Vector3, seam?: Vector3): HalfEdge[] {
+    // In-plane frame (u, w): u ⟂ normal (toward the start), w = normal × u.
+    const u = seamAxis(normal, seam);
     const w = new Vector3().crossVectors(normal, u).normalize();
     const at = (t: number) => center.clone()
         .addScaledVector(u, radius * libm.cos(t))

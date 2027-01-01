@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { alignmentFromDesign, loadKernel, type Alignment } from '@commonplace-technologies/kernel/internal';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { computeSignedVolume } from '../../kernel/src/core/kernelApi';
-import { readLandXml, type LandXmlReadResult } from './landXmlApi';
+import { readLandXml, type LandXmlReadResult } from './index';
 import { parseXml, XmlError } from './landXmlParse';
 
 const FIXTURES = join(__dirname, '../../../test-models/import/landxml');

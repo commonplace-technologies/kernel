@@ -1,0 +1,23 @@
+{
+  "statementsNeverRun": 19408,
+  "functionsNeverCalled": 1830,
+  "branchesNeverTaken": 20683,
+  "throwsNeverRun": 1228,
+  "filesNeverRun": [
+    "packages/kernel/src/core/analysis/GeometryClass.ts",
+    "packages/kernel/src/core/bsp/ClipToHalfSpaces.ts",
+    "packages/kernel/src/core/bsp/CurvedOperand.ts",
+    "packages/kernel/src/core/bsp/RefitSeamThroughOpenings.ts",
+    "packages/kernel/src/core/folding/SheetEditLoss.ts",
+    "packages/kernel/src/core/half-edge/KernelPickExact.ts",
+    "packages/kernel/src/core/half-edge/MovingVoidCarve.ts",
+    "packages/kernel/src/core/half-edge/OffsetCircle.ts",
+    "packages/kernel/src/core/half-edge/OverlappingShells.ts",
+    "packages/kernel/src/core/half-edge/TagPrune.ts",
+    "packages/kernel/src/core/half-edge/composedFaceTags.ts",
+    "packages/kernel/src/core/io/generated-import/ledger.ts",
+    "packages/kernel/src/core/math/AxisAngle.ts",
+    "packages/kernel/src/core/scene/LiveCurvedRefit.ts",
+    "packages/kernel/src/core/verbs/spanReadings.ts"
+  ]
+}

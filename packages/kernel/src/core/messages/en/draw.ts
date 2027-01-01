@@ -108,6 +108,10 @@ export const DRAW_EN = {
     'center-off-host': {
         message: 'The center is not in the face\'s plane.',
     },
+    'start-off-circle': {
+        message: 'The start is not on the circle.',
+        detail: 'Give a point the radius away from the center, in the circle\'s plane, or on the wall when the circle is drawn on one.',
+    },
     'radius-too-small': {
         message: '.input {$which :string} .match $which first {{The first semi-axis must be at least {$min :distance} long in the ellipse\'s plane.}} second {{The second semi-axis must be at least {$min :distance}.}} * {{The radius must be at least {$min :distance}.}}',
         note: 'min: the smallest size the model can draw. which: radius (a circle), first or second (an ellipse\'s semi-axes).',

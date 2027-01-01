@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadKernel, query } from '@commonplace-technologies/kernel';
 import { loadMassProperties } from '../../kernel/src/core/half-edge/KernelQuery';
 import { readStep } from '../../kernel-step/src/stepApi';
-import { writeObj } from './objApi';
+import { writeObj } from './index';
 
 const DIR = 'test-models/import/step/occt';
 

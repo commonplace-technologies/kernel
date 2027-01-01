@@ -56,6 +56,8 @@ export function drawCurveStep(
     const command = new SnapshotCommand(mesh, () => toleranceContext.withOperand(extent, () => {
         const v1 = resolveDrawVertex(mesh, p0);
         const v2 = resolveDrawVertex(mesh, p3);
+        // Both ends welded to one vertex: as above, the same point.
+        if (v1 === v2) throw new VerbOperandError(say('zero-chord'));
         const preFaceIds = markPresence(mesh, 'faces');
         try {
             produced = sketchDrawCurve(mesh, v1, v2, curve, true);
