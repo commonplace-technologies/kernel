@@ -314,12 +314,33 @@ export function splitAtRingPointsOnEdges(tris: readonly number[], rings: readonl
 }
 
 /**
+ * A hole's ring cut into one ring per hole where it passes a point twice:
+ * two holes that meet at a corner are one ring through the corner twice
+ * (validator rule 32), and `earcut` can lose one of them when given the
+ * ring whole.
+ */
+function holesAtRepeats(ring: readonly number[], positions: readonly Vector3[]): number[][] {
+    const out: number[][] = [];
+    const stack: number[] = [];
+    for (const i of ring) {
+        const at = stack.findIndex((j) => positions[j].equals(positions[i]));
+        if (at < 0) { stack.push(i); continue; }
+        const part = stack.splice(at + 1);
+        if (part.length >= 2) out.push([stack[at], ...part]);
+    }
+    if (stack.length >= 3) out.push(stack);
+    return out;
+}
+
+/**
  * The triangles of a flat region bounded by `rings` (indices into
  * `positions`, the outline first, then each hole), as index triples into
  * `positions`; `null` when the outline is one straight line. The one
  * planar triangulation the drawing and the tessellation core share:
  *
- * 1. each ring's straight runs are taken out ({@link reduceCollinearRuns});
+ * 1. a hole's ring through a point twice is cut there into one ring per
+ *    hole, and each ring's straight runs are taken out
+ *    ({@link reduceCollinearRuns});
  * 2. the corners are ear clipped (`earcut`), a hole touching the outline
  *    spliced into it where the plain clip loses area
  *    ({@link earcutTouchingHoles});
@@ -342,8 +363,9 @@ export function triangulateRings(
     const coords: number[] = [];
     const toIndex: number[] = [];
     const holes: number[] = [];
-    for (let r = 0; r < rings.length; r++) {
-        const { corners } = reduceCollinearRuns(rings[r], positions, wayPoints);
+    const cut = [rings[0], ...rings.slice(1).flatMap((ring) => holesAtRepeats(ring, positions))];
+    for (let r = 0; r < cut.length; r++) {
+        const { corners } = reduceCollinearRuns(cut[r], positions, wayPoints);
         if (corners.length < 3) {
             // A ring that is all one line: no area of its own to cut out,
             // and an outline of no area has no fill.
