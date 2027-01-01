@@ -991,9 +991,9 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
         return c(p);
     };
     classify.weld = weldOnTest(r.tol, r.record);
-    const ca = classifySide(r.a, r.b, isSeam, classify);
+    // Models held: dropped for room and read again on every ray otherwise (ABC 00067941, a thread's side: 328 s, held 19).
+    const [ca, cb] = holdingFaceModels(() => { const first = classifySide(r.a, r.b, isSeam, classify); return [first, Array.isArray(first) ? classifySide(r.b, r.a, isSeam, classify) : first]; });
     if (!Array.isArray(ca)) return ca;
-    const cb = classifySide(r.b, r.a, isSeam, classify);
     if (!Array.isArray(cb)) return cb;
     adoptCoincidentOn(r.a, r.b, ca, cb, r.partnerOf);
     return { kind: 'classified', a: ca, b: cb };

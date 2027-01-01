@@ -13,6 +13,7 @@ import {
 } from '../commands/MeshPostconditionGate';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { validateMesh } from '../half-edge/MeshValidator';
+import { findSolidShells } from '../half-edge/DisjointShells';
 import { pathSweep, pathSweepParams } from './pathSweepVerb';
 import { activeMesh } from './VerbCore';
 
@@ -166,32 +167,29 @@ describe('pathSweep verb', () => {
             [new Vector3(0, 0, 2), new Vector3(4, 0, 2), new Vector3(2, 0, 2)],
         ));
 
-        // Nightly fuzz soak: a stretch exactly as long as the profile reaches
-        // round the corner before it (here half the profile's width after a
-        // square turn) left the faceted sweep a wall lying flat on its
-        // neighbors, which only the commit's check refused, untyped.
-        it('sweep.walls-fold-flat: a stretch exactly as long as the profile reaches round the corner', () => refuses(
-            (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
-            'walls-fold-flat',
+        // Nightly fuzz soak and hunt: a stretch exactly as long as the
+        // profile reaches round the corner beside it left the faceted sweep
+        // a wall lying flat on its neighbors, shrunk to nothing, or lying in
+        // the start cap's plane, and was refused (`walls-fold-flat`). Such a
+        // stretch is built in pieces now, each run's prism and each corner's
+        // miter outside them united (`SweepShortRuns.ts`): one valid solid.
+        const sweepsWhole = async (path: Vector3[]) => {
+            const d = doc(path);
+            const r = await pathSweep(d.ctx, { profileFaceId: d.profileId, pathEdgeIds: d.pathIds });
+            expect(r.ok).toBe(true);
+            expect(validateMesh(d.mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(findSolidShells(d.mesh).solids.length).toBe(1);
+        };
+
+        it('a stretch exactly as long as the profile reaches round the corner sweeps', () => sweepsWhole(
             [new Vector3(0, 0, 1), new Vector3(-1, 0, 1), new Vector3(-1, -0.5, 1)],
         ));
 
-        // Fuzz hunt: the same stretch on a path in one plane square to the
-        // profile's start: the wall inside the turn shrank to nothing (sides
-        // of no length, no area) instead of folding, and only the commit's
-        // check refused it, untyped.
-        it('sweep.walls-fold-flat: a wall inside the turn shrunk to nothing', () => refuses(
-            (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
-            'walls-fold-flat',
+        it('a stretch in one plane square to the profile\'s start, as long as the profile reaches round the corner, sweeps', () => sweepsWhole(
             [new Vector3(0, 0, 2), new Vector3(0, 1.5, 2), new Vector3(0.5, 1.5, 2)],
         ));
 
-        // Fuzz hunt: the first stretch, straight down onto the profile, as
-        // long as the profile reaches round the corner after it: a wall lay
-        // in the start cap's plane, one side running back along another.
-        it('sweep.walls-fold-flat: a first stretch as long as the profile reaches round the corner after it', () => refuses(
-            (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
-            'walls-fold-flat',
+        it('a first stretch as long as the profile reaches round the corner after it sweeps', () => sweepsWhole(
             [new Vector3(0, 0, 1), new Vector3(0, 0, 0.5), new Vector3(0, 1, 0.5), new Vector3(0.5, 2.5, 0.5)],
         ));
 

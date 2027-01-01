@@ -2,15 +2,21 @@
  * A circle swept round a corner sharper than the segment before it can
  * take (fuzz run 3): the miter's inner side reaches back past that
  * segment's start, so two of its walls pinch where their rulings turn
- * round, and their corner quads cross themselves. The solid is still one
- * embedded shell of volume `πr²·L` (miters balance). The strip sampler
- * read each wall's winding off the corner quad's Newell normal and wound
- * one of them inside out; it now winds every strip as its loop runs.
+ * round. That shell was taken for the solid (its volume `πr²·L`, the
+ * miters balancing), but it folds through itself (#1766). Such a sweep is
+ * built in pieces now (`SweepShortRuns.ts`): each run's prism and, at
+ * each corner, each run carried on past it, which the verb cuts to the
+ * miter and unites
+ * (`pathSweepVerb.shortRun.test.ts` checks the solid). Before, the strip
+ * sampler read each wall's winding off the corner quad's Newell normal and
+ * wound a pinched wall inside out; it winds every strip as its loop runs,
+ * and every piece here tessellates with its own flux.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
+import { findSolidShells } from './DisjointShells';
 import { sweepProfileAlongPath } from './Sweep';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
 import { computeFaceMoments } from './FaceArea';
@@ -60,19 +66,18 @@ function soupFluxByFace(mesh: HalfEdgeMesh, o: Vector3): Map<string, number> {
     return out;
 }
 
-describe('sweep round a corner that pinches the walls before it', () => {
-    it('is a closed shell of volume πr²·L whose walls pinch', () => {
+describe('sweep round a corner that would pinch the walls before it', () => {
+    it('is built in pieces: three prisms and each corner\'s two extensions, each a valid closed shell', () => {
         const mesh = sweptTube();
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(findSolidShells(mesh).solids.length).toBe(7);
+        // The prisms alone hold πr² times the path's length.
         let L = 0;
         for (let i = 1; i < PATH.length; i++) L += PATH[i].distanceTo(PATH[i - 1]);
-        expect(computeSignedVolume(mesh) / (Math.PI * R * R * L) - 1).toBeCloseTo(0, 9);
-        // The first corner's miter lies behind the start cap on its inner side.
-        const startX = Math.max(...[...mesh.vertices.values()].map((v) => v.position.x));
-        expect(startX).toBeGreaterThan(0.5);
+        expect(computeSignedVolume(mesh)).toBeGreaterThan(Math.PI * R * R * L);
     });
 
-    it('is paper: a pinched wall is still a general cylinder, its rulings all along the run', () => {
+    it('is paper: every wall a general cylinder, its rulings all along the run', () => {
         const mesh = sweptTube();
         const certificates = [...mesh.faces.values()].map((f) => developabilityCertificate(mesh, f));
         expect(certificates.filter((c) => !isPaperCertificate(c))).toEqual([]);

@@ -753,6 +753,17 @@ export const ON_ONE_RULING_PARAM = decades(PARAM_RESOLUTION, 2); // 1e-7
 export const SHIFT_WALL_PLANE_ANGLE = decades(ANGULAR_RESOLUTION, 3); // 1e-3
 
 /**
+ * How far, radians, a freeform face's push may be turned from the normal
+ * of its outline to run along the curved walls beside it
+ * (`StraightWallDirection`): the lean a thread's side gets from an outline
+ * that stops partway round a turn (1.05° on ABC 0007 00071608). Above it
+ * the face is taken to lean from its walls by design, and is pushed the way
+ * it faces. About 6°. Basis: `decades(ANGULAR_RESOLUTION, 5)`.
+ * @internal
+ */
+export const STRAIGHT_WALL_LEAN = decades(ANGULAR_RESOLUTION, 5); // 0.1
+
+/**
  * Share of a face's area, seen along its shift, that may face against the
  * rest before the face is taken to fold back over itself
  * (`FreeformShift.foldsAlong`: the solid its shift sweeps would overlap

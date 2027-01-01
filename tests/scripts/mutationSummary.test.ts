@@ -59,6 +59,19 @@ describe('mutation summary', () => {
         expect(failed.stderr).toContain('60% of faults noticed, below its baseline 75%');
     });
 
+    it('checks no share of a sample the baseline does not hold, but still wants every target', () => {
+        const dir = reports(...TARGETS.map((file) => ({ ...result(file, 2), seed: 77 })));
+        const held = baseline(dir, Object.fromEntries(TARGETS.map((file) => [file, 0.9])));
+        expect(run(dir, '--check', '--baseline', held).status).toBe(1);
+        const fresh = run(dir, '--check', '--no-baseline', '--baseline', held, '--title', 'Fresh sample');
+        expect(fresh.status).toBe(0);
+        expect(fresh.stdout).toContain('## Fresh sample');
+        expect(fresh.stdout).toContain('Seed 77.');
+        const part = reports(result(TARGETS[0], 2));
+        expect(run(part, '--check', '--no-baseline').status).toBe(1);
+        expect(run(dir, '--write', '--no-baseline', '--baseline', held).status).toBe(2);
+    });
+
     it('fails the check when a listed target has no baseline entry', () => {
         const dir = reports(...TARGETS.map((file) => result(file, 6)));
         const partial = baseline(dir, Object.fromEntries(TARGETS.slice(1).map((file) => [file, 0.6])));

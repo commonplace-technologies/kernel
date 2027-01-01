@@ -35,6 +35,7 @@ const SEVERITY: Record<VerbFailureKind, HuntFailure['severity']> = {
     'undo': 'wrong-result',
     'redo': 'wrong-result',
     'frame': 'wrong-result',
+    'judge': 'wrong-result',
 };
 
 /**
@@ -47,6 +48,7 @@ function huntFailureOfVerb(f: VerbFailure): HuntFailure {
     const out: HuntFailure = { kind: f.kind, step: f.index, op: f.step.op, errors: f.messages, severity: SEVERITY[f.kind] };
     if (f.kind === 'suspect-refusal') out.code = `${f.step.op}/${f.messages[0]?.split(':')[0] ?? ''}`;
     if (f.kind === 'frame') out.code = `${f.step.op}/frame:${f.messages[0]?.split(':')[0] ?? ''}`;
+    if (f.kind === 'judge') out.code = `${f.step.op}/judge:${f.messages[0]?.split(':')[0] ?? ''}`;
     if (f.kind === 'postcondition-refused') out.code = `${f.step.op}/postcondition-refused`;
     if (f.kind === 'invalid' || f.kind === 'postcondition-refused') {
         const rule = f.messages.join('\n').match(/\[rule\s*(\d+[a-z]?)\]|\brule\s+(\d+[a-z]?)/i);
@@ -64,8 +66,8 @@ async function setup(): Promise<void> {
     setMeshPostconditionRefusalHandler(() => {});
 }
 
-async function runSteps(steps: readonly VerbStep[], frames = false, place?: Placement): Promise<HuntFailure | null> {
-    const { failure } = await runVerbSequence(steps, frames ? { frames, place } : { undoRedo: true, place });
+async function runSteps(steps: readonly VerbStep[], check: 'frames' | 'judge' | null = null, place?: Placement): Promise<HuntFailure | null> {
+    const { failure } = await runVerbSequence(steps, check === 'frames' ? { frames: true, place } : check === 'judge' ? { judge: true, place } : { undoRedo: true, place });
     return failure ? huntFailureOfVerb(failure) : null;
 }
 
@@ -89,21 +91,21 @@ export const VERB_HUNT_TARGETS = [
         name: 'verbs/scale',
         setup,
         arbitrary: () => fc.record({ steps: arbVerbSequence(10, { more: true }), place: arbScale() }),
-        run: (c) => runSteps(c.steps, false, c.place),
+        run: (c) => runSteps(c.steps, null, c.place),
     } satisfies HuntTarget<VerbCase>,
     {
         // The random sequences at survey coordinates: millions of meters (or feet, or millimeters) from the origin.
         name: 'verbs/survey',
         setup,
         arbitrary: () => fc.record({ steps: arbVerbSequence(10, { more: true }), place: arbSurvey() }),
-        run: (c) => runSteps(c.steps, false, c.place),
+        run: (c) => runSteps(c.steps, null, c.place),
     } satisfies HuntTarget<VerbCase>,
     {
         // The random sequences starting from a part read from a STEP file, on a grid sized to it.
         name: 'verbs/part',
         setup,
         arbitrary: () => fc.record({ steps: arbVerbSequence(10, { more: true }), place: arbPart() }),
-        run: (c) => runSteps(c.steps, false, c.place),
+        run: (c) => runSteps(c.steps, null, c.place),
     } satisfies HuntTarget<VerbCase>,
     {
         name: 'verbs/revolve-push',
@@ -123,6 +125,18 @@ export const VERB_HUNT_TARGETS = [
         name: 'verbs/frame',
         setup,
         arbitrary: () => arbVerbSequence(10, { more: true }).map((steps) => ({ steps })),
-        run: (c) => runSteps(c.steps, true),
+        run: (c) => runSteps(c.steps, 'frames'),
+    } satisfies HuntTarget<VerbCase>,
+    {
+        // A second judge of every Boolean of a random sequence, beside the validator: random points classified
+        // against both operands and the result by winding number, and inclusion–exclusion between the volumes
+        // (`secondJudge.ts`). Only its own findings count: any other failure is the plain target's to find.
+        name: 'verbs/judge',
+        setup,
+        arbitrary: () => arbVerbSequence(10, { more: true }).map((steps) => ({ steps })),
+        run: async (c) => {
+            const f = await runSteps(c.steps, 'judge');
+            return f && f.kind === 'judge' ? f : null;
+        },
     } satisfies HuntTarget<VerbCase>,
 ];
