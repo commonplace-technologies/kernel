@@ -108,7 +108,7 @@ function probe(timeoutMs) {
         maxBuffer: 64 * 1024 * 1024,
     });
     const ms = Date.now() - t0;
-    // A stop (Ctrl-C, a cancelled job) reaches the probe first: spawnSync holds the event loop, so the handlers below wait for it.
+    // A stop (Ctrl-C, a canceled job) reaches the probe first: spawnSync holds the event loop, so the handlers below wait for it.
     if (r.signal === 'SIGINT' || r.signal === 'SIGTERM') { restoreAll(); rmSync(out, { force: true }); process.exit(130); }
     const data = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
     rmSync(out, { force: true });
