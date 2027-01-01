@@ -462,7 +462,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const lengths = points.slice(1).map((q, k) => Math.hypot(q[0] - points[k][0], q[1] - points[k][1], q[2] - points[k][2]));
             doc.markVerb();
             const result = await sweep(ctx, { profileFaceId: faceId, pathEdgeIds: wire.created.halfEdges });
-            // A profile carried along a path with mitred corners bounds its area times the path's length
+            // A profile carried along a path with mitered corners bounds its area times the path's length
             // (Pappus's centroid theorem, the profile centered on the path); where a corner folds the
             // walls over each other it bounds less, but never less than half its first leg's prism.
             const check = () => {
