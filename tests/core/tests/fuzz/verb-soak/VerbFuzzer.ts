@@ -199,12 +199,15 @@ export interface VerbFailure {
 }
 
 /**
+ * Each step's answer (face count, volume) and each Boolean's engine in the last run, while `on` (the fault-seeding probe).
+ * @internal
+ */
+export const stepTrace = { on: false, answers: [] as string[], engines: [] as string[] };
+
+/**
  * What a sequence did.
  * @internal
  */
-/** Each step's answer (face count, volume) and each Boolean's engine in the last run, while `on` (the fault-seeding probe). @internal */
-export const stepTrace = { on: false, answers: [] as string[], engines: [] as string[] };
-
 export interface VerbRun {
     failure: VerbFailure | null;
     /** Verb outcomes by `<op>/<code>` (`<op>/ok` for a commit). */

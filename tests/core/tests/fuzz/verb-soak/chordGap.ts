@@ -7,6 +7,7 @@
  * (`measureDisagrees`): the soup is chorded at a hundredth of the render
  * sag (`FINE_SOUP`), well under this, so a larger gap is a wrong measure or a surface that is
  * not the face its edges bound.
+ * @internal
  */
 export const MEASURE_REL = 2e-3;
 

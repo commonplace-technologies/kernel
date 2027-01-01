@@ -51,7 +51,10 @@ import { intersect as combineIntersect, subtract as combineSubtract, unite as co
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { FINE_SOUP } from './soupVolume';
 
-/** A Boolean the judge reads. @internal */
+/**
+ * A Boolean the judge reads.
+ * @internal
+ */
 export type JudgedBoolean = 'unite' | 'subtract' | 'intersect';
 
 /**
@@ -66,7 +69,10 @@ const FOUR_PI = 4 * Math.PI;
 /** Points judged: drawn at random in the operands' box, and as many again just off their surfaces. */
 const POINTS = Number(process.env.FUZZ_JUDGE_POINTS) > 0 ? Number(process.env.FUZZ_JUDGE_POINTS) : 48;
 
-/** The closed shells of `mesh` as a soup (open sheets bound nothing); an empty soup when it holds none. */
+/**
+ * The closed shells of `mesh` as a soup (open sheets bound nothing); an empty soup when it holds none.
+ * @internal
+ */
 export function closedSoup(mesh: HalfEdgeMesh): Soup {
     if (mesh.faces.size === 0) return new Float64Array(0);
     const split = findSolidShells(mesh);
@@ -137,7 +143,10 @@ function triangleDistance2(soup: Soup, i: number, p: readonly [number, number, n
     return at(vb * s, vc * s);
 }
 
-/** `p` lies within `band` of a triangle of `soup`. */
+/**
+ * `p` lies within `band` of a triangle of `soup`.
+ * @internal
+ */
 export function nearSurface(soup: Soup, p: readonly [number, number, number], band: number): boolean {
     const b2 = band * band;
     for (let i = 0; i < soup.length; i += 9) {
