@@ -2,23 +2,26 @@
  * The verb soaks as fuzz-hunt targets (the `HuntTarget` contract of the fuzz hunt): the
  * random verb sequences, the pushes beside revolves, and the
  * tolerance-straddling cases, each case run on a fresh document with
- * every check of `VerbFuzzer.ts`. A case is plain JSON: `{ steps }`, and a
- * straddling case also says what it straddles.
+ * every check of `VerbFuzzer.ts`. A case is plain JSON: `{ steps }`, a
+ * placed case also says where it runs (`place`: a scale, an origin, or the
+ * part it starts from), and a straddling case says what it straddles.
  *
  * The hunt's target list (`../hunt/targets.ts`) registers the targets.
  * @internal
  */
+import * as fc from 'fast-check';
 import type { HuntFailure, HuntTarget } from '../hunt/HuntTarget';
 import { setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { arbRevolvePushSequence, arbVerbSequence, arbVerbSession } from './arbVerbSequence';
 import { arbStraddleCase, type StraddleCase } from './straddle';
 import { runVerbSequence, type VerbFailure, type VerbFailureKind, type VerbStep } from './VerbFuzzer';
+import { arbPart, arbScale, arbSurvey, type Placement } from './place';
 
 /**
  * A verb case: steps run on a fresh document.
  * @internal
  */
-export interface VerbCase { steps: VerbStep[] }
+export interface VerbCase { steps: VerbStep[]; place?: Placement }
 
 const SEVERITY: Record<VerbFailureKind, HuntFailure['severity']> = {
     'threw': 'crash',
@@ -61,8 +64,8 @@ async function setup(): Promise<void> {
     setMeshPostconditionRefusalHandler(() => {});
 }
 
-async function runSteps(steps: readonly VerbStep[], frames = false): Promise<HuntFailure | null> {
-    const { failure } = await runVerbSequence(steps, frames ? { frames } : { undoRedo: true });
+async function runSteps(steps: readonly VerbStep[], frames = false, place?: Placement): Promise<HuntFailure | null> {
+    const { failure } = await runVerbSequence(steps, frames ? { frames, place } : { undoRedo: true, place });
     return failure ? huntFailureOfVerb(failure) : null;
 }
 
@@ -80,6 +83,27 @@ export const VERB_HUNT_TARGETS = [
         setup,
         arbitrary: () => arbVerbSession().map((steps) => ({ steps })),
         run: (c) => runSteps(c.steps),
+    } satisfies HuntTarget<VerbCase>,
+    {
+        // The random sequences at millimeter scale (a grid step of 500) and at a thousandth of the size.
+        name: 'verbs/scale',
+        setup,
+        arbitrary: () => fc.record({ steps: arbVerbSequence(10, { more: true }), place: arbScale() }),
+        run: (c) => runSteps(c.steps, false, c.place),
+    } satisfies HuntTarget<VerbCase>,
+    {
+        // The random sequences at survey coordinates: millions of meters (or feet, or millimeters) from the origin.
+        name: 'verbs/survey',
+        setup,
+        arbitrary: () => fc.record({ steps: arbVerbSequence(10, { more: true }), place: arbSurvey() }),
+        run: (c) => runSteps(c.steps, false, c.place),
+    } satisfies HuntTarget<VerbCase>,
+    {
+        // The random sequences starting from a part read from a STEP file, on a grid sized to it.
+        name: 'verbs/part',
+        setup,
+        arbitrary: () => fc.record({ steps: arbVerbSequence(10, { more: true }), place: arbPart() }),
+        run: (c) => runSteps(c.steps, false, c.place),
     } satisfies HuntTarget<VerbCase>,
     {
         name: 'verbs/revolve-push',

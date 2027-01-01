@@ -83,6 +83,7 @@ import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLoss
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { READ_ONLY_OPS, runMoreStep, statedLosses, type MoreStep } from './moreSteps';
 import { say, sentences } from '../../../../../packages/kernel/src/core/messages/say';
+import { placeDocument, type Placement } from './place';
 
 type P3 = [number, number, number];
 
@@ -238,6 +239,19 @@ export class FuzzDocument {
     /** The seed of the next Boolean's motion. */
     frameSeed = 1;
 
+    /**
+     * Where the document is drawn: each step's grid is `scale` times
+     * {@link GRID}, and each point it draws lies `origin` away from where it
+     * would at the origin. Millimeters (1000) and parts a thousandth the size
+     * (0.001) at the origin, or a site at survey coordinates.
+     */
+    scale = 1;
+    origin: P3 = [0, 0, 0];
+    /** A grid step, in model units. */
+    get grid(): number { return GRID * this.scale; }
+    /** The point at `(x, y, z)` from the document's origin. */
+    at(x: number, y: number, z: number): P3 { return [this.origin[0] + x, this.origin[1] + y, this.origin[2] + z]; }
+
     /** Run once just before the next step's verb, after its operands are read (the history stress arms a fault here). */
     beforeVerb: (() => void) | null = null;
 
@@ -347,11 +361,12 @@ export class FuzzDocument {
     }
 }
 
-/** A grid point, offset from the grid by `JITTER[jitter]` along a fixed skew direction, then by `nudge`. */
-function onGrid(at: P3, jitter: number, nudge?: P3): Vector3 {
-    const j = JITTER[jitter] ?? 0;
-    const [nx, ny, nz] = nudge ?? [0, 0, 0];
-    return new Vector3(at[0] * GRID + j + nx, at[1] * GRID + 0.7 * j + ny, at[2] * GRID + 0.3 * j + nz);
+/** A grid point of `doc`, offset from the grid by `JITTER[jitter]` along a fixed skew direction, then by `nudge` (both at the document's scale). */
+function onGrid(doc: FuzzDocument, at: P3, jitter: number, nudge?: P3): Vector3 {
+    const j = (JITTER[jitter] ?? 0) * doc.scale;
+    const [nx, ny, nz] = (nudge ?? [0, 0, 0]).map((v) => v * doc.scale);
+    const G = doc.grid;
+    return new Vector3(...doc.at(at[0] * G + j + nx, at[1] * G + 0.7 * j + ny, at[2] * G + 0.3 * j + nz));
 }
 
 /** Whether `face`'s outward normal (its outline's, for a curved face) points along `dir`, to within a thousandth of a radian. */
@@ -370,33 +385,36 @@ const TURNS = [0, Math.PI / 6, Math.PI / 4, 1e-7] as const;
  * @internal
  */
 export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[] } | null> {
+    // A grid step, and a point from the document's origin (`FuzzDocument.scale`, `origin`); directions stay `p`.
+    const G = doc.grid;
+    const P = (x: number, y: number, z: number): P3 => doc.at(x, y, z);
     switch (step.op) {
         case 'box': {
-            const o = onGrid(step.at, step.jitter, step.nudge);
+            const o = onGrid(doc, step.at, step.jitter, step.nudge);
             const t = TURNS[step.turn % TURNS.length] + (step.twist ?? 0);
-            const ax = new Vector3(Math.cos(t), Math.sin(t), 0).multiplyScalar(step.size[0] * GRID);
-            const ay = new Vector3(-Math.sin(t), Math.cos(t), 0).multiplyScalar(step.size[1] * GRID);
+            const ax = new Vector3(Math.cos(t), Math.sin(t), 0).multiplyScalar(step.size[0] * G);
+            const ay = new Vector3(-Math.sin(t), Math.cos(t), 0).multiplyScalar(step.size[1] * G);
             const c = [o, o.clone().add(ax), o.clone().add(ax).add(ay), o.clone().add(ay)].map((v) => v.toArray() as P3);
             const path = step.root ? [] : doc.newContext('Box');
             doc.markVerb();
             const result = await draw.cuboid(doc.ctx(path), {
                 base: { kind: 'rectangle', corners: [c[0], c[1], c[2], c[3]] },
-                height: step.size[2] * GRID,
+                height: step.size[2] * G,
             });
             return { result };
         }
         case 'cylinder': {
-            const c = onGrid(step.at, step.jitter, step.nudge);
+            const c = onGrid(doc, step.at, step.jitter, step.nudge);
             const axis = [p(0, 0, 1), p(1, 0, 0), p(0, 1, 0)][step.axis % 3];
             const across = [p(1, 0, 0), p(0, 1, 0), p(0, 0, 1)][step.axis % 3];
-            const r = step.radius * GRID / 2 + (step.grow ?? 0);
+            const r = step.radius * G / 2 + (step.grow ?? 0) * doc.scale;
             const rim = add(c.toArray() as P3, [across[0] * r, across[1] * r, across[2] * r]);
             const sweepDegrees = [360, 180, 90, 270][step.wedge % 4];
             const path = step.root ? [] : doc.newContext('Cylinder');
             doc.markVerb();
             const result = await draw.cuboid(doc.ctx(path), {
                 base: { kind: 'sector', center: c.toArray() as P3, rim, normal: axis, sweepDegrees },
-                height: step.height * GRID,
+                height: step.height * G,
             });
             return { result };
         }
@@ -404,21 +422,21 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // A rectangle, or the circle in it, in the plane y = cy, `inner`
             // from the z axis through (cx, cy) (0: on it), turned about it.
             const path = step.root ? [] : doc.newContext('Revolve');
-            const [cx, cy] = step.root && step.at ? [step.at[0] * GRID, step.at[1] * GRID] : [0, 0];
-            const x0 = cx + step.inner * GRID;
-            const x1 = x0 + step.width * GRID;
-            const h = step.height * GRID;
+            const [cx, cy] = step.root && step.at ? [step.at[0] * G, step.at[1] * G] : [0, 0];
+            const x0 = cx + step.inner * G;
+            const x1 = x0 + step.width * G;
+            const h = step.height * G;
             const ctx = doc.ctx(path);
             const drawn = step.circle
-                ? await draw.circle(ctx, { center: p((x0 + x1) / 2, cy, h / 2), radius: Math.min(x1 - x0, h) / 2, normal: p(0, 1, 0) })
-                : await draw.rectangle(ctx, { corners: [p(x0, cy, 0), p(x1, cy, 0), p(x1, cy, h), p(x0, cy, h)] });
+                ? await draw.circle(ctx, { center: P((x0 + x1) / 2, cy, h / 2), radius: Math.min(x1 - x0, h) / 2, normal: p(0, 1, 0) })
+                : await draw.rectangle(ctx, { corners: [P(x0, cy, 0), P(x1, cy, 0), P(x1, cy, h), P(x0, cy, h)] });
             const faceId = drawn.created.faces[0];
             if (!drawn.ok || !faceId) return { result: drawn };
             const mesh = doc.lastMesh;
             doc.markVerb();
             const result = await revolve(ctx, {
                 profile: { kind: 'face', faceId },
-                axis: { from: p(cx, cy, 0), to: p(cx, cy, 1) },
+                axis: { from: P(cx, cy, 0), to: P(cx, cy, G) },
                 degrees: step.degrees,
             });
             if (result.ok && mesh) doc.revolved.add(mesh);
@@ -428,33 +446,47 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // A square or a circle in z = 0 about the origin, and a path wire above it.
             const path = doc.newContext('Sweep');
             const ctx = doc.ctx(path);
-            const s = (step.size * GRID) / 2;
+            const s = (step.size * G) / 2;
             const drawn = step.circle
-                ? await draw.circle(ctx, { center: p(0, 0, 0), radius: s, normal: p(0, 0, 1) })
-                : await draw.rectangle(ctx, { corners: [p(-s, -s, 0), p(s, -s, 0), p(s, s, 0), p(-s, s, 0)] });
+                ? await draw.circle(ctx, { center: P(0, 0, 0), radius: s, normal: p(0, 0, 1) })
+                : await draw.rectangle(ctx, { corners: [P(-s, -s, 0), P(s, -s, 0), P(s, s, 0), P(-s, s, 0)] });
             const faceId = drawn.created.faces[0];
             if (!drawn.ok || !faceId) return { result: drawn };
-            const points: P3[] = [p(0, 0, 2 * GRID)];
-            for (const d of step.path) points.push(add(points[points.length - 1], [d[0] * GRID, d[1] * GRID, d[2] * GRID]));
+            const points: P3[] = [P(0, 0, 2 * G)];
+            for (const d of step.path) points.push(add(points[points.length - 1], [d[0] * G, d[1] * G, d[2] * G]));
             const wire = await draw.line(ctx, { points });
             if (!wire.ok) return { result: wire };
+            const mesh = doc.lastMesh!;
+            const profile = mesh.faces.get(faceId);
+            const area = profile ? computeFaceSurfaceArea(mesh, profile) : 0;
+            const lengths = points.slice(1).map((q, k) => Math.hypot(q[0] - points[k][0], q[1] - points[k][1], q[2] - points[k][2]));
             doc.markVerb();
             const result = await sweep(ctx, { profileFaceId: faceId, pathEdgeIds: wire.created.halfEdges });
-            return { result };
+            // A profile carried along a path with mitred corners bounds its area times the path's length
+            // (Pappus's centroid theorem, the profile centered on the path); where a corner folds the
+            // walls over each other it bounds less, but never less than half its first leg's prism.
+            const check = () => {
+                if (doc.crossing.has(mesh) || area === 0) return [];
+                const after = closedVolume(mesh);
+                const most = area * lengths.reduce((a, b) => a + b, 0);
+                if (after > most * (1 + VOLUME_REL)) return [`sweep bounds more than its profile times its path: ${after} > ${most}`];
+                return after < 0.5 * area * lengths[0] ? [`sweep bounds less than half its first leg: ${after} < ${0.5 * area * lengths[0]}`] : [];
+            };
+            return { result, check };
         }
         case 'loft': {
             const path = doc.newContext('Loft');
             const ctx = doc.ctx(path);
-            const [w, d, h] = step.size.map((v) => v * GRID);
+            const [w, d, h] = step.size.map((v) => v * G);
             // A circle lofts to a circle: a straight outline to a curved one is refused (`curved-unpaired`).
             const bottom = step.circle
-                ? await draw.circle(ctx, { center: p(w / 2, w / 2, 0), radius: w / 2, normal: p(0, 0, 1) })
-                : await draw.rectangle(ctx, { corners: [p(0, 0, 0), p(w, 0, 0), p(w, d, 0), p(0, d, 0)] });
+                ? await draw.circle(ctx, { center: P(w / 2, w / 2, 0), radius: w / 2, normal: p(0, 0, 1) })
+                : await draw.rectangle(ctx, { corners: [P(0, 0, 0), P(w, 0, 0), P(w, d, 0), P(0, d, 0)] });
             const source = bottom.created.faces[0];
             if (!bottom.ok || !source) return { result: bottom };
             const t = TURNS[step.turn % TURNS.length];
-            const o = p(step.top[0] * GRID, step.top[1] * GRID, h);
-            const width = Math.max(GRID, step.top[2] * GRID);
+            const o = P(step.top[0] * G, step.top[1] * G, h);
+            const width = Math.max(G, step.top[2] * G);
             const top = step.circle
                 ? await draw.circle(ctx, { center: add(o, [width / 2, width / 2, 0]), radius: width / 2, normal: p(0, 0, 1) })
                 : await draw.rectangle(ctx, {
@@ -462,7 +494,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                     xAxis: p(Math.cos(t), Math.sin(t), 0),
                     normal: p(0, 0, 1),
                     width,
-                    depth: Math.max(GRID, (step.top[2] + 1) * GRID),
+                    depth: Math.max(G, (step.top[2] + 1) * G),
                 });
             const target = top.created.faces[0];
             if (!top.ok || !target) return { result: top };
@@ -497,7 +529,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const { mesh, path } = meshes[step.solid % meshes.length];
             const before = closedVolume(mesh);
             const matrix = new Matrix4().makeRotationZ(TURNS[step.turn % TURNS.length])
-                .setPosition(step.by[0] * GRID, step.by[1] * GRID, step.by[2] * GRID);
+                .setPosition(step.by[0] * G, step.by[1] * G, step.by[2] * G);
             if (step.scale) matrix.multiply(new Matrix4().makeScale(2, 2, 2));
             doc.markVerb();
             const result = await combineMove(doc.ctx(path), { matrix });
@@ -505,7 +537,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 if (step.scale) return ['Move committed a scale'];
                 if (doc.crossing.has(mesh)) return [];
                 const after = closedVolume(mesh);
-                return Math.abs(after - before) > VOLUME_REL * Math.max(1, Math.abs(before)) ? [`a rigid move changed the volume: ${before} -> ${after}`] : [];
+                return Math.abs(after - before) > VOLUME_REL * Math.max(doc.scale ** 3, Math.abs(before)) ? [`a rigid move changed the volume: ${before} -> ${after}`] : [];
             };
             return { result, check };
         }
@@ -517,12 +549,12 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const before = closedVolume(mesh);
             const normal: P3 = ([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0]] as P3[])[step.axis % 4];
             const n = new Vector3(...normal).normalize();
-            let origin: P3 = [step.by[0] * GRID, step.by[1] * GRID, step.by[2] * GRID];
+            let origin: P3 = P(step.by[0] * G, step.by[1] * G, step.by[2] * G);
             if (step.copy) {
                 // The box takes in curved edges' bulge: a round part's vertices may all lie on one seam line.
                 const box = meshBoundingBox(mesh)!; let far = -Infinity;
                 for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) far = Math.max(far, x * n.x + y * n.y + z * n.z);
-                const at = n.clone().multiplyScalar(far + step.gap * GRID);
+                const at = n.clone().multiplyScalar(far + step.gap * G);
                 origin = [at.x, at.y, at.z];
             }
             doc.markVerb();
@@ -532,8 +564,8 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 const after = closedVolume(mesh);
                 const want = step.copy ? 2 * before : before;
                 // Touching copies may be read as one solid; only apart ones must double.
-                if (step.copy && step.gap === 0) return after > want + VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirrored copy more than doubled the volume: ${before} -> ${after}`] : [];
-                return Math.abs(after - want) > VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirror ${step.copy ? 'copy' : 'in place'} changed the volume: ${before} -> ${after} (want ${want})`] : [];
+                if (step.copy && step.gap === 0) return after > want + VOLUME_REL * Math.max(doc.scale ** 3, Math.abs(want)) ? [`a mirrored copy more than doubled the volume: ${before} -> ${after}`] : [];
+                return Math.abs(after - want) > VOLUME_REL * Math.max(doc.scale ** 3, Math.abs(want)) ? [`a mirror ${step.copy ? 'copy' : 'in place'} changed the volume: ${before} -> ${after} (want ${want})`] : [];
             };
             return { result, check };
         }
@@ -545,7 +577,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const { face, mesh, path } = faces[step.face % faces.length];
             // Whole grid steps, or a fraction of one: 0.25, 0.5 or 1e-6 of a step.
             const frac = [1, 0.5, 0.25, 1e-6][step.reach % 4];
-            const distance = step.steps * GRID * frac + (step.extra ?? 0);
+            const distance = step.steps * G * frac + (step.extra ?? 0) * doc.scale;
             if (distance === 0) return null;
             const before = closedVolume(mesh);
             // A pull that reaches a solid beside it in the mesh joins them;
@@ -567,11 +599,11 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 // A wall opens the solid and an inset only divides the face: their volume is not bounded here.
                 if (doc.crossing.has(mesh) || (mode !== 'push' && mode !== 'move')) return [];
                 const after = closedVolume(mesh);
-                const tol = VOLUME_REL * Math.max(1, Math.abs(before));
+                const tol = VOLUME_REL * Math.max(doc.scale ** 3, Math.abs(before));
                 const joined = distance > 0 && closedShellVolumes(mesh).length < shellsBefore.length;
                 const floor = joined ? Math.max(...shellsBefore) : before;
                 if (distance > 0 && after < floor - tol) return [`pull lost volume: ${floor} -> ${after}${joined ? ' (joined a solid beside it)' : ''}`];
-                if (distance < 0 && after > before + slab + VOLUME_REL * Math.max(1, before + slab)) {
+                if (distance < 0 && after > before + slab + VOLUME_REL * Math.max(doc.scale ** 3, before + slab)) {
                     return [slab ? `push of a free face gained more than its slab: ${before} + ${slab} -> ${after}` : `push gained volume: ${before} -> ${after}`];
                 }
                 return [];
@@ -605,7 +637,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const check = () => {
                 if (doc.crossing.has(a.mesh)) return [];
                 const after = closedVolume(a.mesh);
-                return Math.abs(after - before) > VOLUME_REL * Math.max(1, Math.abs(before)) ? [`imprint changed the volume: ${before} -> ${after}`] : [];
+                return Math.abs(after - before) > VOLUME_REL * Math.max(doc.scale ** 3, Math.abs(before)) ? [`imprint changed the volume: ${before} -> ${after}`] : [];
             };
             return { result, check };
         }
@@ -613,17 +645,19 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // A sheet w × d in z = 0, a crease across it at x = crease, folded there.
             const path = doc.newContext('Fold');
             const ctx = doc.ctx(path);
-            const [w, d] = [step.size[0] * GRID, step.size[1] * GRID];
-            const sheet = await draw.rectangle(ctx, { corners: [p(0, 0, 0), p(w, 0, 0), p(w, d, 0), p(0, d, 0)] });
+            const [w, d] = [step.size[0] * G, step.size[1] * G];
+            const sheet = await draw.rectangle(ctx, { corners: [P(0, 0, 0), P(w, 0, 0), P(w, d, 0), P(0, d, 0)] });
             if (!sheet.ok) return { result: sheet };
-            const x = ((step.crease % Math.max(1, step.size[0] - 1)) + 1) * GRID;
+            const x = ((step.crease % Math.max(1, step.size[0] - 1)) + 1) * G;
             if (x >= w) return null;
-            const line = await draw.line(ctx, { points: [p(x, 0, 0), p(x, d, 0)] });
+            const line = await draw.line(ctx, { points: [P(x, 0, 0), P(x, d, 0)] });
             if (!line.ok) return { result: line };
             const mesh = doc.lastMesh!;
+            const ax = P(x, 0, 0)[0];
+            const near = 1e-9 * Math.max(G, Math.abs(ax));
             // The crease: the drawn edge with the sheet on both sides (the line also divides the outline where it ends).
             const crease = line.created.halfEdges.map((id) => mesh.halfEdges.get(id)).find((h) => h?.face && h.twin?.face
-                && Math.abs(h.vertex.position.x - x) < 1e-9 && Math.abs(h.twin.vertex.position.x - x) < 1e-9)?.id;
+                && Math.abs(h.vertex.position.x - ax) < near && Math.abs(h.twin.vertex.position.x - ax) < near)?.id;
             if (!crease) return { result: { ...line, ok: false, value: undefined, error: { code: 'no-crease', message: 'the line did not divide the sheet', kind: 'geometry' } } };
             const faceIds = [...mesh.faces.keys()];
             const area = w * d;
@@ -633,7 +667,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 const pattern = unfoldFaces(mesh, [...mesh.faces.keys()]);
                 const unfolded = pattern.islands.flatMap((i) => i.pieces).reduce((sum, piece) => sum + pieceArea(piece.loops), 0);
                 if (pattern.refused.length) return [`the folded sheet does not unfold: ${pattern.refused.map((r) => r.code).join(', ')}`];
-                return Math.abs(unfolded - area) > 1e-9 * Math.max(1, area) ? [`fold changed the sheet's area: ${area} -> ${unfolded}`] : [];
+                return Math.abs(unfolded - area) > 1e-9 * Math.max(G * G, area) ? [`fold changed the sheet's area: ${area} -> ${unfolded}`] : [];
             };
             return { result, check };
         }
@@ -643,10 +677,10 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const path = doc.newContext('Net');
             const ctx = doc.ctx(path);
             const t = TURNS[step.turn % TURNS.length];
-            const [w, d, h] = [step.size[0] * GRID, step.size[1] * GRID, step.size[2] * GRID];
+            const [w, d, h] = [step.size[0] * G, step.size[1] * G, step.size[2] * G];
             const ax = new Vector3(Math.cos(t), Math.sin(t), 0).multiplyScalar(w);
             const ay = new Vector3(-Math.sin(t), Math.cos(t), 0).multiplyScalar(d);
-            const o = new Vector3();
+            const o = new Vector3(...doc.origin);
             const c = [o, o.clone().add(ax), o.clone().add(ax).add(ay), o.clone().add(ay)].map((v) => v.toArray() as P3);
             const box = await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [c[0], c[1], c[2], c[3]] }, height: h });
             if (!box.ok) return { result: box };
@@ -747,6 +781,8 @@ export async function runVerbSequence(
         knownPaper?: (signature: string) => boolean;
         /** Check each Boolean against moved and swapped copies of its operands (`FuzzDocument.frames`). */
         frames?: boolean;
+        /** Where the document is drawn, or the part it starts from (`place.ts`). */
+        place?: Placement;
     } = {},
 ): Promise<VerbRun> {
     clearSoupMemo();
@@ -754,6 +790,7 @@ export async function runVerbSequence(
     await loadCrossings();
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
+    if (!(await placeDocument(doc, opts.place))) throw new Error(`verb fuzzer: could not read the part ${opts.place?.part}`);
     const outcomes = new Map<string, number>();
     const count = (key: string) => outcomes.set(key, (outcomes.get(key) ?? 0) + 1);
     // The paper standing of the document as last read, so a step that
@@ -879,7 +916,7 @@ export async function runVerbSequence(
 export async function minimizeVerbSequence(
     steps: readonly VerbStep[],
     signature: string,
-    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean; frames?: boolean } = {},
+    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean; frames?: boolean; place?: Placement } = {},
 ): Promise<VerbStep[]> {
     let cur = [...steps];
     const failure = (await runVerbSequence(cur, opts)).failure;
