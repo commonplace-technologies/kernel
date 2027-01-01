@@ -13,7 +13,7 @@ import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpe
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
 
 /**
- * The strip's shape: `turns` of a helix of `pitch` (rise a turn) from `z0`, between radii `r0` and `r1`, starting at angle `phase`.
+ * The strip's shape: `turns` of a helix of `pitch` (rise a turn) from `z0`, between radii `r0` and `r1`, starting at angle `phase`; with `lean`, its outer rim that much higher than its inner.
  * @internal
  */
 export interface HelicalStripSpec {
@@ -23,6 +23,7 @@ export interface HelicalStripSpec {
     r0: number;
     r1: number;
     phase: number;
+    lean?: number;
 }
 
 const PER_TURN = 8;
@@ -32,9 +33,9 @@ const PER_TURN = 8;
  * @internal
  */
 export function addHelicalStrip(mesh: HalfEdgeMesh, spec: HelicalStripSpec): Face {
-    const { turns, pitch, z0, r0, r1, phase } = spec;
+    const { turns, pitch, z0, r0, r1, phase, lean = 0 } = spec;
     const pieces = Math.round(turns * PER_TURN);
-    const helix = (t: number, r: number) => new Vector3(r * Math.cos(t + phase), r * Math.sin(t + phase), z0 + (pitch * t) / (2 * Math.PI));
+    const helix = (t: number, r: number) => new Vector3(r * Math.cos(t + phase), r * Math.sin(t + phase), z0 + (pitch * t) / (2 * Math.PI) + (lean * (r - r0)) / (r1 - r0));
     const helixD = (t: number, r: number) => new Vector3(-r * Math.sin(t + phase), r * Math.cos(t + phase), pitch / (2 * Math.PI));
     const piece = (k: number, r: number): [Vector3, Vector3, Vector3, Vector3] => {
         const dt = (2 * Math.PI) / PER_TURN, t0 = k * dt, t1 = t0 + dt;

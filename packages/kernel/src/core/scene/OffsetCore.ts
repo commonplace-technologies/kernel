@@ -341,10 +341,11 @@ function faceOffsetStepOnce(
         const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, gone, input.metadata));
         return { applied: true, executed: true, top: null, committed };
     }
-    if (stop?.kind === 'loading') refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
+    if (stop?.kind === 'lands') input = { ...input, distance: stop.distance };
+    else if (stop?.kind === 'loading') refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
     else if (stop?.internal !== undefined) refuse(env, 'too-far', stop.said.message, stop.internal, stop.stops);
     else if (stop) refuseSaid(env, 'too-far', stop.said, stop.stops);
-    if (stop) return { applied: false, executed: false, committed: false };
+    if (stop && stop.kind !== 'lands') return { applied: false, executed: false, committed: false };
     const applied: FaceOffsetApplied = input.faceId && input.startState
         ? applyFaceOffset(mesh, { ...input, faceId: input.faceId, laidStays: !!before }, env) : { applied: true, executed: false };
     if (!applied.applied) return { ...applied, committed: false };

@@ -209,7 +209,9 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
      * always has; one between two stops, or past the last, is refused. A
      * host stops a drag at each stop, and a typed number at the nearest
      * stop short of it (a push past the back of a whole lone part stops at
-     * its back; a round wall pushed past its axis stops at the axis).
+     * its back; a round wall pushed past its axis stops at the axis; the
+     * side of a screw thread stops where its groove is full, or its ridge
+     * gone).
      */
     readonly stops?: readonly number[];
     /**
