@@ -44,6 +44,11 @@ describe('mutation run: the sites of a file', () => {
         }
     });
 
+    it('reads a * in a named test file as any run of characters, and names no file twice', () => {
+        const out = execFileSync('node', ['scripts/mutation/run.mjs', FIXTURE, '--list', '--tests', 'tests/scripts/mutation*.test.ts,tests/scripts/mutationRun.test.ts,tests/scripts/coverageReport.test.ts'], { cwd: ROOT, encoding: 'utf8' });
+        expect(JSON.parse(out).tests).toEqual(['tests/scripts/mutationRun.test.ts', 'tests/scripts/mutationSummary.test.ts', 'tests/scripts/coverageReport.test.ts']);
+    });
+
     it('draws the same sample for the same seed, and no site twice', () => {
         const a = list('--count', '4', '--seed', '7');
         const b = list('--count', '4', '--seed', '7');
