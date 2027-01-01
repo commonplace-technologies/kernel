@@ -82,6 +82,7 @@ import { gridPatchImplOrNull, type RegionMeasure } from './TrimmedPatchCore';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { cachedFaceMoments } from './FaceMomentCache';
 import { EDGE_PANEL_CLOSURE_REL, RAIL_DIFF_STEP } from '../math/tolerances/halfEdge';
+import { toleranceContext } from '../ToleranceContext';
 import { addInnerBreaks, chartBreaks } from './PatchIntersectionCarry';
 import {
     M_AREA, M_Q, M_VEC, addMomentSample, addMomentVectors, axpyMoments, flipMoments, newMoments, richardsonMoments,
@@ -362,7 +363,8 @@ function edgeGaussSamples(he: HalfEdge): { p: Vector3[]; d: Vector3[]; weights: 
         const sum = new Vector3(), chord = ends[1].clone().sub(ends[0]);
         let length = 0;
         for (let g = 0; g < n; g++) { sum.addScaledVector(own.d[g], GL_W[g] * w); length += own.d[g].length() * GL_W[g] * w; }
-        if (splits < EDGE_PANEL_SPLITS && w > EDGE_PANEL_MIN_STEPS * FD_H && sum.distanceTo(chord) > EDGE_PANEL_CLOSURE_REL * Math.max(length, chord.length())) {
+        // Nor one no longer than the linear tolerance: its miss is rounding and solver noise, which halving keeps (hunt fb9ff3ce53).
+        if (splits < EDGE_PANEL_SPLITS && w > EDGE_PANEL_MIN_STEPS * FD_H && length > toleranceContext.linear && sum.distanceTo(chord) > EDGE_PANEL_CLOSURE_REL * Math.max(length, chord.length())) {
             const tm = (t0 + t1) / 2;
             const [mid] = sampleHalfEdgeAtParameters(he, [tm]);
             panel(t0, tm, splits + 1, null, [ends[0], mid]);
