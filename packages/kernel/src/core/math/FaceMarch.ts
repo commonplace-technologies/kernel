@@ -252,6 +252,27 @@ export function onSharedRim(cx: MarchPair, x: X4, P: Vector3): boolean {
     return [[0, 1], [2, 3]].every((is, f) => is.some((i) => bounds(cx, i)?.includes(coord(x, i))) || !!cx.onOutline?.[f](P));
 }
 
+/**
+ * `x1` with each coordinate that stood on its bound at `x`, and is past it
+ * by no more than {@link PARAM_EPS} now, back on that bound; `null` where
+ * there is none. A curve along a bound strays off it by the solve's own
+ * rounding, and read as leaving the domain there, the walk took any point of
+ * the bound for its end, one behind it included: the crossing was traced
+ * back over itself (a thread's side raised along the edge two of its
+ * patches share; ABC 0007 00071608).
+ */
+function heldOnBound(cx: MarchPair, x: X4, x1: X4): X4 | null {
+    let y: X4 | null = null;
+    for (let i = 0; i < 4; i++) {
+        const near = PARAM_EPS * width(cx, i), c = coord(x1, i);
+        for (const b of bounds(cx, i) ?? []) {
+            if (Math.abs(coord(x, i) - b) > near || Math.abs(c - b) > near) continue;
+            if (b === bounds(cx, i)![0] ? c < b : c > b) y = withCoord(y ?? x1, i, b);
+        }
+    }
+    return y;
+}
+
 /** Where the step from `x` to `x1` leaves a domain: that coordinate held at its bound. */
 function boundaryEnd(cx: MarchPair, x: X4, x1: X4, nearer = false): Node4 | 'nearer' | null {
     let best: { i: number; lam: number; bound: number } | null = null;
@@ -302,6 +323,19 @@ function leavesBack(cx: MarchPair, y: X4, p0: Vector3, i: number, bound: number)
     return bound === b[0] ? step < 0 : step > 0;
 }
 
+/**
+ * Whether the curve, followed on from `x` across the plane through the
+ * walk's start, runs beside the start and not through it: the next turn of
+ * a helix, whose pitch is less than a step (a push's cap crossing the crest
+ * of a thread of 57 turns was read as rings of one turn each; ABC 0007
+ * 00076995). `back` is from `x` to the start.
+ */
+function passesBeside(cx: MarchPair, x: X4, e: Ev, T: Vector3, back: Vector3, start: Vector3): boolean {
+    const dp = paramStep(e, T.clone().multiplyScalar(back.dot(T)));
+    const r = newton(cx, { u: x.u + dp[0], v: x.v + dp[1], s: x.s + dp[2], t: x.t + dp[3] }, { T, P0: start });
+    return !!r && r.res <= cx.tol && inDomains(cx, r.x, PARAM_EPS) && r.P.distanceTo(start) > Math.sqrt(cx.tol * cx.scale);
+}
+
 function walk(cx: MarchPair, seed: Node4, dir: 1 | -1, hMax = STEP_FRACTION * cx.scale): Walk {
     const nodes: Node4[] = [seed];
     let x: X4 = seed;
@@ -316,7 +350,7 @@ function walk(cx: MarchPair, seed: Node4, dir: 1 | -1, hMax = STEP_FRACTION * cx
         const P = nodes[nodes.length - 1].P;
         if (nodes.length >= 4) {
             const back = seed.P.clone().sub(P);
-            if (back.length() <= 1.5 * h && back.dot(T) > 0 && T.dot(Tstart) > 0) {
+            if (back.length() <= 1.5 * h && back.dot(T) > 0 && T.dot(Tstart) > 0 && !passesBeside(cx, x, e, T, back, seed.P)) {
                 // The start again, its wrapping parameters carried on from the last node.
                 const last = nodes[nodes.length - 1];
                 const carry = (i: number, a: number, b: number) => {
@@ -349,6 +383,8 @@ function walk(cx: MarchPair, seed: Node4, dir: 1 | -1, hMax = STEP_FRACTION * cx
             if (h < hMin) return { nodes, end: 'stalled' };
             continue;
         }
+        const held = heldOnBound(cx, x, r.x);
+        if (held) { r.x = held; e1 = evAt(cx, held); r.P = e1.PA.clone(); }
         if (!inDomains(cx, r.x, 0)) {
             const b0 = boundaryEnd(cx, x, r.x, h / 2 >= hMin), b = b0 && b0 !== 'nearer' && h / 2 >= hMin && b0.P.distanceTo(P) < hMin ? 'nearer' : b0; // an end where the walk stands: the step passed a stretch inside and out again (fuzz hunt fb9ff3ce53)
             if (b && b !== 'nearer') { nodes.push(b); return { nodes, end: 'boundary' }; }

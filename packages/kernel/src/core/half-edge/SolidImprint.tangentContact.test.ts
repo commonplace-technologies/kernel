@@ -18,7 +18,7 @@ import { classifyImprintedPieces, contactNearSurfaceEdges, imprintSolids, isPoin
 import { flatFacePrism } from './ExactCarve';
 import { flatFaceNormal } from './FaceRegion';
 import type { EdgeCurve, RationalBezierCubic } from './EdgeCurve';
-import type { FaceSurface } from './FaceSurface';
+import type { FaceSurface, NurbsSurfaceBicubicFaceSurface } from './FaceSurface';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { loadHostPatchImpl } from './HostPatchCore';
@@ -243,6 +243,20 @@ describe('contactNearSurfaceEdges — a curve marched near a tangency, off the r
     it('on the rim within tol: the strict reading\'s, not this one\'s', () => {
         const { a, merged, onto } = setup();
         expect(contactNearSurfaceEdges(offRim(0), { mesh: a, face: roundOf(a) }, onto, merged, TOL, BAND)).toBeNull();
+    });
+
+    it('on the rim within tol, both faces freeform: the rim itself', () => {
+        // ABC 0007 00071608: a push's ruled wall along the edge two patches
+        // of a thread's side share crossed each on its own chart, the two
+        // ends apart, and the seam between them had no partner.
+        const { a, merged, onto } = setup();
+        const round = roundOf(a), sides = onto.mesh.getFaceHalfEdges(onto.face);
+        round.surface = { kind: 'trimmed-patch', patch: round.surface as NurbsSurfaceBicubicFaceSurface, reversed: false };
+        onto.face.surface = { kind: 'ruled', railA: sides[0], railB: sides[2] };
+        const r = contactNearSurfaceEdges(offRim(0), { mesh: a, face: round }, onto, merged, TOL, BAND);
+        expect(r).toHaveLength(1);
+        expect(r![0].onto).toBe(onto);
+        for (const p of [r![0].curve.start, r![0].curve.end]) { expect(p.x).toBeCloseTo(X, 12); expect(p.y).toBeCloseTo(RIM_Y, 12); }
     });
 
     it('along a rim both faces have: nothing to cut, on the rim or off it within the band', () => {
