@@ -3,7 +3,8 @@
 // after a rigid motion (a rotation about a random axis, then a shift):
 // sound, and with one thing damaged first (a corner moved, an arc's center
 // moved, a curve's control point moved). The two reports must name the
-// same problems on the same faces and edges, with the same lengths.
+// same problems on the same faces and edges, with the same lengths, and
+// each position a message prints must be the first one carried by the motion.
 //
 // Why: most validator tests build a model square to the axes and damage
 // it along one axis, so a check that drops or mistakes one coordinate of a
@@ -89,16 +90,26 @@ function damage(mesh: HalfEdgeMesh, next: () => number, which: number): string {
     return `corner ${v.id}`;
 }
 
-const NUMBER = /(?<![\w.])-?\d+(?:\.\d+)?(?:e[-+]?\d+)?(?![\w.])/gi;
+const N = String.raw`-?\d+(?:\.\d+)?(?:e[-+]?\d+)?`;
+const NUMBER = new RegExp(String.raw`(?<![\w.])${N}(?![\w.])`, 'gi');
+/** A position as a message prints it: `(x, y, z)`. */
+const POINT = new RegExp(String.raw`\((${N}), (${N}), (${N})\)`, 'gi');
 
-/** A report as what is compared: each message with its numbers taken out, and the numbers. */
-function read(problems: string[]): Array<{ text: string; numbers: number[] }> {
+interface Read { text: string; numbers: number[]; points: Vector3[] }
+
+/** A report as what is compared: each message with its positions and numbers taken out, and those. */
+function read(problems: string[]): Read[] {
     return problems
-        .map((p) => ({ text: p.replace(NUMBER, '#'), numbers: (p.match(NUMBER) ?? []).map(Number) }))
+        .map((p) => {
+            const points = [...p.matchAll(POINT)].map((m) => new Vector3(Number(m[1]), Number(m[2]), Number(m[3])));
+            const rest = p.replace(POINT, '<point>');
+            return { text: rest.replace(NUMBER, '#'), numbers: (rest.match(NUMBER) ?? []).map(Number), points };
+        })
         .sort((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : 0));
 }
 
-function expectSameReport(before: string[], after: string[], what: string): void {
+/** The same problems; the same lengths; and each position printed, carried by the motion. */
+function expectSameReport(before: string[], after: string[], moved: Matrix4, what: string): void {
     const a = read(before);
     const b = read(after);
     expect(b.map((x) => x.text), what).toEqual(a.map((x) => x.text));
@@ -107,10 +118,24 @@ function expectSameReport(before: string[], after: string[], what: string): void
             const x = a[i].numbers[k];
             const y = b[i].numbers[k];
             // A printed length or cosine: the same to the digits printed, and a little for the motion's rounding.
-            expect(Math.abs(x - y), `${what}: ${before[i]}`).toBeLessThanOrEqual(1e-3 * Math.max(Math.abs(x), Math.abs(y)) + 1e-9);
+            expect(Math.abs(x - y), `${what}: ${a[i].text}`).toBeLessThanOrEqual(1e-3 * Math.max(Math.abs(x), Math.abs(y)) + 1e-9);
+        }
+        for (let k = 0; k < a[i].points.length; k++) {
+            // Printed to three places, before and after: a few thousandths, and the shift's size in rounding.
+            expect(a[i].points[k].clone().applyMatrix4(moved).distanceTo(b[i].points[k]), `${what}: ${a[i].text}`).toBeLessThanOrEqual(5e-3);
         }
     }
 }
+
+describe('reading a report for comparison', () => {
+    it('carries a printed position by the motion and compares a printed length as it is', () => {
+        const shift = new Matrix4().makeTranslation(10, 0, 0);
+        const before = ['Face f: loop leaves near (1.000, 2.000, 3.000) (gap 0.5)'];
+        expectSameReport(before, ['Face f: loop leaves near (11.000, 2.000, 3.000) (gap 0.5)'], shift, 'shifted');
+        expect(() => expectSameReport(before, before, shift, 'position not moved')).toThrow();
+        expect(() => expectSameReport(before, ['Face f: loop leaves near (11.000, 2.000, 3.000) (gap 0.6)'], shift, 'another gap')).toThrow();
+    });
+});
 
 describe(`MeshValidator: the report is the same wherever the model sits (release ${LATEST} models)`, () => {
     it('reads every scenario of the latest release', () => {
@@ -131,8 +156,8 @@ describe(`MeshValidator: the report is the same wherever the model sits (release
                 const mesh = load(file);
                 const what = `${damage(mesh, next, k)} moved (case ${k})`;
                 const before = validateMesh(mesh);
-                const after = validateMesh(cloneHalfEdgeWithMatrix(mesh, motion(next)));
-                expectSameReport(before, after, what);
+                const moved = motion(next);
+                expectSameReport(before, validateMesh(cloneHalfEdgeWithMatrix(mesh, moved)), moved, what);
             }
         });
     }
