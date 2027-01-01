@@ -11,6 +11,8 @@ import { buildMonogonSolid } from './DevelopedArcTrim.testutil';
 import { addCuboidShell } from './CuboidBuilder';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { flatFaceNormal } from './FaceRegion';
+import { freeformSweep } from './FreeformShift';
+import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { straightWallDirection } from './StraightWallDirection';
 
 beforeAll(async () => { await loadKernel(); });
@@ -44,5 +46,30 @@ describe('straightWallDirection', () => {
         const box = new HalfEdgeMesh();
         addCuboidShell(box, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         expect(straightWallDirection(box, top(box), UP)).toBeNull();
+    });
+});
+
+describe('freeformSweep', () => {
+    it('sweeps a post\'s freeform top straight down the post, from a direction that leans off it', () => {
+        const mesh = post(), face = top(mesh);
+        // The flat top as a bicubic NURBS patch, trimmed to the same circle.
+        const at = (i: number) => -3 + 2 * i;
+        face.surface = {
+            kind: 'trimmed-patch', reversed: false,
+            patch: {
+                kind: 'nurbs-surface-bicubic',
+                surface: {
+                    degreeU: 3, degreeV: 3, uCount: 4, vCount: 4,
+                    controls: Array.from({ length: 16 }, (_, k) => new Vector3(at(k >> 2), at(k & 3), 3)),
+                    weights: new Array(16).fill(1), knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
+                },
+            } as Extract<Face['surface'], { kind: 'trimmed-patch' }>['patch'],
+        };
+        const sweep = freeformSweep(mesh, face, leaning(0.02).multiplyScalar(-0.5))!;
+        expect(validateMesh(sweep)).toEqual([]);
+        expect(Math.abs(computeSignedVolume(sweep))).toBeCloseTo(Math.PI * 4 * 0.5, 6);
+        const box = sweep.boundingBox()!;
+        expect(box.min.distanceTo(new Vector3(-2, -2, 2.5))).toBeLessThan(1e-6);
+        expect(box.max.distanceTo(new Vector3(2, 2, 3))).toBeLessThan(1e-6);
     });
 });

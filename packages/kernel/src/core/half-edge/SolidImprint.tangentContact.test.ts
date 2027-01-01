@@ -217,9 +217,10 @@ describe('contactNearSurfaceEdges — a curve marched near a tangency, off the r
         ...brokenRimContact(zm0, zm1), certified: true, tangent: false,
         point: (s) => new Vector3(X - off, RIM_Y, zm0 + s * (zm1 - zm0)),
     });
-    const setup = () => {
+    /** `short`: how far the box ends inside the rim, as a share of its length (past it where negative). */
+    const setup = (short = 0.1) => {
         const a = roundedBlock();
-        const b = box(new Vector3(X - 0.02, 0.01, Z0 + 0.1 * (Z1 - Z0)), new Vector3(X, RIM_Y + 0.01, Z0 + 0.9 * (Z1 - Z0)));
+        const b = box(new Vector3(X - 0.02, 0.01, Z0 + short * (Z1 - Z0)), new Vector3(X, RIM_Y + 0.01, Z1 - short * (Z1 - Z0)));
         return { a, b, merged: new Map([...a.faces, ...b.faces]), onto: { mesh: b, face: endFace(b) } };
     };
     const BAND = 1e-4;
@@ -245,14 +246,21 @@ describe('contactNearSurfaceEdges — a curve marched near a tangency, off the r
         expect(contactNearSurfaceEdges(offRim(0), { mesh: a, face: roundOf(a) }, onto, merged, TOL, BAND)).toBeNull();
     });
 
-    it('on the rim within tol, both faces freeform: the rim itself', () => {
+    it.each([true, false])('on the rim within tol, both faces freeform (a trimmed patch: %s): the rim itself', (trimmed) => {
         // ABC 0007 00071608: a push's ruled wall along the edge two patches
         // of a thread's side share crossed each on its own chart, the two
         // ends apart, and the seam between them had no partner.
-        const { a, merged, onto } = setup();
-        const round = roundOf(a), sides = onto.mesh.getFaceHalfEdges(onto.face);
-        round.surface = { kind: 'trimmed-patch', patch: round.surface as NurbsSurfaceBicubicFaceSurface, reversed: false };
-        onto.face.surface = { kind: 'ruled', railA: sides[0], railB: sides[2] };
+        const { a, merged, onto } = setup(-0.1);
+        const round = roundOf(a), y0 = 0.01, y1 = RIM_Y + 0.01, k = (RIM_Y - y0) / (y1 - y0);
+        // The box's side as a ruled wall, its rails bowed off x = X but at their ends and the rim: x − X = bow·t(t − k)(t − 1).
+        const rails = onto.mesh.getFaceHalfEdges(onto.face).filter((h) => h.vertex.position.z === h.twin!.vertex.position.z);
+        for (const h of rails) {
+            const up = h.vertex.position.y > h.twin!.vertex.position.y, z = h.vertex.position.z;
+            const controls = [0, k / 3, (k - 1) / 3, 0].map((c, i) => new Vector3(X + 0.02 * c, y0 + (y1 - y0) * i / 3, z));
+            h.curve = h.twin!.curve = bez(up ? controls : controls.reverse(), [1, 1, 1, 1]);
+        }
+        if (trimmed) round.surface = { kind: 'trimmed-patch', patch: round.surface as NurbsSurfaceBicubicFaceSurface, reversed: false };
+        onto.face.surface = { kind: 'ruled', railA: rails[0], railB: rails[1] };
         const r = contactNearSurfaceEdges(offRim(0), { mesh: a, face: round }, onto, merged, TOL, BAND);
         expect(r).toHaveLength(1);
         expect(r![0].onto).toBe(onto);

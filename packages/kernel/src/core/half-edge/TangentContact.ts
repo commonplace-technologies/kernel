@@ -14,6 +14,8 @@ import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { projectToSurface } from '../math/CurveSurfaceSolve';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { isShiftableFreeform } from './FreeformShift';
+import { isFlatFace } from './FlatFace';
 import { edgeHolds } from './ImprintTubes';
 import { paddedCurveBox } from './FaceBounds';
 import { segDistance } from '../math/CurveExtent';
@@ -223,7 +225,7 @@ export function contactNearSurfaceEdges(
     if (onA && onB) return [];
     // A curve along edges within `tol` is the solve's own to place, but on two freeform faces: a push's wall along
     // the edge two patches share crosses each on a chart of its own, and the two end apart (ABC 0007 00071608).
-    const freeform = [A, B].every(({ face }) => face.surface.kind === 'trimmed-patch' || face.surface.kind === 'ruled');
+    const freeform = [A, B].every(({ mesh, face }) => isShiftableFreeform(face) || (face.surface.kind === 'ruled' && !isFlatFace(mesh, face)));
     if (!freeform && (carrierEdges(fc, A, tol, cache) || carrierEdges(fc, B, tol, cache))) return null;
     const [from, onto, edges] = onA ? [A, B, onA] : onB ? [B, A, onB] : [null, null, null];
     if (!from || !onto || !edges) return null;
