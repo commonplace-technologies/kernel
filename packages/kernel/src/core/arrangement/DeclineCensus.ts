@@ -135,7 +135,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
-    'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 46,
+    'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 47, // one more, not routed: `outlineFace`, when an outline runs on two faces (#1705)
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 18, // one fewer since the curved walls are asked after the bent quads (https://github.com/commonplace-technologies/kernel/pull/1638)
     // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
     'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 56,
