@@ -58,4 +58,13 @@ describe('mutation summary', () => {
         expect(failed.status).toBe(1);
         expect(failed.stderr).toContain('60% of faults noticed, below its baseline 75%');
     });
+
+    it('fails the check when a listed target has no baseline entry', () => {
+        const dir = reports(...TARGETS.map((file) => result(file, 6)));
+        const partial = baseline(dir, Object.fromEntries(TARGETS.slice(1).map((file) => [file, 0.6])));
+        const failed = run(dir, '--check', '--baseline', partial);
+        expect(failed.status).toBe(1);
+        expect(failed.stderr).toContain(`${TARGETS[0]}: no baseline entry`);
+        expect(run(dir, '--check', '--any', '--baseline', partial).status).toBe(0);
+    });
 });

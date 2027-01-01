@@ -9,6 +9,7 @@
 // over the files listed in targets.json beside this script.
 //
 //   node scripts/mutation/run.mjs <file> --list [--count 40] [--seed 1]   # the sample, nothing run
+//   node scripts/mutation/run.mjs <file> --lines 104,672 --tests <file>,<file>   # the sites on those lines
 //   node scripts/mutation/run.mjs <file> [--count 40] [--seed 1] [--out <dir>]
 //                                        [--tests <file>,<file>] [--max-tests 25] [--workers 2]
 //
@@ -174,12 +175,20 @@ function visit(node) {
 }
 visit(tree);
 
-const pool = [...sites];
-const sample = [];
-while (sample.length < count && pool.length > 0) sample.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
-
 const lineOf = (site) => tree.getLineAndCharacterOfPosition(site.start).line + 1;
 const wasOf = (site) => source.slice(site.start, Math.min(site.end, site.start + 80)).replace(/\s+/g, ' ');
+
+// `--lines 104,672`: every site on those lines, in place of a drawn
+// sample (a survivor tried again, against other tests).
+const lines = option('--lines');
+const pool = [...sites];
+const sample = [];
+if (lines) {
+    const wanted = new Set(lines.split(',').map(Number));
+    sample.push(...sites.filter((site) => wanted.has(lineOf(site))));
+} else {
+    while (sample.length < count && pool.length > 0) sample.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+}
 
 // `--list`: the sample as JSON, and nothing run.
 if (listOnly) {

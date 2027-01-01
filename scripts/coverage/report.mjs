@@ -80,10 +80,13 @@ if (reports.length === 0) {
     process.exit(2);
 }
 const merged = new Map();
+const emptyShards = [];
 for (const report of reports) {
+    let statements = 0;
     for (const [recorded, cov] of Object.entries(JSON.parse(readFileSync(report, 'utf8')))) {
         const file = repoPath(recorded);
         if (!file || !counted(file)) continue;
+        statements += Object.keys(cov.s).length;
         const into = merged.get(file);
         if (!into) {
             merged.set(file, cov);
@@ -96,6 +99,7 @@ for (const report of reports) {
             into.b[k] = have.map((n, i) => n + (cov.b[k][i] ?? 0));
         }
     }
+    if (statements === 0) emptyShards.push(report);
 }
 
 // --- count ------------------------------------------------------------------
@@ -129,10 +133,12 @@ for (const [file, cov] of [...merged].sort(([a], [b]) => a.localeCompare(b))) {
     files.push(row);
 }
 
-// Shard reports with no source file in them are a broken run (the include
-// pattern, the paths), not a suite that runs everything.
-if (files.length === 0 || files.every((r) => r.statements === 0)) {
-    console.error(`the ${reports.length} shard reports under ${inDir} hold no statement of packages/*/src: nothing to report`);
+// A shard report with no source statement in it is a broken run (the include
+// pattern, the paths, a shard that died), not a suite that runs everything:
+// the other shards would hide it, and every count would read as a fall.
+if (emptyShards.length > 0) {
+    console.error(`${emptyShards.length} of the ${reports.length} shard reports under ${inDir} hold no statement of packages/*/src: nothing to report`);
+    for (const report of emptyShards) console.error(`  ${report}`);
     process.exit(2);
 }
 

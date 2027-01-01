@@ -17,8 +17,9 @@
 // The baseline (baseline.json beside this script) holds, per file, the
 // share of planted faults noticed. A sample is a few dozen faults, and it
 // is a different sample once the file changes, so a share may fall by
-// ten points before `--check` fails. A file with no baseline entry is
-// reported and not checked.
+// ten points before `--check` fails. A listed file with no entry in the
+// baseline fails `--check` too (`--any` lifts it), so a new target cannot
+// go unheld; a file off the list with no entry is reported and not checked.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,7 +97,10 @@ const failures = missing.map((file) => `${file}: no result (its run failed, or p
 if (baseline) {
     for (const r of reports) {
         const held = baseline[r.file];
-        if (held === undefined) continue;
+        if (held === undefined) {
+            if (listed.includes(r.file) && !flag('--any')) failures.push(`${r.file}: no baseline entry (run with --write to set one)`);
+            continue;
+        }
         if (share(r) < held - SLACK) failures.push(`${r.file}: ${pct(share(r))} of faults noticed, below its baseline ${pct(held)} by more than ${pct(SLACK)}`);
     }
 }

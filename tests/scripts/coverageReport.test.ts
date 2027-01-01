@@ -71,6 +71,11 @@ describe('coverage report', () => {
         expect(run(shards({ [TEST]: unrun() })).status).toBe(2);
     });
 
+    it('refuses one empty shard report beside a full one', () => {
+        expect(run(shards({ [A]: record([1, 1, 1, 1], [1, 1], [1, 1]) }, {})).status).toBe(2);
+        expect(run(shards({ [A]: record([1, 1, 1, 1], [1, 1], [1, 1]) }, { [TEST]: unrun() })).status).toBe(2);
+    });
+
     it('passes the check inside the slack, fails past it', () => {
         const dir = shards({ [A]: record([1, 0, 0, 0], [1, 0], [1, 0]) });
         const held = { statementsNeverRun: 0, functionsNeverCalled: 0, branchesNeverTaken: 0, throwsNeverRun: 0, filesNeverRun: [] };
