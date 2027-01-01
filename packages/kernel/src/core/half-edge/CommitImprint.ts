@@ -790,10 +790,10 @@ function joinFacesLyingOnSolidFaces(
     const near = (a: Vertex, b: Vertex): boolean => cornersMeet(a, b, tol);
     let candidates: ((loop: readonly HalfEdge[]) => Face[]) | null = null;
     let shells = shellLabels(mesh);
-    let [faces, coincident]: [readonly Face[], Set<string> | null] = [on, null];
+    let [faces, coincident, met]: [readonly Face[], Set<string> | null, Face[]] = [on, null, []];
     // A join can put two shells in one, so the faces, and those with a copy in that shell, are read again
     // with the shells as they are then until a pass joins nothing (a circle round fins: tool soak seed 33).
-    for (let joined = true; joined;) {
+    for (let joined = true; joined; faces = [...faces, ...facesWithCopyInShell(mesh, met, tol)], met = []) {
         joined = false;
         for (const p of faces) {
             if (mesh.faces.get(p.id) !== p || p.innerLoops.length > 0 || closed(p)) continue;
@@ -854,7 +854,7 @@ function joinFacesLyingOnSolidFaces(
                 done.add(p.id);
                 done.add(o.id);
                 removed++;
-                [joined, faces, shells, candidates, coincident] = [true, [...faces, ...facesWithCopyInShell(mesh, [o], tol)], shellLabels(mesh), null, null];
+                [joined, met, shells, candidates, coincident] = [true, [...met, p, o], shellLabels(mesh), null, null];
                 break;
             }
         }

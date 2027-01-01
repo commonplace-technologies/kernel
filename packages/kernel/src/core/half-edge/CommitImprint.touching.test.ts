@@ -13,9 +13,11 @@ import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { activeMesh } from '../verbs/VerbCore';
 import { drawArc } from '../verbs/arcVerb';
 import { drawPolyline } from '../verbs/lineVerb';
+import { Vector3 } from '../math/linear';
 import twoWalls from './CommitImprint.touching.fixture.json';
 import { HalfEdgeMesh, type HalfEdgeMeshJSON } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
+import { wireLiesIn } from './StraightCopy';
 
 type P = [number, number, number];
 
@@ -50,5 +52,17 @@ describe('the imprint beside solids that touch', () => {
         const mesh = activeMesh(ctx);
         expect(mesh.faces.size).toBe(faces + 1);
         expect(validateMesh(mesh, '+1')).toEqual([]);
+    });
+
+    it('takes a free wire to lie in a plane only where all of its curve does', async () => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        for (const through of [[0, 1, 0], [10, 0, 1]] as P[]) {
+            expect((await drawArc(ctx, { start: [through[0] - 1, 0, 0], through, end: [through[0] + 1, 0, 0] })).ok).toBe(true);
+        }
+        const mesh = activeMesh(ctx);
+        const ground = { n: new Vector3(0, 0, 1), d: 0 };
+        const wires = [...mesh.halfEdges.values()];
+        expect(wires).toHaveLength(4);
+        for (const h of wires) expect(wireLiesIn(mesh, h, [], ground, 1e-6)).toBe(h.vertex.position.x < 5);
     });
 });
