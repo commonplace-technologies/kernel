@@ -700,8 +700,6 @@ export function paperPdf(model: PaperModelImpl, title?: string): string {
     return pagesPDF(model.pages, title);
 }
 
-
-
 /**
  * Round a corner. With `edgeId`, the edge between two flat faces of a solid;
  * with `firstEdgeId` and `secondEdgeId`, the corner two straight edges make.
@@ -759,6 +757,7 @@ export type VerbError<C extends string = string> = VerbErrorImpl<C>;
 // --- Refusals and canRun (`kernelCanRun.ts`) ----------
 
 import { drawArcAboutCenter, drawArcEitherShape, invalidOperands, type RefusalCode } from './kernelCanRun';
+import { say, sentences } from './messages/say';
 export { canRun, refusalCodes, type CanRunOperands, type CanRunResult, type KernelVerbName, type RefusalCode } from './kernelCanRun';
 
 /**
@@ -789,7 +788,6 @@ export const MeshHistory = MeshHistoryImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export type MeshHistory = MeshHistoryImpl;
-
 
 /**
  * Turn the postcondition gate on or off. On, a step that leaves a new
@@ -866,19 +864,21 @@ export function validate(model: Model, options: {
     /** `'-1'` checks a void, wound inward; `'+1'` (the default) a solid, facing outward. */
     readonly sign?: '+1' | '-1';
 } = {}): {
-    /** Whether the mesh passed every check. */
+    /** Whether every check ran and the mesh passed it. */
     readonly ok: boolean;
     /** What the checks found; empty when `ok`. */
     readonly problems: readonly ValidationProblem[];
+    /** The checks that did not run because they had not loaded, a sentence each; none after `loadKernel()`. */
+    readonly unchecked: readonly string[];
 } {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
-    // A mesh the verbs give out has been through the orientation pass: a closed solid is checked
-    // as facing outward unless the caller says it is a void (wound outward too; the Context signs it).
-    const problems = validateMesh(meshOf(model), options.sign ?? '+1', { expectClosed: options.expectClosed }).map((message): ValidationProblem => {
+    // Verbs orient what they give out: a closed solid is checked as facing outward unless the caller says it is a void.
+    const unchecked: string[] = [], onNotChecked = (rule: 32 | 36) => { unchecked.push(sentences(say('validate.unchecked', { rule: String(rule) }))); };
+    const problems = validateMesh(meshOf(model), options.sign ?? '+1', { expectClosed: options.expectClosed, onNotChecked }).map((message): ValidationProblem => {
         const m = /^(Vertex|HalfEdge|Face) ([^\s:]+):/.exec(message);
         return m ? { entity: { kind: KINDS[m[1] as keyof typeof KINDS], id: m[2] }, message } : { message };
     });
-    return { ok: problems.length === 0, problems };
+    return { ok: problems.length === 0 && unchecked.length === 0, problems, unchecked };
 }
 
 /**

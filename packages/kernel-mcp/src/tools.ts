@@ -438,7 +438,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 if (!mass) return errorResult('The measuring module is still loading; try again.', { code: 'failed' });
                 const check = validate(found, { expectClosed: mass.closed });
                 return okResult(`Model "${model}": ${mass.closed ? `closed solid, volume ${round(mass.volume)}` : 'open (a sheet or wires)'}, `
-                    + `${check.ok ? 'valid' : `${check.problems.length} validator problem(s)`}.`, {
+                    + `${check.ok ? 'valid' : check.problems.length ? `${check.problems.length} validator problem(s)` : 'not fully checked yet'}.`, {
                     closed: mass.closed,
                     volume: mass.closed ? round(mass.volume) : null,
                     area: round(mass.area),
@@ -447,6 +447,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                     bounds: boundsOf(found),
                     valid: check.ok,
                     problems: check.problems.slice(0, 10).map((p) => p.message),
+                    unchecked: check.unchecked,
                     units: scene.units,
                 });
             },

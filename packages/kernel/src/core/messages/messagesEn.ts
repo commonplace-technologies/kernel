@@ -146,6 +146,11 @@ export const MESSAGES_EN = {
         note: 'A notice (codes imprint.failed and imprint.not-cut). verb: the verb\'s name, such as Loft.',
         params: { verb: 'text' },
     },
+    'validate.unchecked': {
+        message: '.input {$rule :string} .match $rule 32 {{Pinched faces were not checked because that check had not loaded. Await loadKernel(), then call validate() again.}} * {{Faces lying on each other in one shell were not checked because that check had not loaded. Await loadKernel(), then call validate() again.}}',
+        note: 'validate() lists it under unchecked. rule: 32 (a face whose loop passes through a corner twice) or 36 (coincident faces).',
+        params: { rule: 'text' },
+    },
     'postcondition-skipped': {
         message: '.input {$reason :string} .match $reason vertex-cap {{The model is too large to check after each edit, so this edit was not checked.}} * {{Checking the model after each edit takes too long at its size, so this edit was not checked.}}',
         note: 'A warning: the edit stands but was not checked. reason: vertex-cap (too many corners) or cost-budget (too slow).',
