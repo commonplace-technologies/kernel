@@ -16,6 +16,13 @@
 # go to the job summary. It becomes a gate (drop the step's continue-on-error)
 # once the frame buckets the hunt still finds run clean for a few nights.
 #
+# Another report-only job is the second judge (`npm run fuzz:verbs:judge`,
+# tests/core/tests/fuzz/verb-soak/secondJudge.ts): every Boolean of 1,000
+# random verb sequences judged by point membership (random points
+# classified against both operands and the result by winding number) and
+# by inclusion–exclusion between its volumes. It becomes a gate once it
+# runs clean for a few nights.
+#
 # A third job, also report-only for now, is the last-bit check
 # (`npm run test:last-bit`, docs/PORTABILITY.md): the integration and
 # Boolean suites run with every result of the kernel's own sine, cosine,
@@ -140,6 +147,48 @@ jobs:
         with:
           name: fuzz-verb-frames-log
           path: fuzz-verb-frames.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  verb-judge:
+    # Report-only: see the header.
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Second judge (1,000 sequences, seed = run number)
+        continue-on-error: true
+        env:
+          FUZZ_VERB_SOAK: '1000'
+          FUZZ_VERB_SEED: ${{ github.run_number }}
+        run: npm run fuzz:verbs:judge 2>&1 | tee fuzz-verb-judge.log; exit "${PIPESTATUS[0]}"
+
+      - name: Summarize the judge's classes
+        if: always()
+        run: |
+          {
+            echo "## Second judge (report-only), seed ${{ github.run_number }}"
+            if grep -q '^FUZZ_CLASS' fuzz-verb-judge.log 2>/dev/null; then
+              echo; echo '```'; grep '^FUZZ_CLASS' fuzz-verb-judge.log | cut -c1-2000; echo '```'
+            else
+              echo; echo 'No judge class found.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-verb-judge-log
+          path: fuzz-verb-judge.log
           retention-days: 30
           if-no-files-found: ignore
 

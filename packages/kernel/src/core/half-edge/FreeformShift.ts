@@ -31,6 +31,7 @@ import { setEdgeTolerance, setVertexTolerance } from './ToleranceOps';
 import { flatFaceNormal } from './FaceRegion';
 import { densifiedLoop } from './FaceRegionLoop';
 import { newellNormal } from './ShortCurvedLoop';
+import { straightWallDirection } from './StraightWallDirection';
 import { sweepsOverItself } from './SweptOverItself';
 import { toleranceContext } from '../ToleranceContext';
 import { collectVertexRing } from './VertexRing';
@@ -126,7 +127,10 @@ function translatedSurface(surface: FaceSurface, by: Vector3): FaceSurface | nul
 }
 
 /**
- * The unit direction `face` shifts along, read from `dir`: put into the
+ * The unit direction `face` shifts along, read from `dir`: the one way the
+ * curved walls round it run, where most of them do and it is near `dir`
+ * ({@link straightWallDirection}: a thread's side goes along the screw's
+ * axis); then put into the
  * plane of each flat neighbor it misses by less than
  * {@link SHIFT_WALL_PLANE_ANGLE} (onto the line two such planes share), so
  * a wall the face meets along that neighbor is swept in its plane and the
@@ -134,7 +138,8 @@ function translatedSurface(surface: FaceSurface, by: Vector3): FaceSurface | nul
  * @internal
  */
 export function shiftDirection(mesh: HalfEdgeMesh, face: Face, dir: Vector3): Vector3 {
-    const out = dir.clone().normalize();
+    const facing = dir.clone().normalize();
+    const out = straightWallDirection(mesh, face, facing) ?? facing;
     const planes: Vector3[] = [];
     for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
         const wall = h.twin?.face;

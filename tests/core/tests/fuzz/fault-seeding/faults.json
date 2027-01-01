@@ -1,0 +1,404 @@
+{
+ "faults": [
+  {
+   "id": "keep-union-on-opposite",
+   "area": "boolean-select",
+   "file": "packages/kernel/src/core/bsp/Recombine.ts",
+   "find": "case 'union': return side === 'out' || (side === 'on' && sameFacing);",
+   "replace": "case 'union': return side === 'out' || side === 'on';",
+   "what": "A union keeps a piece of A that lies on B facing the other way (two solids face to face keep the wall between them)."
+  },
+  {
+   "id": "keep-difference-on-same",
+   "area": "boolean-select",
+   "file": "packages/kernel/src/core/bsp/Recombine.ts",
+   "find": "case 'difference': return side === 'out' || (side === 'on' && !sameFacing);",
+   "replace": "case 'difference': return side === 'out' || (side === 'on' && sameFacing);",
+   "what": "A difference keeps A's pieces on B facing the same way instead of the other way."
+  },
+  {
+   "id": "keep-intersection-drop-on",
+   "area": "boolean-select",
+   "file": "packages/kernel/src/core/bsp/Recombine.ts",
+   "find": "case 'intersection': return side === 'in' || (side === 'on' && sameFacing);",
+   "replace": "case 'intersection': return side === 'in';",
+   "what": "An intersection drops A's pieces that lie on B (a shared face of the result goes missing)."
+  },
+  {
+   "id": "keep-b-on-union",
+   "area": "boolean-select",
+   "file": "packages/kernel/src/core/bsp/Recombine.ts",
+   "find": "        if (side === 'on') return false;\n        return op === 'union' ? side === 'out' : side === 'in';",
+   "replace": "        if (side === 'on') return op === 'union';\n        return op === 'union' ? side === 'out' : side === 'in';",
+   "what": "A union keeps B's pieces that lie on A as well as A's (a shared face kept twice)."
+  },
+  {
+   "id": "keep-b-difference-out",
+   "area": "boolean-select",
+   "file": "packages/kernel/src/core/bsp/Recombine.ts",
+   "find": "        return op === 'union' ? side === 'out' : side === 'in';",
+   "replace": "        return op === 'union' || op === 'difference' ? side === 'out' : side === 'in';",
+   "what": "A difference keeps the part of the cutter outside A instead of the part inside it."
+  },
+  {
+   "id": "region-rep-out",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/SolidImprint.ts",
+   "find": "rep = { face: f, side: loose && regionReadsOn(region, (g) => classifyPiece(own, other, g, classify), c.side) ? 'on' : c.side, point: s.point };",
+   "replace": "rep = { face: f, side: loose && regionReadsOn(region, (g) => classifyPiece(own, other, g, classify), c.side) ? 'on' : region.length > 5 ? 'out' : c.side, point: s.point };",
+   "what": "A region of more than five faces is read as outside the other solid without asking (a shortcut for big regions)."
+  },
+  {
+   "id": "region-rep-flip",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/SolidImprint.ts",
+   "find": "        for (const f of region) byFace.set(f, { face: f, side: rep.side, point: rep.point });",
+   "replace": "        for (const f of region) byFace.set(f, { face: f, side: region.length > 5 && rep.side === 'in' ? 'out' : rep.side, point: rep.point });",
+   "what": "A region of more than five faces inside the other solid is recorded as outside it."
+  },
+  {
+   "id": "piece-side-loose",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/SolidImprint.ts",
+   "find": "    if (c.side !== 'on' && !loose) return { face, side: c.side, point: s.point };",
+   "replace": "    if (c.side !== 'on' && !loose) return { face, side: c.side === 'in' && own.faces.size > 12 ? 'out' : c.side, point: s.point };",
+   "what": "On an operand of more than twelve faces, a lone piece inside the other solid is read as outside it."
+  },
+  {
+   "id": "classifier-box-in",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/ExactSolidClassify.ts",
+   "find": "        if (!inBox(box, point, tol)) return { kind: 'classified', side: 'out', rays: 0, direction: null, crossings: 0 };",
+   "replace": "        if (!inBox(box, point, -tol * 1e5)) return { kind: 'classified', side: 'out', rays: 0, direction: null, crossings: 0 };",
+   "what": "The point classifier's quick box test rejects points within a band (1e5 tolerances) inside the solid's box as outside."
+  },
+  {
+   "id": "classifier-parity",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/ExactSolidClassify.ts",
+   "find": "                return { kind: 'classified', side: n % 2 === 1 ? 'in' : 'out', rays: i + 1, direction: dir, crossings: n };",
+   "replace": "                return { kind: 'classified', side: n % 2 === 1 || n === 2 ? 'in' : 'out', rays: i + 1, direction: dir, crossings: n };",
+   "what": "The ray test counts a ray that crosses the surface exactly twice as inside."
+  },
+  {
+   "id": "classifier-on-out",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/ExactSolidClassify.ts",
+   "find": "                return { kind: 'classified', side: 'on', rays: 0, direction: null, crossings: 0 };\n            }\n            for (let i = 0; i < dirs.length; i++) {",
+   "replace": "                return { kind: 'classified', side: 'out', rays: 0, direction: null, crossings: 0 };\n            }\n            for (let i = 0; i < dirs.length; i++) {",
+   "what": "A point on the other solid's surface is read as outside it."
+  },
+  {
+   "id": "sew-skip-turn",
+   "area": "boolean-sew",
+   "file": "packages/kernel/src/core/bsp/ExactBoolean.ts",
+   "find": "        const why = turnInsideOut(cb);\n        if (why) return refused",
+   "replace": "        const why = cb.faces.size > 20 ? null : turnInsideOut(cb);\n        if (why) return refused",
+   "what": "A difference forgets to turn a cutter of more than twenty faces inside out."
+  },
+  {
+   "id": "sew-no-snap",
+   "area": "boolean-sew",
+   "file": "packages/kernel/src/core/bsp/ExactBoolean.ts",
+   "find": "                if (gap > activeWeldTolerance()) continue;\n                vb.position.copy(va.position);",
+   "replace": "                if (gap > activeWeldTolerance()) continue;",
+   "what": "Where two solids touch along a seam, B's seam ends are no longer moved onto A's."
+  },
+  {
+   "id": "move-arc-center",
+   "area": "move",
+   "file": "packages/kernel/src/core/scene/bakeRigidTransform.ts",
+   "find": "        if (isArc(curve)) {\n            curve.center.applyMatrix4(matrix);",
+   "replace": "        if (isArc(curve)) {",
+   "what": "A move leaves each arc's center where it was."
+  },
+  {
+   "id": "move-arc-normal",
+   "area": "move",
+   "file": "packages/kernel/src/core/scene/bakeRigidTransform.ts",
+   "find": "            curve.center.applyMatrix4(matrix);\n            curve.normal.applyQuaternion(rotation).normalize();\n            curve.refAxis.applyQuaternion(rotation).normalize();\n            const basis = normalizeArcBasis(curve);",
+   "replace": "            curve.center.applyMatrix4(matrix);\n            curve.refAxis.applyQuaternion(rotation).normalize();\n            const basis = normalizeArcBasis(curve);",
+   "what": "A move turns each arc's start direction but not its axis."
+  },
+  {
+   "id": "move-recognized",
+   "area": "move",
+   "file": "packages/kernel/src/core/scene/bakeRigidTransform.ts",
+   "find": "        if (face.recognized) face.recognized = transformRecognized(face.recognized, matrix) ?? undefined;",
+   "replace": "",
+   "what": "A move leaves a face's cached cylinder or cone where it was."
+  },
+  {
+   "id": "move-allows-scale",
+   "area": "move",
+   "file": "packages/kernel/src/core/scene/bakeRigidTransform.ts",
+   "find": "    if (Math.abs(c0.length() - 1) > TOL || Math.abs(c1.length() - 1) > TOL || Math.abs(c2.length() - 1) > TOL) {",
+   "replace": "    if (Math.abs(c0.length() - 1) > 2 || Math.abs(c1.length() - 1) > 2 || Math.abs(c2.length() - 1) > 2) {",
+   "what": "Move takes a scale up to three times as rigid."
+  },
+  {
+   "id": "move-vertex-twice",
+   "area": "move",
+   "file": "packages/kernel/src/core/scene/bakeRigidTransform.ts",
+   "find": "    for (const v of mesh.vertices.values()) v.position.applyMatrix4(matrix);",
+   "replace": "    for (const v of mesh.vertices.values()) { v.position.applyMatrix4(matrix); if (v.position.z > 2) v.position.z += 1e-4; }",
+   "what": "A move lifts every vertex above z = 2 by a further 1e-4."
+  },
+  {
+   "id": "prism-taller",
+   "area": "create",
+   "file": "packages/kernel/src/core/half-edge/CuboidBuilder.ts",
+   "find": "        : [corners[0], ...corners.slice(1).reverse()];\n    const absDistance = Math.abs(extrusionDistance);",
+   "replace": "        : [corners[0], ...corners.slice(1).reverse()];\n    const absDistance = Math.abs(extrusionDistance) * 1.01;",
+   "what": "A box is drawn 1% taller than asked."
+  },
+  {
+   "id": "revolve-angle",
+   "area": "create",
+   "file": "packages/kernel/src/core/half-edge/RevolveCompose.ts",
+   "find": "    const radians = clamped >= MAX_DEGREES ? 2 * Math.PI : (clamped * Math.PI) / 180;",
+   "replace": "    const radians = clamped >= MAX_DEGREES ? 2 * Math.PI : (clamped * Math.PI) / 179;",
+   "what": "A revolve of less than a full turn sweeps 0.56% further than asked."
+  },
+  {
+   "id": "mirror-offset",
+   "area": "mirror",
+   "file": "packages/kernel/src/core/verbs/mirrorVerb.ts",
+   "find": "        -2 * x * z, -2 * y * z, 1 - 2 * z * z, 2 * d * z,",
+   "replace": "        -2 * x * z, -2 * y * z, 1 - 2 * z * z, 2 * d * z + 1e-3,",
+   "what": "A mirror's plane sits 5e-4 off the plane asked for along z."
+  },
+  {
+   "id": "volume-inner-loops",
+   "area": "measure",
+   "file": "packages/kernel/src/core/half-edge/MeshValidator.ts",
+   "find": "            v6 += loopSignedVolume6(inner, o);\n        }\n    }\n    return v6 / 6;",
+   "replace": "        }\n    }\n    return v6 / 6;",
+   "what": "The volume of a flat-faced solid leaves out its faces' holes."
+  },
+  {
+   "id": "volume-ruled-quad",
+   "area": "measure",
+   "file": "packages/kernel/src/core/half-edge/MeshValidator.ts",
+   "find": "            v6 += quadSignedVolume6(face.outerLoop, o);",
+   "replace": "            v6 += loopSignedVolume6(face.outerLoop, o);",
+   "what": "A twisted four-sided wall's volume is read off one diagonal's fan, not the bilinear patch."
+  },
+  {
+   "id": "volume-bounds-off",
+   "area": "kernel-check",
+   "file": "packages/kernel/src/core/bsp/VolumeBounds.ts",
+   "find": "    if (v >= lo - slack && v <= hi + slack) return null;",
+   "replace": "    if (v >= lo - slack - 1e9) return null;",
+   "what": "The kernel's own Boolean volume self-check accepts any volume."
+  },
+  {
+   "id": "orient3d-sign",
+   "area": "predicate",
+   "file": "packages/kernel/src/core/math/ExactPredicates.ts",
+   "find": "export function orient3d(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {\n    return orient3dFrom(a, b, c, d, false);",
+   "replace": "export function orient3d(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {\n    return -orient3dFrom(a, b, c, d, false);",
+   "what": "The exact orientation test orient3d answers with the wrong sign."
+  },
+  {
+   "id": "orient3d-zero",
+   "area": "predicate",
+   "file": "packages/kernel/src/core/math/ExactPredicates.ts",
+   "find": "export function orient3d(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {\n    return orient3dFrom(a, b, c, d, false);",
+   "replace": "export function orient3d(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {\n    const o = orient3dFrom(a, b, c, d, false);\n    return Math.abs(o) < 1e-6 ? 0 : o;",
+   "what": "orient3d reads a near-coplanar point (a volume under 1e-6) as coplanar: an exact predicate made inexact."
+  },
+  {
+   "id": "planeside-zero",
+   "area": "predicate",
+   "file": "packages/kernel/src/core/math/ExactPredicates.ts",
+   "find": "    for (let i = sum.length - 1; i >= 0; i--) if (sum[i] !== 0) return sum[i] > 0 ? 1 : -1;\n    return 0;\n}",
+   "replace": "    for (let i = sum.length - 1; i >= 0; i--) if (Math.abs(sum[i]) > 1e-9) return sum[i] > 0 ? 1 : -1;\n    return 0;\n}",
+   "what": "planeSide reads a point within 1e-9 of a plane as on it."
+  },
+  {
+   "id": "orient2d-sign",
+   "area": "predicate",
+   "file": "packages/kernel/src/core/math/ExactPredicates.ts",
+   "find": "export function orient2dXY(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {\n    return orient2dFrom(ax, ay, bx, by, cx, cy, false);",
+   "replace": "export function orient2dXY(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {\n    return -orient2dFrom(ax, ay, bx, by, cx, cy, false);",
+   "what": "The 2D orientation test orient2d answers with the wrong sign."
+  },
+  {
+   "id": "planarity-loose",
+   "area": "tolerance",
+   "file": "packages/kernel/src/core/math/tolerances/halfEdge.ts",
+   "find": "export const SPANNING_SIN_SQ = (1000 * ANGULAR_RESOLUTION) ** 2;",
+   "replace": "export const SPANNING_SIN_SQ = (1e6 * ANGULAR_RESOLUTION) ** 2;",
+   "what": "Two directions count as spanning a plane only if a thousand times further from parallel."
+  },
+  {
+   "id": "render-deviation",
+   "area": "tolerance",
+   "file": "packages/kernel/src/core/math/tolerances/halfEdge.ts",
+   "find": "export const BOOLEAN_VOLUME_BOUND_REL = 10 * RENDER_DEVIATION_REL;",
+   "replace": "export const BOOLEAN_VOLUME_BOUND_REL = 1000 * RENDER_DEVIATION_REL;",
+   "what": "The Boolean volume bound's slack is a hundred times wider."
+  },
+  {
+   "id": "groups-drop-far-b",
+   "area": "boolean-groups",
+   "file": "packages/kernel/src/core/bsp/BooleanGroups.ts",
+   "find": "            if (g.b && op === 'union') keep(g.b);",
+   "replace": "",
+   "what": "A union drops the shells of B that lie far from every shell of A."
+  },
+  {
+   "id": "groups-far-a-intersection",
+   "area": "boolean-groups",
+   "file": "packages/kernel/src/core/bsp/BooleanGroups.ts",
+   "find": "            if (g.a && op !== 'intersection') keep(g.a);",
+   "replace": "            if (g.a) keep(g.a);",
+   "what": "An intersection keeps the shells of A that lie far from B."
+  },
+  {
+   "id": "groups-far-a-difference",
+   "area": "boolean-groups",
+   "file": "packages/kernel/src/core/bsp/BooleanGroups.ts",
+   "find": "            if (g.a && op !== 'intersection') keep(g.a);",
+   "replace": "            if (g.a && op === 'union') keep(g.a);",
+   "what": "A difference drops the shells of A that lie far from the cutter."
+  },
+  {
+   "id": "thin-shells-drop-last",
+   "area": "boolean-sew",
+   "file": "packages/kernel/src/core/bsp/WeldThinShells.ts",
+   "find": "    const keep = solids.filter((_, i) => !thinnerThanWeld(parts[i]));",
+   "replace": "    const keep = solids.filter((_, i) => i < solids.length - 1 && !thinnerThanWeld(parts[i]));",
+   "what": "A Boolean whose result has several solids drops the last of them as if it were thinner than the weld."
+  },
+  {
+   "id": "contained-union-inner",
+   "area": "boolean-select",
+   "file": "packages/kernel/src/core/bsp/ContainedOperand.ts",
+   "find": "        if (op === 'union') return copyOf(outer);",
+   "replace": "        if (op === 'union') return copyOf(inner);",
+   "what": "When one solid lies within the other and both engines failed, a union answers the inner solid."
+  },
+  {
+   "id": "keep-b-intersection-on",
+   "area": "boolean-select",
+   "file": "packages/kernel/src/core/bsp/Recombine.ts",
+   "find": "        if (side === 'on') return false;\n        return op === 'union' ? side === 'out' : side === 'in';",
+   "replace": "        if (side === 'on') return op === 'intersection';\n        return op === 'union' ? side === 'out' : side === 'in';",
+   "what": "An intersection keeps B's pieces that lie on A as well as A's."
+  },
+  {
+   "id": "region-rep-out-small",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/SolidImprint.ts",
+   "find": "rep = { face: f, side: loose && regionReadsOn(region, (g) => classifyPiece(own, other, g, classify), c.side) ? 'on' : c.side, point: s.point };",
+   "replace": "rep = { face: f, side: loose && regionReadsOn(region, (g) => classifyPiece(own, other, g, classify), c.side) ? 'on' : c.side === 'in' && region.length === 2 ? 'out' : c.side, point: s.point };",
+   "what": "A region of exactly two faces inside the other solid is read as outside it."
+  },
+  {
+   "id": "sector-radius",
+   "area": "create",
+   "file": "packages/kernel/src/core/half-edge/SectorPrismBuilder.ts",
+   "find": "        baseFace = mesh.makeCircleEdge(sector.center, radius, axis, sector.rim.clone().sub(sector.center)).face;",
+   "replace": "        baseFace = mesh.makeCircleEdge(sector.center, radius * 1.01, axis, sector.rim.clone().sub(sector.center)).face;",
+   "what": "A full cylinder is drawn with a radius 1% larger than asked."
+  },
+  {
+   "id": "push-further",
+   "area": "push",
+   "file": "packages/kernel/src/core/scene/OffsetCore.ts",
+   "find": "    const plan = planOffset(mesh, face, input.distance);",
+   "replace": "    const plan = planOffset(mesh, face, input.distance * 1.01);",
+   "what": "A push or pull goes 1% further than asked."
+  },
+  {
+   "id": "fold-angle",
+   "area": "fold",
+   "file": "packages/kernel/src/core/verbs/foldVerb.ts",
+   "find": "{ kind: params.kind, angle: params.degrees }",
+   "replace": "{ kind: params.kind, angle: params.degrees * 1.01 }",
+   "what": "A fold turns 1% further than asked."
+  },
+  {
+   "id": "rail-moments-triangles",
+   "area": "measure",
+   "file": "packages/kernel/src/core/half-edge/FaceArea.ts",
+   "find": "        } else if (hasRails(s)) {\n            m = railRegionMoments(mesh, face, null, 0, origin);\n        }",
+   "replace": "        } else if (hasRails(s)) {\n            m = null;\n        }",
+   "what": "A wall between two rails (a cylinder's side) is measured on its render triangles, not its surface."
+  },
+  {
+   "id": "weld-x100",
+   "area": "tolerance",
+   "file": "packages/kernel/src/core/half-edge/Cutter.ts",
+   "find": "    return toleranceContext.operandLinear ?? DEFAULT_CUTTER_TOLERANCE;",
+   "replace": "    return 100 * (toleranceContext.operandLinear ?? DEFAULT_CUTTER_TOLERANCE);",
+   "what": "The weld tolerance, where a model sets none, is a hundred times coarser."
+  },
+  {
+   "id": "history-refusal-kept",
+   "area": "history",
+   "file": "packages/kernel/src/core/commands/MeshHistory.ts",
+   "find": "                    if (!refusal.confirmFresh) withoutWorkLimits(() => command.undo());",
+   "replace": "",
+   "what": "A step the postcondition gate refuses is not rolled back."
+  },
+  {
+   "id": "io-drop-vertex-tol",
+   "area": "files",
+   "file": "packages/kernel/src/core/half-edge/HalfEdgeMeshIO.ts",
+   "find": "    if (v.tol !== undefined) out.tol = v.tol;",
+   "replace": "",
+   "what": "A saved model loses each vertex's own tolerance."
+  },
+  {
+   "id": "mirror-copy-unreflected",
+   "area": "mirror",
+   "file": "packages/kernel/src/core/verbs/mirrorVerb.ts",
+   "find": "            scratch.fromJSON(target.toJSON());\n            reflectPieces(scratch, p.vertices, m);",
+   "replace": "            scratch.fromJSON(target.toJSON());",
+   "what": "A mirrored copy is not reflected: it lands on top of the original."
+  },
+  {
+   "id": "inset-further",
+   "area": "push",
+   "file": "packages/kernel/src/core/verbs/offsetStep.ts",
+   "find": "            const step = frameInsetStep(mesh, { faceId: checked.face.id, distance, startState: snapshotForRestore(mesh), miters: params.miters }, env);",
+   "replace": "            const step = frameInsetStep(mesh, { faceId: checked.face.id, distance: distance * 1.05, startState: snapshotForRestore(mesh), miters: params.miters }, env);",
+   "what": "An inset is drawn 5% further in than asked."
+  },
+  {
+   "id": "wall-further",
+   "area": "push",
+   "file": "packages/kernel/src/core/verbs/offsetStep.ts",
+   "find": "            const input = { faces: plans.wall ? plans.wall.faces : faces, distance, mode, range: faceSetRange(plans, mode) };",
+   "replace": "            const input = { faces: plans.wall ? plans.wall.faces : faces, distance: distance * 1.01, mode, range: faceSetRange(plans, mode) };",
+   "what": "Offset's move and wall modes go 1% further than asked."
+  },
+  {
+   "id": "push-unslanted",
+   "area": "push",
+   "file": "packages/kernel/src/core/verbs/offsetStep.ts",
+   "find": "function pushOne(mesh: HalfEdgeMesh, sign: '+1' | '-1', env: OffsetStepEnv, face: Face, distance: number, shear: Vector3, sides?: OffsetParams['sides']): OffsetStepOutcome {",
+   "replace": "function pushOne(mesh: HalfEdgeMesh, sign: '+1' | '-1', env: OffsetStepEnv, face: Face, distance: number, shear: Vector3, sides?: OffsetParams['sides']): OffsetStepOutcome {\n    if (distance < 0) distance *= 0.99;",
+   "what": "A pull (a negative push) goes 1% short."
+  },
+  {
+   "id": "classifier-ray-count",
+   "area": "boolean-classify",
+   "file": "packages/kernel/src/core/half-edge/ExactSolidClassify.ts",
+   "find": "                const n = castRay(read, point, dir, tol, mesh.faces, raySegment(point, dir, box));",
+   "replace": "                const c = castRay(read, point, dir, tol, mesh.faces, raySegment(point, dir, box));\n                const n = c !== null && c > 2 ? c - 2 : c;",
+   "what": "The ray test loses two crossings when a ray crosses the surface more than twice (a ray through a hole and out)."
+  },
+  {
+   "id": "move-translation-only-z",
+   "area": "move",
+   "file": "packages/kernel/src/core/scene/bakeRigidTransform.ts",
+   "find": "    decomposeMatrix4(matrix, translation, rotation, scale);\n",
+   "replace": "    decomposeMatrix4(matrix, translation, rotation, scale);\n    if (matrix.elements[14] !== 0) matrix = matrix.clone().setPosition(matrix.elements[12], matrix.elements[13], matrix.elements[14] * 1.01);\n",
+   "what": "A move that lifts or lowers goes 1% further along z."
+  }
+ ]
+}

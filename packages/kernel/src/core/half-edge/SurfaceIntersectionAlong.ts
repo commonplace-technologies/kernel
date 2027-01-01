@@ -86,6 +86,20 @@ export function checksBesideEnds(samples: readonly Vector3[]): number[] {
 }
 
 /**
+ * Whether a stretch (its points `samples`) is longer than half a circle on
+ * its chord. A plane square to the chord then meets it more than once, and
+ * a span solved there is the curve at the points checked and another turn
+ * of it between them: a cut along 57 turns of a thread was kept in 24
+ * spans, each more than two turns long (ABC 0007 00076995).
+ * @internal
+ */
+export function turnsPastHalfCircle(samples: readonly Vector3[]): boolean {
+    let length = 0;
+    for (let j = 1; j < samples.length; j++) length += samples[j].distanceTo(samples[j - 1]);
+    return length > Math.PI / 2 * samples[0].distanceTo(samples[samples.length - 1]);
+}
+
+/**
  * The fraction of the on-surface band a seam node may lie off both
  * surfaces before the point on the seam ruling is looked for: room for the
  * band to shrink when the part turns (a turn changes the diagonal of the

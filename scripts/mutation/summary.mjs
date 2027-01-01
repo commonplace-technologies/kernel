@@ -7,6 +7,8 @@
 //   node scripts/mutation/summary.mjs --in <dir> --check    # fail if a file's share fell below its baseline
 //   node scripts/mutation/summary.mjs --in <dir> --write    # set the baseline to these shares
 //   node scripts/mutation/summary.mjs --in <dir> --out <dir> # also write summary.md and scores.json there
+//   node scripts/mutation/summary.mjs --in <dir> --check --no-baseline --title "<words>"
+//                                                           # a sample no baseline holds: every target must report, no share is checked
 //
 // `--in` is searched, at any depth, for the JSON reports `run.mjs --out`
 // writes, one per file. Every file in targets.json beside this script
@@ -37,6 +39,9 @@ const value = (name) => {
 const inDir = value('--in');
 // `--baseline <file>`: another baseline than the one beside this script (the script's own tests).
 const BASELINE = value('--baseline') ?? BASELINE_BESIDE;
+// `--no-baseline`: a sample the baseline does not hold (another seed): reported, and with `--check` only required to be whole.
+const HELD = !flag('--no-baseline');
+const TITLE = value('--title') ?? 'Mutation sample';
 const outDir = value('--out');
 if (!inDir) {
     console.error('usage: node scripts/mutation/summary.mjs --in <dir> [--out <dir>] [--check | --write]');
@@ -72,7 +77,9 @@ const noticed = reports.reduce((n, r) => n + r.noticed, 0);
 const scores = Object.fromEntries(reports.map((r) => [r.file, Number(share(r).toFixed(3))]));
 
 const md = [];
-md.push('## Mutation sample', '');
+md.push(`## ${TITLE}`, '');
+const seeds = [...new Set(reports.map((r) => r.seed).filter((x) => x !== undefined))];
+if (seeds.length > 0) md.push(`Seed ${seeds.join(', ')}.`, '');
 md.push(`${noticed} of ${planted} planted faults were noticed by a test (${pct(planted ? noticed / planted : 1)}), over ${reports.length} ${reports.length === 1 ? 'file' : 'files'}.`, '');
 md.push('| File | Test files run | Faults planted | Noticed | Share |', '| --- | ---: | ---: | ---: | ---: |');
 for (const r of reports) md.push(`| \`${r.file}\` | ${r.tests} | ${r.planted} | ${r.noticed} | ${pct(share(r))} |`);
@@ -92,7 +99,7 @@ if (missing.length > 0) {
     md.push('');
 }
 
-const baseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : null;
+const baseline = HELD && existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : null;
 const failures = missing.map((file) => `${file}: no result (its run failed, or planted no fault)`);
 if (baseline) {
     for (const r of reports) {
@@ -113,7 +120,10 @@ if (outDir) {
     writeFileSync(join(outDir, 'scores.json'), `${JSON.stringify(scores, null, 2)}\n`);
 }
 
-if (flag('--write')) {
+if (flag('--write') && !HELD) {
+    console.error('--write sets the baseline: it cannot go with --no-baseline');
+    process.exit(2);
+} else if (flag('--write')) {
     writeFileSync(BASELINE, `${JSON.stringify({ ...(baseline ?? {}), ...scores }, null, 2)}\n`);
     console.log(`baseline written: ${BASELINE}`);
 } else if (flag('--check')) {
@@ -122,5 +132,6 @@ if (flag('--write')) {
         for (const f of failures) console.error(`  - ${f}`);
         process.exit(1);
     }
-    if (!baseline) console.log('No baseline yet (scripts/mutation/baseline.json): reported, no share checked.');
+    if (!HELD) console.log('A sample the baseline does not hold: reported, no share checked.');
+    else if (!baseline) console.log('No baseline yet (scripts/mutation/baseline.json): reported, no share checked.');
 }

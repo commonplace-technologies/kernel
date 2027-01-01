@@ -267,6 +267,7 @@ export function validateMesh(
          */
         lentVertexTubes?: ReadonlyMap<Vertex, number>;
         onNotChecked?: (rule: 32 | 36) => void; // Hears each lazy rule asked for but not loaded yet, so not read.
+        checkShortLoops?: boolean; // Rule 34 reads a loop of one or two straight edges too: the public `validate` only.
     }
 ): string[] {
     const errors: string[] = [];
@@ -2283,7 +2284,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     //     of no length (`DegeneracyRules.ts`).
     errors.push(...checkRationalEdgeWeights(mesh));
     errors.push(...checkZeroLengthLines(mesh));
-    if (opts?.checkZeroArea ?? true) errors.push(...checkZeroAreaFaces(mesh));
+    if (opts?.checkZeroArea ?? true) errors.push(...checkZeroAreaFaces(mesh, opts?.checkShortLoops));
 
     // 39. Ellipse edges (ADR-107 D1; rule 25 until 2026-11-24). Every field finite; the curve has
     //     not collapsed onto a segment (`|U × V| > ε·|U|·|V|`);

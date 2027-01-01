@@ -67,7 +67,7 @@
  */
 import { stretchAlongEdges, stretchCrossesFace } from './StretchAlongEdges';
 import {
-    CHART_REFINE_DEPTH, CHART_SAMPLES, checksBesideEnds, endsOnCorners, onStretch, stretchSamples, surfaceIntersectionAlong,
+    CHART_REFINE_DEPTH, CHART_SAMPLES, checksBesideEnds, turnsPastHalfCircle, endsOnCorners, onStretch, stretchSamples, surfaceIntersectionAlong,
 } from './SurfaceIntersectionAlong';
 import { halfEdgesOfEdge } from './RadialRingCore';
 import { newEntityId } from './EntityId';
@@ -1714,7 +1714,7 @@ export function patchIntersectionAlong(
     const spanAgrees = (from: Sample, to: Sample, ends: boolean): boolean => {
         const span: PatchIntersectionCurve = { type: 'patch-intersection', surfaces, nodes: [from.x, to.x], points: [from.p, to.p] };
         // The solved point must be on the curve, on this stretch of it.
-        const samples = stretchSamples(point, from.s, to.s);
+        const samples = stretchSamples(point, from.s, to.s); if (ends && turnsPastHalfCircle(samples)) return false;
         const qs = impl.pointsAt(span, [0.25, 0.5, 0.75, ...(ends ? checksBesideEnds(samples) : [])]);
         return qs.every((q) => onStretch(point, from.s, to.s, samples, q, follow));
     };

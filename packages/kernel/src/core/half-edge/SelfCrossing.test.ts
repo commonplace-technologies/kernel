@@ -150,7 +150,7 @@ describe.each(FRAMES)('SelfCrossing — $name', (f: Frame) => {
         const c = mesh.makeEdgeVertex(b.vertex, f.map(v3(1, 0, 10)));
         const d = mesh.makeEdgeVertex(c.vertex, f.map(v3(1, 0, 0)));
         const facesBefore = new Set(mesh.faces.keys());
-        sweepProfileAlongPath(mesh, prof, [b.edge, c.edge, d.edge], { tightPath: 'keep' });
+        sweepProfileAlongPath(mesh, prof, [b.edge, c.edge, d.edge], { tightPath: 'one-shell' });
         expect(validateMesh(mesh, '+1')).toEqual([]);
         const made = [...mesh.faces.values()].filter((x) => !facesBefore.has(x.id) || x.id === prof.id);
         const found = findSelfCrossings(mesh, made);

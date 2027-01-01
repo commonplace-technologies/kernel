@@ -131,7 +131,8 @@ function sweepAlong(ctx: MeshVerbContext, params: PathSweepParams, placed: Sweep
             // patch (§6 rule 1: say so).
             const lost = notPaper(m, [...m.faces.values()].filter((f) => !before.has(f.id) || f === profileFace)).length;
             if (lost > 0) notify(notPaperNotice('sweep.not-developable', lost));
-            return { committed: true };
+            // One solid made by the exact union crosses nothing of its own: not looked for again.
+            return step.united ? { committed: true, imprint: { kind: 'drawn' } } : { committed: true };
         },
     }, run);
 }
