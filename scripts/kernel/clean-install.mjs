@@ -22,7 +22,10 @@
 //   4. Separately installed packages work together: a STEP file written,
 //      read, its body edited by a kernel verb, written as STL and read back.
 //   5. The same program, bundled for the browser by esbuild and by Vite,
-//      runs in headless Chromium. Every entry, minified, is read by the import
+//      runs in headless Chromium (CLEAN_INSTALL_BROWSERS=chromium,firefox,webkit
+//      for more engines). With it runs the user's program in
+//      tests/where-users-run/userProgram.ts, in Node and in each browser, and
+//      CLEAN_INSTALL_FINGERPRINTS=<dir> writes each runtime's answers there. Every entry, minified, is read by the import
 //      scan of Vite 7 and older, whatever names the minifier gives (`of`).
 //   6. tsc type-checks the program and an import of every entry against
 //      the shipped declarations, under `strict` with library checking on,
@@ -34,7 +37,7 @@
 // found at CLEAN_INSTALL_CHROME, else wherever playwright-core finds it;
 // `--no-browser` skips step 5 and says so.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
@@ -55,6 +58,18 @@ const packedDir = flag('--packed');
 const published = flag('--published');
 const browser = !args.includes('--no-browser');
 const keep = args.includes('--keep');
+const browsers = (process.env.CLEAN_INSTALL_BROWSERS ?? 'chromium').split(',').map((b) => b.trim()).filter(Boolean);
+const fingerprints = process.env.CLEAN_INSTALL_FINGERPRINTS && resolve(process.env.CLEAN_INSTALL_FINGERPRINTS);
+if (fingerprints) mkdirSync(fingerprints, { recursive: true });
+/** Where this runtime's answers are filed: `node-24-linux.json`, `firefox-146-darwin.json`. */
+const runtimeTag = (engine, version) => `${engine}-${String(version).split('.')[0]}-${process.platform}`;
+/** The user's program's answers from one runtime: fail on a wrong one, file them when asked. */
+const takeProgram = (where, tag, result) => {
+    if (!result || !Array.isArray(result.stages)) fail(`the user's program gave no answer in ${where}`);
+    if (result.wrong.length > 0) fail(`the user's program is wrong in ${where}:\n${result.wrong.join('\n')}`);
+    if (fingerprints) writeFileSync(join(fingerprints, `${tag}.json`), JSON.stringify({ runtime: where, stages: result.stages }, null, 1));
+    log(`the user's program gave every closed-form answer in ${where} (${result.stages.length} stages)`);
+};
 
 const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8')).packages;
 const locked = (name) => lock[`node_modules/${name}`]?.version ?? fail(`${name} is not in package-lock.json`);
@@ -67,12 +82,17 @@ const TOOLS = [
     'es-module-lexer@1.7.0',
 ];
 
-const work = mkdtempSync(join(tmpdir(), 'kernel-clean-install-'));
+// The temp folder by its long name: a Windows runner's is C:\Users\RUNNER~1\…,
+// and Vite then reaches the kernel by both names and bundles it twice.
+const work = mkdtempSync(join(realpathSync.native(tmpdir()), 'kernel-clean-install-'));
 const project = join(work, 'project');
 mkdirSync(project);
-const npm = (...a) => execFileSync('npm', [...a, '--no-audit', '--no-fund', '--loglevel=error'], { cwd: project, stdio: 'inherit' });
-const run = (file, ...a) => execFileSync(file, a, { cwd: project, stdio: 'inherit' });
-const bin = (name) => join(project, 'node_modules/.bin', name);
+// On Windows npm and the commands in node_modules/.bin are .cmd files, which
+// Node starts only through the shell.
+const windows = process.platform === 'win32';
+const npm = (...a) => execFileSync('npm', [...a, '--no-audit', '--no-fund', '--loglevel=error'], { cwd: project, stdio: 'inherit', shell: windows });
+const run = (file, ...a) => execFileSync(file, a, { cwd: project, stdio: 'inherit', shell: windows && file !== process.execPath });
+const bin = (name) => join(project, 'node_modules/.bin', windows ? `${name}.cmd` : name);
 
 /**
  * es-module-lexer before 2.1 takes a variable named `of` for the keyword and
@@ -119,7 +139,7 @@ try {
             for (const p of PACKAGES) {
                 const dist = join(ROOT, p === 'kernel' ? 'dist-kernel' : `dist-${p}`);
                 if (!existsSync(join(dist, 'package.json'))) fail(`${dist} is not built; run \`npm run build:kernel\` first`);
-                execFileSync('npm', ['pack', '--pack-destination', dir, '--loglevel=error'], { cwd: dist, stdio: ['ignore', 'ignore', 'inherit'] });
+                execFileSync('npm', ['pack', '--pack-destination', dir, '--loglevel=error'], { cwd: dist, stdio: ['ignore', 'ignore', 'inherit'], shell: windows });
             }
         }
         const tarballs = readdirSync(dir).filter((f) => f.endsWith('.tgz'));
@@ -138,7 +158,16 @@ try {
         npm('install', spec);
     }
     if (existsSync(join(project, 'node_modules/three'))) fail('three was installed with the packages; it is an optional peer of the kernel');
-    const kernelCopies = execFileSync('find', ['node_modules', '-path', `*/${SCOPE}/kernel/package.json`], { cwd: project, encoding: 'utf8' }).trim().split('\n');
+    const kernelCopies = [];
+    const findKernels = (dir) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue;
+            const path = join(dir, entry.name);
+            if (entry.name === 'kernel' && dirname(path).endsWith(SCOPE) && existsSync(join(path, 'package.json'))) kernelCopies.push(path);
+            findKernels(path);
+        }
+    };
+    findKernels(join(project, 'node_modules'));
     if (kernelCopies.length !== 1) fail(`the project holds ${kernelCopies.length} copies of the kernel: ${kernelCopies.join(', ')}`);
     const manifests = Object.fromEntries(PACKAGES.map((p) => [p, JSON.parse(readFileSync(join(project, 'node_modules', SCOPE, p, 'package.json'), 'utf8'))]));
     const versions = new Set(Object.values(manifests).map((m) => m.version));
@@ -229,10 +258,21 @@ console.log('clean-install: Node, STEP read, push, STL write of ' + stlBytes + '
 `);
     run(process.execPath, 'node-run.mjs');
 
+    // 3 and 4 again, larger: the user's program (tests/where-users-run/userProgram.ts), bundled for Node.
+    writeFileSync(join(project, 'user-program.ts'), readFileSync(join(ROOT, 'tests/where-users-run/userProgram.ts'), 'utf8'));
+    run(bin('esbuild'), 'user-program.ts', '--bundle', '--format=esm', '--platform=node', '--packages=external', '--outfile=user-program-node.mjs', '--log-level=error');
+    writeFileSync(join(project, 'user-program-run.mjs'), `
+import { writeFileSync } from 'node:fs';
+import { runUserProgram } from './user-program-node.mjs';
+writeFileSync('user-program-node.json', JSON.stringify(await runUserProgram()));
+`);
+    run(process.execPath, 'user-program-run.mjs');
+    takeProgram(`Node ${process.version} on ${process.platform}`, runtimeTag('node', process.versions.node), JSON.parse(readFileSync(join(project, 'user-program-node.json'), 'utf8')));
+
     // 3. The MCP command, from node_modules/.bin, speaks MCP over stdio.
     const command = Object.keys(manifests['kernel-mcp'].bin ?? {})[0] ?? fail('the MCP package names no command');
     await new Promise((done, reject) => {
-        const child = spawn(bin(command), [join(project, 'scene.json')], { cwd: project, stdio: ['pipe', 'pipe', 'inherit'] });
+        const child = spawn(bin(command), [join(project, 'scene.json')], { cwd: project, stdio: ['pipe', 'pipe', 'inherit'], shell: windows });
         const timer = setTimeout(() => { child.kill(); reject(new Error(`clean-install: ${command} did not answer in 60 s`)); }, 60_000);
         const answers = new Map();
         createInterface({ input: child.stdout }).on('line', (line) => {
@@ -254,7 +294,9 @@ console.log('clean-install: Node, STEP read, push, STL write of ' + stlBytes + '
     // 5. The same program in a browser, bundled by esbuild and by Vite.
     writeFileSync(join(project, 'browser.mjs'), `
 import { together } from './together.mjs';
-together().then((r) => { window.__result = { ok: true, ...r }; }, (e) => { window.__result = { ok: false, message: String(e && e.stack || e) }; });
+import { runUserProgram } from './user-program.ts';
+together().then((r) => runUserProgram().then((program) => ({ ...r, program })))
+    .then((r) => { window.__result = { ok: true, ...r }; }, (e) => { window.__result = { ok: false, message: String(e && e.stack || e) }; });
 `);
     writeFileSync(join(project, 'index.html'), '<!doctype html><meta charset="utf-8"><title>clean install</title><script type="module" src="./browser.mjs"></script>\n');
     run(bin('esbuild'), 'browser.mjs', '--bundle', '--format=esm', '--platform=browser', '--splitting', '--outdir=web-esbuild', '--log-level=error');
@@ -263,37 +305,44 @@ together().then((r) => { window.__result = { ok: true, ...r }; }, (e) => { windo
     writeFileSync(join(project, 'vite.config.mjs'), "export default { logLevel: 'error', build: { outDir: 'web-vite', target: 'es2022' } };\n");
     run(bin('vite'), 'build');
     if (browser) {
-        const { chromium } = await import(join(project, 'node_modules/playwright-core/index.mjs'));
-        const executablePath = process.env.CLEAN_INSTALL_CHROME || undefined;
-        const chrome = await chromium.launch({ executablePath });
-        try {
-            for (const dir of ['web-esbuild', 'web-vite']) {
-                const root = join(project, dir);
-                const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
-                const server = createServer((req, res) => {
-                    const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-                    const file = path.endsWith('/') ? join(path, 'index.html') : path;
-                    if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404).end(); return; }
-                    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
-                });
-                await new Promise((r) => server.listen(0, '127.0.0.1', r));
-                const page = await chrome.newPage();
-                const errors = [];
-                page.on('pageerror', (e) => errors.push(String(e)));
-                try {
-                    await page.goto(`http://127.0.0.1:${server.address().port}/`);
-                    await page.waitForFunction(() => window.__result !== undefined, null, { timeout: 120_000 });
-                    const result = await page.evaluate(() => window.__result);
-                    if (!result.ok) fail(`${dir} in Chromium: ${result.message}`);
-                    if (errors.length > 0) fail(`${dir} in Chromium threw: ${errors.join('; ')}`);
-                    log(`${dir} ran in Chromium ${chrome.version()}: STL of ${result.stlBytes} bytes, read back at ${result.ratio} of the volume`);
-                } finally {
-                    await page.close();
-                    server.close();
+        const engines = await import(pathToFileURL(join(project, 'node_modules/playwright-core/index.mjs')).href);
+        for (const engine of browsers) {
+            if (!engines[engine]) fail(`CLEAN_INSTALL_BROWSERS names ${engine}; playwright-core drives chromium, firefox and webkit`);
+            // Chromium from CLEAN_INSTALL_CHROME when set; every other engine where `playwright-core install` put it.
+            const executablePath = engine === 'chromium' ? process.env.CLEAN_INSTALL_CHROME || undefined : undefined;
+            const engineBrowser = await engines[engine].launch({ executablePath });
+            const name = { chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }[engine];
+            try {
+                for (const dir of ['web-esbuild', 'web-vite']) {
+                    const root = join(project, dir);
+                    const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
+                    const server = createServer((req, res) => {
+                        const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+                        // Read the URL's slash, not the joined path's: Windows joins with `\`.
+                        const file = join(root, pathname.endsWith('/') ? `${pathname}index.html` : pathname);
+                        if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404).end(); return; }
+                        res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+                    });
+                    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+                    const page = await engineBrowser.newPage();
+                    const errors = [];
+                    page.on('pageerror', (e) => errors.push(String(e)));
+                    try {
+                        await page.goto(`http://127.0.0.1:${server.address().port}/`);
+                        await page.waitForFunction(() => window.__result !== undefined, null, { timeout: 120_000 });
+                        const result = await page.evaluate(() => window.__result);
+                        if (!result.ok) fail(`${dir} in ${name}: ${result.message}`);
+                        if (errors.length > 0) fail(`${dir} in ${name} threw: ${errors.join('; ')}`);
+                        log(`${dir} ran in ${name} ${engineBrowser.version()}: STL of ${result.stlBytes} bytes, read back at ${result.ratio} of the volume`);
+                        takeProgram(`${name} ${engineBrowser.version()} on ${process.platform}, ${dir}`, `${runtimeTag(engine, engineBrowser.version())}-${dir}`, result.program);
+                    } finally {
+                        await page.close();
+                        server.close();
+                    }
                 }
+            } finally {
+                await engineBrowser.close();
             }
-        } finally {
-            await chrome.close();
         }
     } else {
         log('--no-browser: the bundles were built, not run');
