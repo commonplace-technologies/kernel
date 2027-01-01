@@ -58,6 +58,7 @@
     "docs:mcp": "tsx --tsconfig config/tsconfig.app.json scripts/kernel/mcp-reference.ts",
     "bench:draw": "node scripts/perf/draw-scale.mjs",
     "bench:boolean": "node scripts/perf/boolean-scale.mjs",
+    "bench:budgets": "node scripts/perf/budgets.mjs",
     "bench:edits": "node scripts/perf/edit-bench.mjs",
     "bench:section": "node scripts/perf/section-drag.mjs"
   },
