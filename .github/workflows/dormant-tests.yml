@@ -33,6 +33,7 @@ on:
       - .github/workflows/dormant-tests.yml
       - scripts/civil/**
       - scripts/3mf/**
+      - scripts/fuzz-hunt/**
 
 permissions:
   contents: read
@@ -87,7 +88,7 @@ jobs:
           node -e '
             const r = require("./bsi.json");
             console.log(`${r.numTotalTests} tests, ${r.numPassedTests} passed, ${r.numPendingTests} skipped`);
-            if (r.numTotalTests < 80 || r.numPendingTests > 0) { console.log("FAIL the testset suites did not all run"); process.exit(1); }
+            if (r.numTotalTests !== 89 || r.numPendingTests > 0) { console.log("FAIL the testset suites did not all run"); process.exit(1); }
           ' 2>&1 | tee -a dormant-bsi.log
           exit $(( status || PIPESTATUS[0] ))
         env:

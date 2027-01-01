@@ -50,8 +50,16 @@ for (const file of files) {
 }
 
 /** The workflow sets `name`, itself, through an npm script, or through a script it runs. */
-function setsVariable(workflow: string, name: string): boolean {
+function setsVariable(text: string, name: string): boolean {
+    // A YAML comment may name a variable without setting it.
+    let workflow = text.replace(/^\s*#.*$/gm, '');
     if (workflow.includes(name)) return true;
+    // Each `${{ matrix.key }}` stands for every value its matrix lists: `key: [a, b]`.
+    for (const m of workflow.matchAll(/^\s+([\w-]+):\s*\[([^\]]*)\]\s*$/gm)) {
+        const values = m[2].split(',').map((v) => v.trim().replace(/^['"]|['"]$/g, ''));
+        const slot = new RegExp(`\\$\\{\\{\\s*matrix\\.${m[1]}\\s*\\}\\}`, 'g');
+        workflow += '\n' + values.map((v) => workflow.replace(slot, v)).join('\n');
+    }
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
     for (const m of workflow.matchAll(/npm run (?:-s )?([\w:-]+)/g)) {
         const script = pkg.scripts[m[1]] ?? '';

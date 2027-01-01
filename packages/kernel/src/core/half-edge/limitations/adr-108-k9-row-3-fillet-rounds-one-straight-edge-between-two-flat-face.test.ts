@@ -44,6 +44,12 @@ describe('regression: ADR-108 K9 row 3 — a solid-edge fillet; vertex blends, o
     // at an angle"), so its refusal is gone from this entry.
     it('an end face not square to the edge is rounded, with ellipse rails', () => {
         expect(ellipseRailsSupported(new HalfEdgeMesh())).toBe(true);
+        // Both end walls lean (x = y/2 and x = 4 - y/2): once refused with end-face-not-square.
+        const mesh = prism([[0, 0], [4, 0], [3, 2], [1, 2]], 1.5);
+        const res = filletSolidEdge(mesh, edgeAt(mesh, [0, 0, 1.5], [4, 0, 1.5]), 0.4);
+        if ('ok' in res) throw new Error(`refused: ${res.reason}`);
+        expect(res.arcs.map((h) => h.curve.type)).toEqual(['ellipse', 'ellipse']);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 
     it('a radius past the faces is refused with the largest that fits', () => {
