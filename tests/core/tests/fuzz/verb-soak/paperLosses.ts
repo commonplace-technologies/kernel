@@ -85,22 +85,33 @@ export function paperLosses(was: PaperMap, now: PaperMap, became?: VerbBecame): 
         parents.push(n.box.clone().expandByScalar(0.5 * n.box.getSize(new Vector3()).length() + 1e-6));
         if (!now.has(key)) replaced.add(meshOf(key));
     }
-    // Face ids are the kernel's, one per face whatever mesh holds it.
+    // Face ids are a model's own: a Boolean copies the other model's faces
+    // in with their ids, so two meshes may hold one id (fuzz hunt
+    // 3b3cacd9a1). A piece or a copy is read against the faces of its own
+    // mesh, the one `became` speaks of, except the sources `fromOther`
+    // names, which are the other operand's: those against any other mesh.
     const lostBefore = new Map<string, string>();
-    for (const [key, n] of was) if (n) lostBefore.set(key.slice(key.indexOf('/') + 1), kindOf(n));
-    const kindByFace = new Map<string, string>();
-    for (const [key, n] of now) if (n) kindByFace.set(key.slice(key.indexOf('/') + 1), kindOf(n));
+    for (const [key, n] of was) if (n) lostBefore.set(key, kindOf(n));
     const pieceOfLoss = new Set<string>();
-    for (const f of became?.faces ?? []) {
-        if (f.kind === 'split' && f.from.some((id) => lostBefore.has(id))) pieceOfLoss.add(f.face);
-        if (f.kind === 'made' && f.from.some((id) => lostBefore.get(id) === kindByFace.get(f.face))) pieceOfLoss.add(f.face);
+    const faceOf = (key: string) => key.slice(key.indexOf('/') + 1);
+    const lines = new Map((became?.faces ?? []).map((f) => [f.face, f]));
+    for (const [key, n] of now) {
+        const f = lines.get(faceOf(key));
+        if (!f || !n) continue;
+        const own = meshOf(key);
+        const other = new Set(f.fromOther ?? []);
+        const kinds = (id: string): string[] => (other.has(id)
+            ? [...lostBefore].filter(([k]) => meshOf(k) !== own && faceOf(k) === id).map(([, kind]) => kind)
+            : lostBefore.has(`${own}/${id}`) ? [lostBefore.get(`${own}/${id}`)!] : []);
+        if (f.kind === 'split' && f.from.some((id) => kinds(id).length > 0)) pieceOfLoss.add(key);
+        if (f.kind === 'made' && f.from.some((id) => kinds(id).includes(kindOf(n)))) pieceOfLoss.add(key);
     }
     const out: string[] = [];
     for (const [key, n] of now) {
         if (!n) continue;
         if (was.has(key)) {
             if (was.get(key) !== null) continue;
-        } else if (pieceOfLoss.has(key.slice(key.indexOf('/') + 1))
+        } else if (pieceOfLoss.has(key)
             || replaced.has(meshOf(key)) || parents.some((b) => b.containsBox(n.box))) continue;
         out.push(`${was.has(key) ? 'a paper face became' : 'a new face is'} not paper: ${n.what}`);
     }
