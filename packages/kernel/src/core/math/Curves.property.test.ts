@@ -201,9 +201,16 @@ describe('circular arcs', () => {
         fc.assert(fc.property(arc, fc.double({ min: 0.1, max: 3, noNaN: true }), unitT, (a, ratio, t) => {
             // A second arc in the same plane through a point of the first.
             const on = pointOnArc(a, t);
-            const center = on.clone().addScaledVector(a.refAxis, a.radius * ratio);
+            // Its center lies 45 degrees off the first circle's radius at that point, so the circles
+            // cross there; touching circles are ill-conditioned and left out, as for the line above.
+            const radial = on.clone().sub(a.center).normalize();
+            const across = radial.clone().add(a.normal.clone().cross(radial)).normalize();
+            const center = on.clone().addScaledVector(across, a.radius * ratio);
             const b: ArcCurve = { type: 'arc', center, normal: a.normal, radius: a.radius * ratio, startAngle: 0, sweepAngle: 2 * Math.PI - 1e-9, refAxis: a.refAxis };
-            for (const h of intersectArcArc(a, b)) {
+            const hits = intersectArcArc(a, b);
+            // The shared point is found.
+            expect(hits.some((h) => h.point.distanceTo(on) <= 1e-6 * Math.max(1, a.radius, a.center.length()))).toBe(true);
+            for (const h of hits) {
                 near(h.point, pointOnArc(a, h.tArc1), a.radius + a.center.length(), 1e-6);
                 near(h.point, pointOnArc(b, h.tArc2), a.radius + a.center.length(), 1e-6);
             }

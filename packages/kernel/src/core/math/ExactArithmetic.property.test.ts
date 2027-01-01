@@ -29,6 +29,17 @@ function wellFormed(e: readonly number[]): boolean {
     return true;
 }
 
+
+/** The exact value `big × 2^-1074` as a double, rounded once (to within one unit in the last place). */
+function toDouble(big: bigint): number {
+    const neg = big < 0n;
+    const m = neg ? -big : big;
+    const k = Math.max(0, m.toString(2).length - 64);
+    const e = k - 1074;
+    const x = Number(m >> BigInt(k)) * 2 ** Math.floor(e / 2) * 2 ** Math.ceil(e / 2);
+    return neg ? -x : x;
+}
+
 describe('two-sum and two-difference', () => {
     it('twoSum(a, b) = [error, fl(a + b)] with a + b = s + e exactly', () => {
         fc.assert(fc.property(scattered, scattered, (a, b) => {
@@ -103,11 +114,11 @@ describe('expansions', () => {
         }), RUNS);
     });
 
-    it('estimate is within a few units in the last place of the exact value, with its sign', () => {
+    it('estimate is within a few units in the last place of the exact value rounded, with its sign', () => {
         fc.assert(fc.property(expansion, (e) => {
-            const value = e.reduce((s, x) => s + x, 0);
-            const est = estimate(e);
             const truth = exactSum(e);
+            const value = toDouble(truth);
+            const est = estimate(e);
             expect(Math.sign(est)).toBe(truth > 0n ? 1 : truth < 0n ? -1 : 0);
             expect(Math.abs(est - value)).toBeLessThanOrEqual(4 * Number.EPSILON * Math.max(Math.abs(est), Math.abs(value), Number.MIN_VALUE));
         }), RUNS);
