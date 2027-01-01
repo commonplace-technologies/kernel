@@ -1,0 +1,45 @@
+{
+  "//": "Refusal codes a verb declares that no test has produced yet (testing audit 2027-01-01, lane F). census.test.ts fails when a code is missing from both the tests and this list, and when a code listed here has a test: the list only shrinks. `guard` marks a check that no valid model or loaded file reaches, kept as a defense; `open` is reachable in principle and still wants its test.",
+  "draw.line": { "edge-unplaceable": "open: the drawing path's last resort; a segment along where two overlapping solids' faces cross did not reach it" },
+  "draw.rectangle": { "edge-unplaceable": "open: as draw.line" },
+  "draw.circle": {
+    "edge-unplaceable": "open: as draw.line",
+    "promote-region-unsupported": "open: a developed trim on a curved wall",
+    "degenerate-host": "open: a developed trim on a curved wall",
+    "geodesic-unconverged": "open: a developed trim on a curved wall",
+    "stretch-unsupported": "open: a developed trim on a curved wall"
+  },
+  "draw.ellipse": { "edge-unplaceable": "open: as draw.line" },
+  "draw.arc": {
+    "edge-unplaceable": "open: as draw.line",
+    "promote-region-unsupported": "open: a developed trim on a curved wall",
+    "degenerate-host": "open: a developed trim on a curved wall",
+    "geodesic-unconverged": "open: a developed trim on a curved wall",
+    "stretch-unsupported": "open: a developed trim on a curved wall"
+  },
+  "draw.curve": { "edge-unplaceable": "open: as draw.line" },
+  "draw.cuboid": { "edge-unplaceable": "open: as draw.line" },
+  "revolve": { "axis-crosses-outline-often": "open: an axis through a face that meets its outline once, or along it with no corner off it" },
+  "imprint": {
+    "face-kind-unsupported": "open: a face whose surface the cut does not read (a sphere answers no-intersection first)",
+    "rails-not-carried": "open: a ruled face whose rails are not on record",
+    "outside-face": "open: a closed crossing wholly outside the face's region"
+  },
+  "mirror": { "would-stretch": "open: a curve the reflection cannot carry; a circle on a mirrored cylinder wall mirrors" },
+  "offset": {
+    "nothing-to-offset": "guard: the operand schema refuses a group with no edge and no vertex first (invalid-operands)",
+    "self-crossing-solid": "open: a push whose result fails validation as a solid through itself",
+    "undercuts": "open: a strict exact carve with a moat under standing loops",
+    "through-unsupported": "open: a push through a solid the plan cannot carry out",
+    "not-in-build": "open: a push whose plan is not in this build",
+    "surface-cannot-offset": "open: a trimmed rail wall whose surface does not offset",
+    "boundary-unsupported": "open: a trimmed rail wall whose boundary does not offset"
+  },
+  "fold": { "corrupt-ring": "guard: a vertex ring that does not close; loading rebuilds the rings, and validator rule 25 refuses a broken one" },
+  "foldLayers": {
+    "corrupt-ring": "guard: as fold",
+    "layers-joined": "guard: a panel that stays sharing a corner on the moving side with one that moves; the creases at that corner carry the move to every panel round it"
+  },
+  "foldUpNet": { "corrupt-ring": "guard: as fold" },
+  "foldCurvedCrease": { "no-fit": "open: no cone or cylinder fits the crease" }
+}
