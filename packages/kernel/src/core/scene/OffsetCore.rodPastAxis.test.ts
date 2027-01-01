@@ -98,7 +98,6 @@ describe('a round rod\'s wall pushed in to its axis or past it', () => {
         ['a round pin standing on a block (its wall all the way round)', roundPinOnBlock, R],
         ['a pin standing on a block (a third of its wall)', pinOnBlock, R],
         ['a boss of three quarters of a turn', threeQuarterBoss, 1],
-        ['a knob with a pointer (its wall two thirds of a turn, its sides on faces that miss the axis)', knobWithPointer, 1],
     ] as const)('%s: past the axis, refused too far, the radius its one stop', async (_, make, radius) => {
         for (const k of [1.01, 1.5, 4.5]) {
             const ctx = verbContext(make());
@@ -134,20 +133,25 @@ describe('a round rod\'s wall pushed in to its axis or past it', () => {
         expect(Math.abs(computeSignedVolume(mesh) / (BLOCK + (2 / 3) * PIN) - 1)).toBeLessThan(1e-6);
     }, 120_000);
 
-    it('a knob with a pointer pushed exactly to its axis: the wedge its wall sweeps goes, the pointer stays', async () => {
+    it.each([[0.5], [0.999], [1], [1.01], [2.5], [3.9]])('a knob with a pointer pushed in by %s: its round end goes straight on, touching both of the pointer\'s sides', async (d) => {
         const ctx = verbContext(knobWithPointer());
-        const v0 = computeSignedVolume(activeMesh(ctx));
-        const near = verbContext(knobWithPointer());
-        // Short of the axis the same cut stops a hair short: the two run into each other.
-        expect((await pushFaceVerb(near, { faceId: roundWall(activeMesh(near)).id, distance: -0.999 })).error).toBeUndefined();
-        const r = await pushFaceVerb(ctx, { faceId: roundWall(activeMesh(ctx)).id, distance: -1 });
+        const r = await pushFaceVerb(ctx, { faceId: roundWall(activeMesh(ctx)).id, distance: -d });
         expect(r.error).toBeUndefined();
         const mesh = activeMesh(ctx);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        // The triangles from the axis to the pointer's sides: area 2 · ½ · 3 · sin 60°.
-        expect(computeSignedVolume(mesh)).toBeCloseTo(3 * Math.sin(Math.PI / 3) * 0.5, 9);
-        expect(v0).toBeGreaterThan(computeSignedVolume(mesh));
-        expect(Math.abs(computeSignedVolume(activeMesh(near)) - computeSignedVolume(mesh))).toBeLessThan(1e-5);
+        // The circle that touches both sides, its far side at d - 1, and the kite from the tip to where it touches them.
+        const sin = Math.sqrt(3) / 2 / Math.hypot(2.5, Math.sqrt(3) / 2), toTip = (4 - d) / (1 + sin), radius = toTip * sin;
+        const half = Math.acos(sin), area = radius * Math.sqrt(toTip ** 2 - radius ** 2) + (Math.PI - half) * radius ** 2;
+        expect(computeSignedVolume(mesh)).toBeCloseTo(area / 2, 8);
+    }, 120_000);
+
+    it('a knob with a pointer pushed in to the pointer\'s tip is removed; past it, refused too far, the tip its one stop', async () => {
+        const ctx = verbContext(knobWithPointer());
+        expect((await pushFaceVerb(ctx, { faceId: roundWall(activeMesh(ctx)).id, distance: -4 })).error).toBeUndefined();
+        expect(activeMesh(ctx).faces.size).toBe(0);
+        const past = verbContext(knobWithPointer()), r = await pushFaceVerb(past, { faceId: roundWall(activeMesh(past)).id, distance: -4.1 });
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.stops?.map((s) => Math.round(s * 1e9) / 1e9)).toEqual([-4]);
     }, 120_000);
 
     it('a boss whose whole round side the wall is, pushed exactly to its axis: the boss is removed', async () => {
