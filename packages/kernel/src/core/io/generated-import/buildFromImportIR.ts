@@ -30,7 +30,8 @@
 
 import { Vector3 } from '../../math/linear';
 import { meshGLToHalfEdge, OpenBoundaryRejection, orientSoupPositive } from '../../half-edge/MeshGLConverter';
-import { HalfEdgeMesh, type Vertex } from '../../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../../half-edge/HalfEdgeMesh';
+import { collectVertexFans } from '../../half-edge/RadialRingCore';
 import { storeFoldSteps } from './storeFoldSteps';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { buildBrepShell, isBrepShellRefusal } from '../../half-edge/BrepShellBuilder';
@@ -247,15 +248,23 @@ function markCreases(mesh: HalfEdgeMesh, def: ImportDefinition, scale: number, w
     const find = vertexFinder(mesh, scale, weldedAt);
     let marked = 0;
     for (const { ends: [a, b], kind, angle } of def.creases) {
-        for (const va of find(a)) for (const vb of find(b)) {
-            const h = mesh.findHalfEdge(va, vb);
-            if (!h?.face || !h.twin?.face || h.crease) continue;
+        // Each vertex at a walks its own ring for one at b: not every pair
+        // of the two (a face repeated n times holds n of each, n² pairs).
+        const atB = new Set(find(b));
+        if (atB.size === 0) continue;
+        for (const va of find(a)) for (const h of ringAt(mesh, va)) {
+            if (!atB.has(h.vertex) || !h.face || !h.twin?.face || h.crease) continue;
             h.crease = angle === undefined ? { kind } : { kind, angle };
             h.twin.crease = angle === undefined ? { kind } : { kind, angle };
             marked++;
         }
     }
     return marked;
+}
+
+/** The half-edges leaving `v`, every fan of it. */
+function ringAt(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
+    return v.halfEdge ? collectVertexFans(v, mesh.loopWalkBound(), 'markCreases').flat() : [];
 }
 
 /** The mesh's vertices at a source point, found by its welded position. */
