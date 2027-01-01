@@ -143,7 +143,7 @@ export function sheetsBesideChange(result: HalfEdgeMesh, split: AttachedSheetSpl
     if (!split.sheets) return result;
     const pieces = cutSheets(split.sheets, { changed: { before: split.shells, after: result } }).mesh, leaveOut = new Set<string>();
     for (;;) {
-        const { mesh, wrong } = carrySheetsOntoResult(result, [{ split, pieces }], { joinWithin, leaveOut });
+        const { mesh, wrong } = carrySheetsOntoResult(result, [{ split, pieces }], { joinWithin, leaveOut, before: split.shells });
         if (wrong === undefined || leaveOut.has(wrong)) return mesh;
         leaveOut.add(wrong);
     }

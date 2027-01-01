@@ -166,10 +166,16 @@ describe('regression: ADR-106 Phase 5 — the shared curve is split and offset a
         }
     }, 240_000);
 
-    it('pushed in far enough to cut the solid in two: refused, mesh untouched', async () => {
+    // Refused until 2027-01-01.
+    it('pushed in far enough to cut the solid in two: both pieces of the solid built at the new radius', async () => {
         // At radius 1 the bore severs the cylinder: two bodies.
         const r = await pushed(crossNotch, -4);
-        expect(r.out.error).toBeDefined();
-        expect(JSON.stringify(r.mesh.toJSON())).toBe(r.before);
+        expect(r.out.error).toBeUndefined();
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        const want = await bored(R - 4, crossNotch);
+        expect(computeEulerPoincareCounts(want).C).toBe(2);
+        expect(computeEulerPoincareCounts(r.mesh).C).toBe(2);
+        const v = computeSignedVolume(want);
+        expect(Math.abs(computeSignedVolume(r.mesh) - v)).toBeLessThan(1e-6 * v);
     }, 240_000);
 });

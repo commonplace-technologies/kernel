@@ -124,7 +124,8 @@ describe('regression: the Offset sweep beside a curved neighbor refuses what it 
         }
     }, 240_000);
 
-    it('LIMITATION (1): a bore whose section is a Bézier lens: the wall stays ruled and both pushes are refused, mesh untouched', async () => {
+    // Was LIMITATION (1) until 2027-01-01: the wall a lens cuts is pushed as the trimmed wall it is.
+    it('a bore whose section is a Bézier lens, pushed out and in: the solid built at the new radius', async () => {
         const ctx = meshVerbContext(new HalfEdgeMesh());
         addCuboidShell(activeMesh(ctx), { min: new Vector3(-8.5, -3, 1), max: new Vector3(-8, 3, 7) });
         const a: [number, number, number] = [-8, -1, 4.2], b: [number, number, number] = [-8, 1.4, 4.2];
@@ -133,21 +134,21 @@ describe('regression: the Offset sweep beside a curved neighbor refuses what it 
         const rod = activeMesh(ctx);
         const lens = [...rod.faces.values()].find((f) => rod.getFaceHalfEdges(f, 'outer').every((h) => h.curve.type !== 'line'))!;
         rod.extrudeFace(lens, 16);
-        const mesh = diff(monogonHost('big', { radius: R, height: 8 }).mesh, rod);
+        const lensed = (radius: number) => diff(monogonHost('big', { radius, height: 8 }).mesh, rod);
+        const mesh = lensed(R);
         for (const d of [0.3, -0.3]) {
             const live = meshVerbContext(new HalfEdgeMesh());
             const m = activeMesh(live);
             m.fromJSON(mesh.toJSON());
-            const before = JSON.stringify(m.toJSON());
             const wall = [...m.faces.values()].find((f) => f.surface.kind === 'ruled')!;
             expect(wall.innerLoops.length).toBe(2);
             const out = await pushFaceVerb(live, { faceId: wall.id, distance: d });
-            expect(out.error).toBeDefined();
-            expect(JSON.stringify(activeMesh(live).toJSON())).toBe(before);
+            expect(out.error).toBeUndefined();
+            expectBuiltAt(activeMesh(live), lensed(R + d));
         }
     }, 240_000);
 
-    it('LIMITATION (2): a slot over an oblique bore whose edges on the bore are not in one plane: no sweep is planned', () => {
+    it('LIMITATION: a slot over an oblique bore whose edges on the bore are not in one plane: no sweep is planned', () => {
         const mesh = bored(0.4, 4.2, SLOT, { shear: LEAN });
         expect(planTrimmedRailSweep(mesh, wallOf(mesh), 0.3)).toEqual({ ok: false, reason: 'curved-neighbor' });
     }, 240_000);

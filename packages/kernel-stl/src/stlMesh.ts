@@ -18,7 +18,7 @@ import { cross, len, scale, sub, type V3 } from './stlMath';
 import { hypot3 } from '@commonplace-technologies/kernel/internal';
 import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/internal';
 import { STL_PRINTED_DIGITS, stlDigitsRoundoff, stlPrintedRoundoff, stlWeld } from '@commonplace-technologies/kernel/internal';
-import { wedgePairs } from '@commonplace-technologies/kernel/internal';
+import { IMPORT_SEAM_REL, wedgePairs } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface StlMesh {
@@ -168,6 +168,13 @@ export function indexStl(corners: Float64Array, name?: string, roundoff = FLOAT3
     return meshOf(Float64Array.from(pos), Uint32Array.from(tri), degenerate, roundoff, name);
 }
 
+/** The diagonal of the box round the vertices `P`. */
+function diagonalOf(P: Float64Array): number {
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], P[i]); hi[i % 3] = Math.max(hi[i % 3], P[i]); }
+    return P.length ? len(sub(hi, lo)) : 0;
+}
+
 /** The mesh of vertices `P` and triangles `T`: normals, areas, twins and components. */
 function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, roundoff: number, name?: string): StlMesh {
     const nT = T.length / 3;
@@ -188,6 +195,8 @@ function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, roundoff: n
         if (list) list.push(h); else uses.set(key, [h]);
     }
     const twin = new Int32Array(3 * nT).fill(-1);
+    // Two triangles within the part's linear tolerance of one plane lie on it, as the two sides of a seam do.
+    const flush = IMPORT_SEAM_REL * diagonalOf(P);
     let nonManifoldEdges = 0, misorientedEdges = 0;
     for (const list of uses.values()) {
         if (list.length > 2) {
@@ -196,7 +205,7 @@ function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, roundoff: n
             // bounds, so each solid closes and stays apart from the other (`wedgePairs`). Unpaired, the edge is cut.
             const ts = list.map((h) => Math.floor(h / 3)), h0 = list[0];
             const a = T[h0], b = T[3 * Math.floor(h0 / 3) + ((h0 % 3) + 1) % 3];
-            const pairs = wedgePairs(P, T, ts, Math.min(a, b), Math.max(a, b));
+            const pairs = wedgePairs(P, T, ts, Math.min(a, b), Math.max(a, b), flush);
             if (pairs) for (const g of list) {
                 const h = list.find((x) => Math.floor(x / 3) === pairs.get(Math.floor(g / 3)));
                 if (h !== undefined && T[g] !== T[h]) twin[g] = h;

@@ -8,7 +8,9 @@ import type { Face, HalfEdge } from './HalfEdgeMesh';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import type { RailPairValue } from '../math/RailPairEval';
 import { railPairPoint } from '../math/RailPairEval';
-import { projectToRailPair, railPairNormal, restrictRailPairV } from '../math/RailPairSurface';
+import { TOLERANCES } from '../math/KernelTolerances';
+import type { Vector3 } from '../math/linear';
+import { projectToRailPair, railPairNormal, railPairScale, restrictRailPairV } from '../math/RailPairSurface';
 import { CUTTER_MARGIN } from './TrimmedRailOffsetRails';
 
 /**
@@ -70,4 +72,22 @@ export function capIndexOf(curve: SurfaceIntersectionCurve, base: RailPairValue)
     const n0 = railPairNormal(curve.surfaces[0], u, v);
     const n1 = railPairNormal(curve.surfaces[1], s, t);
     return Math.abs(n.dot(n0)) >= Math.abs(n.dot(n1)) ? 0 : 1;
+}
+
+/**
+ * The nodes of `curve` (at `pts`) the chart of `base`'s face keeps, in
+ * curve order. A closed band's seam can be moved after a curve was traced
+ * on it (`relocateClosedBandSeam`, clear of a hole drilled across it): the
+ * curve, held by value, still joins its two nodes on the old seam ruling,
+ * where `base` has no seam. They are one point there, kept once.
+ * @internal
+ */
+export function nodesOnBand(curve: SurfaceIntersectionCurve, cap: 0 | 1, base: RailPairValue, pts: readonly Vector3[]): number[] {
+    const tol = TOLERANCES.railSurfaceIncidenceRel * railPairScale(base);
+    return pts.map((_, i) => i).filter((i) => {
+        if (i === 0 || curve.hold[i - 1] !== 'seam') return true;
+        const [a, b] = [curve.nodes[i - 1], curve.nodes[i]];
+        if (Math.abs(b[2 * cap] - a[2 * cap]) < Math.abs(b[2 - 2 * cap] - a[2 - 2 * cap])) return true; // (the other surface's seam)
+        return railPairPoint(base, 0, projectToRailPair(base, pts[i]).v).distanceTo(pts[i]) <= tol;
+    });
 }

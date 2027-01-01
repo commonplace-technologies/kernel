@@ -834,6 +834,8 @@ export async function runVerbSequence(
     opts: {
         undoRedo?: boolean;
         afterStep?: (meshes: ReadonlyMap<string, HalfEdgeMesh>, index: number, step: VerbStep) => void;
+        /** Told of each typed refusal the run accepts, by its code and sentence. */
+        onRefusal?: (index: number, code: string, message: string) => void;
         /**
          * A `paper` failure class already pinned: counted (`<op>/paper-known`)
          * and the sequence goes on, so a pinned loss hides nothing after it.
@@ -895,6 +897,7 @@ export async function runVerbSequence(
                 if (breaks.length) return fail(i, step, 'frame', breaks);
             }
             count(`${step.op}/${code}`);
+            opts.onRefusal?.(i, code, result.error?.message ?? '');
             // A refusal leaves the document as the verb found it. A profile a
             // step drew before its verb is its own undo step, and stays; a
             // profile that was itself refused left nothing to compare.

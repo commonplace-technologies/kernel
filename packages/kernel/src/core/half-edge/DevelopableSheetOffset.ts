@@ -21,6 +21,7 @@ import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
 import { reverseEdgeCurve, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
+import { railPairOfFace } from './RailPairOfFace';
 import { sliceRowEdge } from './RowEdge';
 import { setEdgeCurve } from './RadialRingCore';
 import { tangentDevelopableRails } from '../math/GridSurface';
@@ -110,9 +111,10 @@ export function railsFacingLoop(mesh: HalfEdgeMesh, face: Face, rails: RailPairV
  * @internal
  */
 function convertToTrimmedRail(mesh: HalfEdgeMesh, face: Face): boolean {
-    const rails = developableRailsOf(mesh, face);
+    const rails = face.surface.kind === 'ruled' ? railPairOfFace(face)?.rails : developableRailsOf(mesh, face);
     if (!rails) return false;
-    face.surface = { kind: 'trimmed-rail', rails: cloneRailPair(rails), sourceKind: 'developable-bezier' };
+    const sourceKind = face.surface.kind === 'ruled' ? 'ruled' : 'developable-bezier';
+    face.surface = { kind: 'trimmed-rail', rails: cloneRailPair(rails), sourceKind };
     return true;
 }
 

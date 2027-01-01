@@ -21,7 +21,7 @@
  */
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
-import { degenerateLoopAreaFloorSq } from './FaceDetection';
+import { degenerateLoopAreaFloorSq, DETECT_FACE_AREA_CALIBRATION, type DegenerateAreaCalibration } from './DegenerateLoopFloor';
 import { densifiedLoop, vectorArea2 } from './FaceRegionLoop';
 import { makeQuadRuledSurface } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -33,10 +33,12 @@ import { newFace } from './KernelJournal';
  * Put a face on the loop of wires through `corners`, in order, and return
  * it. Every consecutive pair (the last back to the first) must be joined
  * by a wire: an edge with no face on either side. Throws when one is not,
- * or when a loop of straight edges encloses no area.
+ * or when a loop of straight edges encloses no area. `area` is the floor
+ * that is judged by: a prism built on a face that already stands in a model
+ * passes its own, the lower one its base was judged by.
  * @internal
  */
-export function faceOnWireLoop(mesh: HalfEdgeMesh, corners: readonly Vertex[], site: string): Face {
+export function faceOnWireLoop(mesh: HalfEdgeMesh, corners: readonly Vertex[], site: string, area: DegenerateAreaCalibration = DETECT_FACE_AREA_CALIBRATION): Face {
     if (corners.length < 2) throw new Error(`${site}: a face needs a loop of at least two corners`);
     const loop: HalfEdge[] = [];
     for (let i = 0; i < corners.length; i++) {
@@ -44,7 +46,7 @@ export function faceOnWireLoop(mesh: HalfEdgeMesh, corners: readonly Vertex[], s
         if (!h || !h.twin) throw new Error(`${site}: corners ${i} and ${(i + 1) % corners.length} are not joined by an edge`);
         loop.push(h);
     }
-    return faceOnWireHalfEdges(mesh, loop, site);
+    return faceOnWireHalfEdges(mesh, loop, site, area);
 }
 
 /**
@@ -54,7 +56,7 @@ export function faceOnWireLoop(mesh: HalfEdgeMesh, corners: readonly Vertex[], s
  * typed reason asks first.
  * @internal
  */
-export function wireLoopEnclosesNoArea(loop: readonly HalfEdge[]): boolean {
+export function wireLoopEnclosesNoArea(loop: readonly HalfEdge[], area: DegenerateAreaCalibration = DETECT_FACE_AREA_CALIBRATION): boolean {
     if (!loop.every((h) => h.curve.type === 'line')) return false;
     const points = loop.map((h) => h.twin!.vertex.position);
     const newell = new Vector3();
@@ -65,7 +67,7 @@ export function wireLoopEnclosesNoArea(loop: readonly HalfEdge[]): boolean {
         newell.y += (a.z - b.z) * (a.x + b.x);
         newell.z += (a.x - b.x) * (a.y + b.y);
     }
-    return newell.lengthSq() < degenerateLoopAreaFloorSq(points);
+    return newell.lengthSq() < degenerateLoopAreaFloorSq(points, area);
 }
 
 /**
@@ -74,7 +76,7 @@ export function wireLoopEnclosesNoArea(loop: readonly HalfEdge[]): boolean {
  * corners, a circle's one edge or the two edges of a digon.
  * @internal
  */
-export function faceOnWireHalfEdges(mesh: HalfEdgeMesh, loop: HalfEdge[], site: string): Face {
+export function faceOnWireHalfEdges(mesh: HalfEdgeMesh, loop: HalfEdge[], site: string, area: DegenerateAreaCalibration = DETECT_FACE_AREA_CALIBRATION): Face {
     if (loop.length < 1) throw new Error(`${site}: a face needs a loop of at least one edge`);
     const corners = loop.map((h) => h.twin!.vertex);
     for (let i = 0; i < loop.length; i++) {
@@ -86,7 +88,7 @@ export function faceOnWireHalfEdges(mesh: HalfEdgeMesh, loop: HalfEdge[], site: 
             throw new Error(`${site}: the edge from corner ${i} already bounds a face`);
         }
     }
-    if (wireLoopEnclosesNoArea(loop)) {
+    if (wireLoopEnclosesNoArea(loop, area)) {
         throw new Error(`${site}: base face was not created (the loop encloses no area)`);
     }
     turnFreeCornersToFace(mesh, loop, site);

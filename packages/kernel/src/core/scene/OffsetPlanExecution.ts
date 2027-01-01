@@ -400,7 +400,7 @@ export function executeOffsetPlan(
                     const grown = grownFaceLaidOnFace(mesh, before, true) ? null : { json: mesh.toJSON(), top: made.topFace?.id };
                     const keepGrown = (): FaceOffsetExecution => {
                         mesh.fromJSON(grown!.json);
-                        return grew({ committed: true, validated: false, top: (grown!.top && mesh.faces.get(grown!.top)) || null });
+                        return grew({ committed: true, validated: false, top: (grown!.top && mesh.faces.get(grown!.top)) || null, fuseDeclined: declined.detail });
                     };
                     // A curved face's segment: the volume its top sweeps back to where it stood (no prism is built on it).
                     const swept = !sheared && base && top[0] && made.topFace && !flatFaceNormal(mesh, made.topFace)
@@ -995,5 +995,5 @@ export interface FaceOffsetPolicy {
 export interface FaceOffsetExecution {
     committed: boolean;
     validated: boolean;
-    top?: Face | null;
+    top?: Face | null; /** Why the exact fuse declined, where the grown prism stands in its place: what an invalid result is told by. */ fuseDeclined?: string;
 }

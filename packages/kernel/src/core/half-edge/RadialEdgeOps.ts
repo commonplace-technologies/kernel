@@ -47,6 +47,7 @@ import { newEntityId } from './EntityId';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { keepEdgeCurves } from './EdgeCurvesKept';
 import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
 import { foldsAgain, pairUsesAgain, type UsePairing } from './RadialPairing';
@@ -1863,12 +1864,11 @@ export function carryAttachedSheets(
 
 /**
  * The vertex at parameter `t` (a length from `h`'s start) along the
- * straight half-edge `h` of length `len`: `h`'s start or end within `tol`,
- * else a new vertex split into `h` there (`h` keeps the piece from its
- * start). Split the far point first when splitting twice.
+ * straight half-edge `h`: `h`'s start or end within `tol`, else a new vertex split into `h` there
+ * (`h` keeps the piece from its start). Split the far point first when splitting twice.
  */
-function vertexAlong(mesh: HalfEdgeMesh, h: HalfEdge, t: number, len: number, tol: number): Vertex {
-    const a = h.twin!.vertex, b = h.vertex;
+function vertexAlong(mesh: HalfEdgeMesh, h: HalfEdge, t: number, tol: number): Vertex {
+    const a = h.twin!.vertex, b = h.vertex, len = a.position.distanceTo(b.position);
     if (t <= tol) return a;
     if (t >= len - tol) return b;
     return mesh.splitEdge(h, a.position.clone().lerp(b.position, t / len));
@@ -1919,20 +1919,19 @@ export function joinOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge,
     if (hi - lo <= tol) return null;
     // The use, oriented A → B: its parameters measured from its own start.
     const u = tp <= tq ? use : use.twin;
-    const uLen = Math.abs(tq - tp);
     const u0 = Math.min(tp, tq);
     const made: Vertex[] = [];
-    const split = (h: HalfEdge, t: number, l: number): Vertex => {
+    const split = (h: HalfEdge, t: number): Vertex => {
         const before = mesh.vertices.size;
-        const v = vertexAlong(mesh, h, t, l, tol);
+        const v = vertexAlong(mesh, h, t, tol);
         if (mesh.vertices.size > before) made.push(v);
         return v;
     };
     try {
-        const tHi = split(target, hi, len);
-        const tLo = split(target, lo, len);
-        const uHi = split(u, hi - u0, uLen);
-        const uLo = split(u, lo - u0, uLen);
+        const tHi = split(target, hi);
+        const tLo = split(target, lo);
+        const uHi = split(u, hi - u0);
+        const uLo = split(u, lo - u0);
         const tPiece = pairBetween(mesh, tLo, tHi);
         const uPiece = pairBetween(mesh, uLo, uHi, use.face ?? use.twin.face);
         if (!tPiece || !uPiece || !tPiece.face || !tPiece.twin?.face) {
@@ -1998,7 +1997,7 @@ function joinArcOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, tol
     if (!((hi - lo) * R > tol)) return null;
     const full = (hi - lo) >= 2 * Math.PI - eps;
     const at = (θ: number): Vector3 => c.clone().addScaledVector(u, R * libm.cos(θ)).addScaledVector(v, R * libm.sin(θ));
-    const made: Vertex[] = [], moved: [Vertex, Vector3][] = [];
+    const made: Vertex[] = [], moved: [Vertex, Vector3][] = [], curvesBack = keepEdgeCurves(mesh, [target, use]);
     // The pieces of one half's edge (each a half running the way it runs).
     const pieces = new Map<HalfEdge, HalfEdge[]>([[target, [target]], [use, [use]]]);
     const inside = (h: HalfEdge, θ: number): boolean => { // on the piece's own circle, as `splitEdge` reads it: a use's center may be `tol` off the target's
@@ -2049,6 +2048,7 @@ function joinArcOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, tol
             if (mesh.vertices.get(x.id) !== x) continue;
             mesh.killVertex(x);
         }
+        if (made.length > 0 && made.every((x) => mesh.vertices.get(x.id) !== x)) curvesBack();
         return null;
     }
 }

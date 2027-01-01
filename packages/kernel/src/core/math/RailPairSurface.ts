@@ -725,8 +725,10 @@ function offsetChecked(rails: RailPairValue, out: RailPairValue, d: number, tol:
  * `S(u, v1)`, so `S'(u, w) = S(u, v0 + w·(v1 − v0))`. The range may reach
  * past `[0, 1]` (the surface is linear in `v`, so it extends along its
  * rulings). Two arcs must share their frame and sweep, so that every
- * section is a circle about the same axis; `null` otherwise, or when a
- * new rail would collapse.
+ * section is a circle about the same axis; two Bézier curves must be of
+ * one kind, degree and weights, two ellipses parallel
+ * ({@link railAlongRulings}); `null` otherwise, or when a new rail would
+ * collapse or lie past where the surface turns over.
  * @internal
  */
 export function restrictRailPairV(rails: RailPairValue, v0: number, v1: number): RailPairValue | null {
@@ -750,6 +752,8 @@ export function restrictRailPairV(rails: RailPairValue, v0: number, v1: number):
         return { railA: row(cap.ra, v0), railB: row(cap.rb, v1) };
     }
     const at = (v: number): RailCurveValue | null => {
+        const spanned = railAlongRulings(a, b, v);
+        if (spanned) return spanned;
         if (a.type === 'segment' && b.type === 'segment') {
             return {
                 type: 'segment',
@@ -780,7 +784,38 @@ export function restrictRailPairV(rails: RailPairValue, v0: number, v1: number):
     };
     if (!(v1 > v0)) return null;
     const ra = at(v0), rb = at(v1);
-    return ra && rb ? { railA: ra, railB: rb } : null;
+    if (!ra || !rb) return null;
+    // Past where its rulings meet, a wall between two Bézier curves or two ellipses turns over, as a cone does past its apex.
+    if (isBezierKind(a) || a.type === 'ellipse') {
+        for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+            const n = railPairNormal(rails, u, 0);
+            if ([v0, v1].some((v) => !(railPairNormal(rails, u, v).dot(n) > 0))) return null;
+        }
+    }
+    return { railA: ra, railB: rb };
+}
+
+/**
+ * The curve at `v` along the rulings from `a` to `b`, in their own kind: two
+ * Bézier curves of one kind, degree and weights (a control point moves as
+ * its curve does), or two ellipses read over the same angles with their
+ * axes parallel. `null` for any other two.
+ */
+function railAlongRulings(a: RailCurveValue, b: RailCurveValue, v: number): RailCurveValue | null {
+    const between = (p: Vector3, q: Vector3): Vector3 => new Vector3().lerpVectors(p, q, v);
+    if (isBezierKind(a) && isBezierKind(b)) {
+        const wa = bezierWeights(a), wb = bezierWeights(b);
+        if (a.type !== b.type || a.controls.length !== b.controls.length || !!wa !== !!wb) return null;
+        if (wa && wa.some((w, i) => w !== wb![i])) return null;
+        return bezierOfKind(a.type, a.controls.map((p, i) => between(p, b.controls[i])), wa);
+    }
+    if (a.type !== 'ellipse' || b.type !== 'ellipse') return null;
+    if (a.startAngle !== b.startAngle || a.sweepAngle !== b.sweepAngle) return null;
+    const along = (p: Vector3, q: Vector3): boolean => p.dot(q) > (1 - TOLERANCES.normalParallelism) * p.length() * q.length();
+    if (!along(a.axisU, b.axisU) || !along(a.axisV, b.axisV)) return null;
+    const axisU = between(a.axisU, b.axisU), axisV = between(a.axisV, b.axisV);
+    if (!(axisU.dot(a.axisU) > 0) || !(axisV.dot(a.axisV) > 0)) return null;
+    return { type: 'ellipse', center: between(a.center, b.center), axisU, axisV, startAngle: a.startAngle, sweepAngle: a.sweepAngle };
 }
 
 /**

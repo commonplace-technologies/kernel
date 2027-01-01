@@ -258,7 +258,9 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
         }
         if (errors.length > 0) {
             restoreStart(mesh, input.startState);
-            const why = invalidResultRefusal(mesh, input.faceId, errors);
+            // A step of the part lower than the tolerance (a face pushed in by a millionth of it): the fuse said so.
+            const tooShort = sentences(say('boolean.sub-tolerance-edge'));
+            const why = result.fuseDeclined === tooShort ? { code: 'cannot-build', message: tooShort } : invalidResultRefusal(mesh, input.faceId, errors);
             refuse(env, why.code, why.message, `(${errors[0]})`);
             return { applied: false, executed: true, top: result.top };
         }
