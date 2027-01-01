@@ -97,7 +97,7 @@ import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { railHostOf } from '../half-edge/RailHostView';
 import { edgePoints, originOf, planeOfPoints, walkLoop } from './FaceLoopPoints';
-import { fitRailToSamples, offsetRailPair, railPairIsClosed, type RailPairValue } from './RailPairSurface';
+import { fitRailToSamples, offsetRailPair, railPairIsClosed, type RailPairValue } from './RailPairSurface'; import { wallBoxRails } from './WallBoxRails';
 import { developPoint } from './RuledDevelopment';
 import { quadricOf } from './RailQuadric';
 import { gridSurfaceEval, type GridSurfaceValue } from './GridSurface';
@@ -761,7 +761,7 @@ function railSurfaceOf(face: Face): {
     const r = railsOfFace(face);
     if (!r) return null;
     if (r.value) return { surf: railPairSurface(r.value, r.closed), rails: railFns(r.value), value: r.value, closed: r.closed };
-    return { surf: sampledRailPairSurface(r.a, r.b, r.closed), rails: { a: r.a, b: r.b }, value: null, closed: r.closed };
+    return { surf: sampledRailPairSurface(r.a, r.b, r.closed, wallBoxRails(face, r)), rails: { a: r.a, b: r.b }, value: null, closed: r.closed };
 }
 
 function railFns(v: RailPairValue): { a: (u: number) => Vector3; b: (u: number) => Vector3 } {
