@@ -10,6 +10,7 @@ import { moveRevolvedInPlace, planRevolvedHollow, type RevolvedHollowPlan } from
 import { PlaneResolveRejection, offsetFaceSet, planPlaneMove, planeMoveLimitAt, type PlaneMoveLimit, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { type OffsetNoticeEnv, type OffsetSaid, type OffsetStepEnv, ladderMinDistance, refuse, refuseSaid, stateLoss, FACE_SET_CODE, wrapped, run } from './OffsetStepEnv';
 import { facesThePushSwept, joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
+import { Box3 } from '../math/linear';
 import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
@@ -94,7 +95,7 @@ export function faceSetOffsetStep(
         distance: number;
         mode: FaceSetMode;
         range: { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null };
-        /** The faces near what the move sweeps ran through their solid before the move: a result that does is not refused. */
+        /** Every crossing the move leaves was there before it: the result is not refused for them. */
         crossedBefore?: boolean;
         /** The caller goes on as a push where the move runs through its own solid: answered `throughItself`, nothing said. */
         elsePush?: boolean;
@@ -120,7 +121,7 @@ export function faceSetOffsetStep(
     let thickness: { thinnest: number; thickest: number; refit?: boolean } | undefined;
     let endGap: number | undefined;
     let joinLoading = false;
-    let crossings: string[] = [], near = new Set<string>();
+    let crossed: { moved: HalfEdgeMesh; near: Set<string>; message: string } | null = null;
     const starts = moving ? faces.map((f) => [f.id, pushStartBox(mesh, f.id)] as const) : [];
     let replaced: string[] | undefined;
     const command = new SnapshotCommand(mesh, wrapped(env, () => {
@@ -134,7 +135,7 @@ export function faceSetOffsetStep(
                     replaced = moveRevolvedInPlace(mesh, revolved, faces, distance).map((f) => f.id);
                 }
                 joinLoading = joinSolidsTheMoveMet(mesh, starts);
-                if (!joinLoading && !input.crossedBefore) crossings = crossingsAmong(mesh, near = facesSwept(mesh, starts));
+                if (!joinLoading && !input.crossedBefore) crossed = solidThroughItself(mesh, starts, replaced);
             } else {
                 const ids = faces.map((f) => f.id);
                 ({ thickness, endGap } = offsetWall(mesh, faces, distance));
@@ -145,14 +146,16 @@ export function faceSetOffsetStep(
             throw err;
         }
         if (joinLoading) throw new Error('Offset: the Boolean that joins the solids the move met has not loaded.');
-        if (crossings.length > 0) throw new Error(crossings[0]);
+        if (crossed) throw new Error(crossed.message);
     }), moving ? sentences(say('step.offset-faces')) : sentences(say('step.offset-wall')));
     if (!run(env, command, failure)) {
-        if (crossings.length > 0) {
-            if (crossingsAmong(mesh, near).length > 0) return faceSetOffsetStep(mesh, { ...input, crossedBefore: true }, env);
+        // Cast: assigned inside the command, which the compiler does not follow.
+        const through = crossed as { moved: HalfEdgeMesh; near: Set<string>; message: string } | null;
+        if (through) {
+            if (!facesMeetImplOrNull()?.crossesAnew(through.moved, () => mesh, through.near)) return faceSetOffsetStep(mesh, { ...input, crossedBefore: true }, env);
             if (input.elsePush) return { committed: false, throughItself: true };
-            const why = invalidResultRefusal(mesh, faces[0].id, crossings);
-            refuse(env, why.code, why.message, /* internal */ `(${crossings[0]})`);
+            const why = invalidResultRefusal(mesh, faces[0].id, [through.message]);
+            refuse(env, why.code, why.message, /* internal */ `(${through.message})`);
             return { committed: false };
         }
         if (joinLoading) refuse(env, 'loading', sentences(say('loading#join')), /* internal */ '(the Boolean has not loaded)');
@@ -194,20 +197,31 @@ function joinSolidsTheMoveMet(mesh: HalfEdgeMesh, starts: readonly (readonly [st
     return false;
 }
 
-/** The faces near what each move in `starts` swept, of the closed shell that holds the moved face (none on an open sheet). */
-function facesSwept(mesh: HalfEdgeMesh, starts: readonly (readonly [string, ReturnType<typeof pushStartBox>])[]): Set<string> {
-    const near = new Set<string>();
-    for (const [id, box] of starts) for (const f of (box && facesThePushSwept(mesh, id, box)) ?? []) near.add(f);
-    return near;
-}
-
 /**
- * Rule 45's messages for the faces `near`: faces of one solid that share no
- * edge and pass through each other (fuzz hunt f8641274a4, an end of a
- * C-shaped part moved into its other end). None before the rule's reading has loaded.
+ * Whether the solid of the faces moved from `starts` runs through itself
+ * near what they swept (rule 45: faces of one solid that share no edge and
+ * pass through each other; fuzz hunt f8641274a4, an end of a C-shaped part
+ * moved into its other end): a copy of it as moved, the faces read and the
+ * first message. `replaced`: the faces a solid of revolution's copy has in
+ * their place, each read from where all of them started. `null` on an open
+ * sheet, or before the rule's reading has loaded.
  */
-function crossingsAmong(mesh: HalfEdgeMesh, near: ReadonlySet<string>): string[] {
-    return near.size > 0 ? facesMeetImplOrNull()?.checkFacesMeet(mesh, { faces: near }) ?? [] : [];
+function solidThroughItself(
+    mesh: HalfEdgeMesh, starts: readonly (readonly [string, ReturnType<typeof pushStartBox>])[], replaced: readonly string[] | undefined,
+): { moved: HalfEdgeMesh; near: Set<string>; message: string } | null {
+    const meet = facesMeetImplOrNull();
+    if (!meet) return null;
+    const all = new Box3();
+    for (const [, box] of starts) if (box) all.union(box);
+    const near = new Set<string>();
+    for (const [id, box] of replaced ? replaced.map((id) => [id, all] as const) : starts) {
+        for (const f of (box && mesh.faces.has(id) && facesThePushSwept(mesh, id, box)) || []) near.add(f);
+    }
+    const message = near.size > 0 ? meet.checkFacesMeet(mesh, { faces: near })[0] : undefined;
+    if (!message) return null;
+    const moved = new HalfEdgeMesh();
+    moved.fromJSON(mesh.toJSON());
+    return { moved, near, message };
 }
 
 /**

@@ -20,6 +20,7 @@ import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import type { Command } from '../commands/Command';
 import { imprintOrTakeBack } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
+import { loadFacesMeet } from '../half-edge/FacesMeetCore';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
 import { edgeChainOffsetDistanceTo } from '../half-edge/EdgeChainOffset';
@@ -147,6 +148,8 @@ export async function prepareOffset(ctx: MeshVerbContext, params: OffsetParams):
     // carver that had not landed yet sent that fallback to a different refusal, so the result hung on what had run before
     // in the process (Thingi10K 41713 and 51352, 2026-11-22).
     if (!RAIL_SWEEP_HELD) await loadRailSweep().catch(() => undefined);
+    // A move that runs its solid through itself is found by rule 45, in a build without the sweep too.
+    if (params.mode === 'move') await loadFacesMeet().catch(() => undefined);
 }
 
 /**

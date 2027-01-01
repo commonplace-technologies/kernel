@@ -263,13 +263,14 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?
  * crossing at all). A mesh read from a file may run through itself far from
  * the edit; that is not the edit's doing. A pair is known by its face ids:
  * a crossing face that the edit cut in pieces counts as a new one.
+ * `faces`: only pairs of these faces are read.
  * @internal
  */
-export function crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh): boolean {
-    const now = crossingPairs(mesh, {});
+export function crossesAnew(mesh: HalfEdgeMesh, start: () => HalfEdgeMesh, faces?: ReadonlySet<string>): boolean {
+    const now = crossingPairs(mesh, { faces });
     if (now.length === 0) return false;
     const key = ([f, g]: readonly [string, string]) => (f < g ? `${f}|${g}` : `${g}|${f}`);
-    const had = new Set(crossingPairs(start(), {}).map(key));
+    const had = new Set(crossingPairs(start(), { faces }).map(key));
     return now.some((pair) => !had.has(key(pair)));
 }
 
