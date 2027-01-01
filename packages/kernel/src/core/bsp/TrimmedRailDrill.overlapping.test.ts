@@ -11,9 +11,11 @@ import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { findSolidShells } from '../half-edge/DisjointShells';
 import { checkFacesMeet } from '../half-edge/FacesMeet';
 import { computeMassProperties } from '../half-edge/MassProperties';
+import { addQuadSheet } from '../half-edge/RadialFixtures.testutil';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { loadKernel } from '../kernelLoad';
-import { carveCutterExactly, fuseSolidExactly } from './TrimmedRailDrill';
+import { facesMeetImplOrNull, registerFacesMeetImpl } from '../half-edge/FacesMeetCore';
+import { carveCutterExactly, fuseSolidExactly, loadExactCarve } from './TrimmedRailDrill';
 
 beforeAll(async () => { await loadKernel(); }, 60_000);
 
@@ -60,6 +62,34 @@ describe('a tool and two solids that overlap each other', () => {
         expect(volumes).toHaveLength(2);
         expect(volumes[0]).toBeCloseTo(1, 9);
         expect(volumes[1]).toBeCloseTo(10.9, 9);
+    });
+
+    it('beside a post under the staple that it does not touch, which stays as it was', () => {
+        const mesh = boxes([[2.2, 2.8], [0.5, 1.5], [1.8, 2.3]], LEFT, RIGHT);
+        expect(fuseSolidExactly(mesh, staple())).toBeNull();
+        const volumes = soundShells(mesh);
+        expect(volumes).toHaveLength(2);
+        expect(volumes[0]).toBeCloseTo(0.3, 9);
+        expect(volumes[1]).toBeCloseTo(10.9, 9);
+    });
+
+    it('a loose sheet the staple runs through keeps only what is outside it', () => {
+        const mesh = boxes(LEFT, RIGHT);
+        // Level, 1 by 2, through the staple's bar: 0.4 of it is inside.
+        addQuadSheet(mesh, [[1.5, 0], [2.5, 0], [2.5, 2], [1.5, 2]].map(([x, y]) => new Vector3(x, y, 2.7)));
+        expect(fuseSolidExactly(mesh, staple())).toBeNull();
+        const solids = findSolidShells(mesh).solids;
+        expect(solids).toHaveLength(1);
+        expect(computeMassProperties(mesh, { faceIds: [...solids[0]] }).volume).toBeCloseTo(10.9, 9);
+        const sheets = [...mesh.faces.values()].filter((f) => !solids[0].has(f.id));
+        expect(computeMassProperties(mesh, { faceIds: sheets.map((f) => f.id) }).area).toBeCloseTo(1.6, 9);
+        expect(checkFacesMeet(mesh)).toEqual([]);
+    });
+
+    it('loading the exact Boolean loads the reading that finds the fault', async () => {
+        registerFacesMeetImpl(null);
+        await loadExactCarve();
+        expect(facesMeetImplOrNull()).not.toBeNull();
     });
 
     it('cut out of both: two solids, each less what the staple took', () => {

@@ -27,13 +27,13 @@ import { carryHostTolerances } from '../half-edge/CutterTolerances';
 import { foldHairWalls } from '../half-edge/SeamStubContract';
 import { toleranceContext } from '../ToleranceContext';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
-import { loadExactBooleanEngine, meshDifference, meshUnion, sheetBooleanExactly } from './MeshBoolean';
+import { hasSheetBesideSolid, loadExactBooleanEngine, meshDifference, meshUnion, sheetBooleanExactly } from './MeshBoolean';
 import { emptyRefitReport } from './RefitReportStart';
 import { carrySheetsOntoResult, cutSheets } from './SheetImprint';
-import { findDisjointFaceShells, findSolidShells, solidPartOf, solidShellsOverlap } from '../half-edge/DisjointShells';
-import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
+import { findDisjointFaceShells, findSolidShells, meshUnionOfParts, solidPartOf, solidShellsOverlap } from '../half-edge/DisjointShells';
+import { facesMeetImplOrNull, loadFacesMeet } from '../half-edge/FacesMeetCore';
 import { putSolidsBack, shellBox } from '../half-edge/PushJoinsSolids';
-import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
+import { meshStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
 import { beyondRefit } from './RefitReach';
@@ -81,9 +81,14 @@ export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveR
     const met = overlappingSolidsMet(mesh, tool);
     const start = met && mesh.toJSON();
     const refusal = booleanExactly(mesh, tool, meshUnion);
-    if (!start || refusal || !facesMeetImplOrNull()?.checkFacesMeet(mesh).length) return refusal;
-    mesh.fromJSON(start);
-    return fuseOneByOne(mesh, tool);
+    if (!start || refusal || !solidsRunThroughThemselves(mesh, tool)) return refusal;
+    const before = new HalfEdgeMesh();
+    before.fromJSON(start);
+    // A solid that ran through itself already (an imported body) is not this union's doing.
+    if (solidsRunThroughThemselves(before, tool)) return null;
+    const why = fuseOneByOne(before, tool);
+    mesh.fromJSON(why ? start : before.toJSON());
+    return why;
 }
 
 /** Whether `tool` may meet two or more closed solids of `mesh` that may overlap each other (read off their boxes). */
@@ -98,22 +103,44 @@ function solidsNear(mesh: HalfEdgeMesh, solids: readonly Set<string>[], tool: Ha
     return solids.filter((s) => shellBox(mesh, s).intersectsBox(box));
 }
 
+/** Whether a solid of `mesh` near `tool` has faces that pass through each other (rule 45, read for those solids only). */
+function solidsRunThroughThemselves(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): boolean {
+    const faces = new Set<string>();
+    for (const s of solidsNear(mesh, findSolidShells(mesh).solids, tool)) for (const id of s) faces.add(id);
+    return (facesMeetImplOrNull()?.checkFacesMeet(mesh, { faces }).length ?? 0) > 0;
+}
+
 /**
  * `tool` united with the solids of `mesh` it meets, one at a time. Solids
  * that already overlap bound the space they share twice, which one Boolean
  * of them all with `tool` cannot read: `tool` made one shell of the two
  * with the faces of each still running through the other (fuzz hunt
  * f773a63789, a ring's end pulled past a box that stood in the ring).
- * A refusal leaves `mesh` as it was.
+ * A solid that `tool` does not meet, or only touches, stays apart. Sheets
+ * are cut and joined as `meshUnion` does it. A refusal leaves `mesh` as it was.
  */
 function fuseOneByOne(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null {
-    const split = findSolidShells(mesh), near = solidsNear(mesh, split.solids, tool);
-    const solid = solidPartOf(mesh, [near[0]]);
-    for (const next of [tool, ...near.slice(1).map((s) => solidPartOf(mesh, [s]))]) {
-        const refusal = booleanExactly(solid, next, meshUnion);
+    const split = findSolidShells(mesh), rest = new Set(split.solids);
+    let solid: HalfEdgeMesh | null = null;
+    for (const s of solidsNear(mesh, split.solids, tool)) {
+        const withTool = solidPartOf(mesh, [s]);
+        const refusal = booleanExactly(withTool, tool, meshUnion);
+        if (refusal?.disjoint) continue;
         if (refusal) return refusal;
+        if (findSolidShells(withTool).solids.length > 1) continue;
+        rest.delete(s);
+        if (!solid) { solid = withTool; continue; }
+        const joined = booleanExactly(solid, solidPartOf(mesh, [s]), meshUnion);
+        if (joined) return joined;
     }
-    putSolidsBack(mesh, split, split.solids.filter((s) => !near.includes(s)), solid);
+    solid ??= solidPartOf(tool, findSolidShells(tool).solids);
+    if (!hasSheetBesideSolid(mesh) && !meshStoresRadialRing(mesh)) {
+        putSolidsBack(mesh, split, [...rest], solid);
+        return null;
+    }
+    const sheets = requireRadialEdgeOps('fuseOneByOne').splitAttachedSheets(mesh);
+    const shells = rest.size > 0 ? meshUnionOfParts(solid, [solidPartOf(mesh, [...rest])]) : solid;
+    mesh.fromJSON(carrySheetsOntoResult(shells, [{ split: sheets, cut: { removeInside: [tool] } }]).mesh.toJSON());
     return null;
 }
 
@@ -145,7 +172,7 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
     // Past a face the re-fit cannot take in good time only the exact engine runs (`RefitReach.ts`).
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
     const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly, sheetJoinWithin });
-    if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
+    if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail, ...(cut.reason === 'disjoint' && { disjoint: true }) };
     if (report.stillFacetedCount > 0) {
         return { emptied: false, detail: sentences(say('boolean.still-faceted', { count: report.stillFacetedCount })) };
     }
@@ -188,11 +215,11 @@ export function sheetsBesideChange(result: HalfEdgeMesh, split: AttachedSheetSpl
 }
 
 /**
- * Load what {@link carveCutterExactly} needs to run the exact engine.
+ * Load what {@link carveCutterExactly} and {@link fuseSolidExactly} need to run the exact engine and read its result.
  * @internal
  */
 export async function loadExactCarve(): Promise<void> {
-    await Promise.all([loadExactBooleanEngine(), loadFaceIntersectionSolver(), loadCurveIntersectionSolver(), loadDevelopedArcEvaluator()]);
+    await Promise.all([loadExactBooleanEngine(), loadFaceIntersectionSolver(), loadCurveIntersectionSolver(), loadDevelopedArcEvaluator(), loadFacesMeet()]);
 }
 
 /**
