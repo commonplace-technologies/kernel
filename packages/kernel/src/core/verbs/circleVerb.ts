@@ -69,8 +69,8 @@ const loadEllipse = kernelPart('ellipse-draw',
  */
 export function circleMinRadius(radius = 0, center?: Vector3): number {
     const least = toleranceContext.withOperand(2 * radius, () => toleranceContext.linearTimes(CIRCLE_MIN_RADIUS_LINEAR));
-    // Past the center's rounding, as `makeCircleEdge` holds it: not a multiple of its distance from the origin.
-    return center ? Math.max(least, 2 * coordinateFloor(magnitudeFor([center]))) : least;
+    // The center's rounding, the floor `makeCircleEdge` holds: not a multiple of its distance from the origin.
+    return center ? Math.max(least, coordinateFloor(magnitudeFor([center]))) : least;
 }
 
 /**

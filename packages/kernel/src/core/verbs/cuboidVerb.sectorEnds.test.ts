@@ -40,4 +40,14 @@ describe('sector base ends', () => {
         expect((await draw.cuboid(m, { base: sector(1), height: -1 })).ok).toBe(true);
         expect((await validate(m)).problems).toEqual([]);
     });
+
+    it('reads the distance to a small part far away, as the validator does', async () => {
+        await loadKernel();
+        const m = new Model();
+        expect((await draw.cuboid(m, { base: { kind: 'rectangle', corners: [[1000, 1000, 0], [1001, 1000, 0], [1001, 1001, 0], [1000, 1001, 0]] }, height: 1 })).ok).toBe(true);
+        const r = await draw.cuboid(m, { base: sector(1e-3), height: -1 });
+        expect(r.ok ? null : r.error.code).toBe('degenerate-base');
+        expect((await validate(m)).problems).toEqual([]);
+    });
 });
+
