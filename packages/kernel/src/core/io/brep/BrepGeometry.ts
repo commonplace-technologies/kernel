@@ -531,7 +531,7 @@ export class BrepGeometry {
         if (s.kind !== 'ruled' && s.kind !== 'developable-bezier') return null;
         const { a, b } = this.faceRails(s.railA, s.railB);
         // A closed band's u wraps; an open wall's is clamped to it.
-        const closed = s.railA.twin?.vertex === s.railA.vertex && s.railB.twin?.vertex === s.railB.vertex;
+        const closed = startVertex(s.railA) === s.railA.vertex && startVertex(s.railB) === s.railB.vertex;
         const wrap = (u: number) => (closed ? u - Math.floor(u) : Math.min(1, Math.max(0, u)));
         const clamp = (t: number) => Math.min(1, Math.max(0, t));
         const S = (u: number, v: number) => a(wrap(u)).multiplyScalar(1 - v).addScaledVector(b(wrap(u)), v);
