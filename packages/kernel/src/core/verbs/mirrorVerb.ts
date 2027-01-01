@@ -27,6 +27,7 @@ import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { HalfEdgeMesh as HalfEdgeMeshClass } from '../half-edge/HalfEdgeMesh';
 import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
 import { mirrorPieceRefusal, rewindPiecesForMirror } from '../half-edge/MirrorPlacement';
+import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import type { CurvedFoldRecord } from '../half-edge/CurvedFoldRecord';
 import { edgeCurveFromJSON, edgeCurveToJSON, type EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import { carryCurve } from '../math/CarryCurve';
@@ -90,6 +91,8 @@ function reflectPieces(mesh: HalfEdgeMesh, vertices: ReadonlySet<string>, matrix
         h.curvedFold = reflectCurvedFold(h.curvedFold, h);
         seen.add(h.curvedFold);
     }
+    // The spatial index, as after any move: a local read (a draw's seed face) finds the faces where they now are.
+    reindexMovedVertices(mesh, vertices);
 }
 
 /** `id` with a mirror count after it, one no record in `map` has. */
