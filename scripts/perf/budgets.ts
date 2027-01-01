@@ -6,7 +6,7 @@
  *   npm run bench:budgets                      # measure every job, compare with budgets.json
  *   npm run bench:budgets -- --check           # exit 1 when a job is over its budget
  *   npm run bench:budgets -- --write           # record today's numbers as the budgets
- *   npm run bench:budgets -- --only 'readStep' # only the jobs whose key matches
+ *   npm run bench:budgets -- --only readStep,draw.line  # only the jobs whose key contains one of these
  *   OUT=<file> npm run bench:budgets           # the measurements as JSON
  *
  * Each job runs in a Node process of its own, so its memory is its own:
@@ -162,7 +162,8 @@ const fmtMB = (mb: number) => (Number.isNaN(mb) ? '–' : `${mb.toFixed(0)} MB`)
 
 async function parent(): Promise<void> {
     const args = process.argv.slice(2);
-    const only = args.includes('--only') ? new RegExp(args[args.indexOf('--only') + 1]) : null;
+    const onlyArg = args.includes('--only') ? (args[args.indexOf('--only') + 1] ?? '').split(',').filter(Boolean) : null;
+    const only = onlyArg ? { test: (key: string) => onlyArg.some((part) => key.includes(part)) } : null;
     const check = args.includes('--check'), write = args.includes('--write');
     const budgets: Budgets = JSON.parse(readFileSync(BUDGETS, 'utf8').trim() || '{}');
     budgets.jobs ??= {}; budgets.growth ??= {}; budgets.knownGrowth ??= {};
