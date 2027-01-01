@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-gltf",
-  "version": "0.2.2",
+  "version": "0.2.3-pre.0",
   "description": "glTF export for @commonplace-technologies/kernel: bodies written as one binary glTF (.glb) file for the web, AR and renderers, in meters with Y up, with smooth normals and face colors as materials.",
   "keywords": [
     "glTF",
@@ -38,7 +38,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.2"
+    "@commonplace-technologies/kernel": "0.2.3-pre.0"
   },
   "dependencies": {}
 }

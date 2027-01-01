@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-3mf",
-  "version": "0.2.2",
+  "version": "0.2.3-pre.0",
   "description": "3MF export for @commonplace-technologies/kernel: bodies written as 3D Manufacturing Format files for 3D printing, each model a named part, with its unit and face colors.",
   "keywords": [
     "3MF",
@@ -38,7 +38,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.2"
+    "@commonplace-technologies/kernel": "0.2.3-pre.0"
   },
   "dependencies": {}
 }

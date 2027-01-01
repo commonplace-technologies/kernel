@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-obj",
-  "version": "0.2.2",
+  "version": "0.2.3-pre.0",
   "description": "OBJ export for @commonplace-technologies/kernel: bodies written as Wavefront OBJ for viewers, renderers and the web, one group per face, with smooth normals and face colors as materials.",
   "keywords": [
     "OBJ",
@@ -38,7 +38,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.2"
+    "@commonplace-technologies/kernel": "0.2.3-pre.0"
   },
   "dependencies": {}
 }

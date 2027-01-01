@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-cityjson",
-  "version": "0.2.2",
+  "version": "0.2.3-pre.0",
   "description": "CityJSON import for @commonplace-technologies/kernel: buildings and terrain as city context, each body in meters about its own middle with a matrix into the file frame.",
   "keywords": [
     "CityJSON",
@@ -38,7 +38,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.2"
+    "@commonplace-technologies/kernel": "0.2.3-pre.0"
   },
   "dependencies": {}
 }
