@@ -80,7 +80,7 @@ import { crossingsIn, loadCrossings, problemsOf } from './validatorProblems';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { judgeAfter, judgeBefore, type JudgeBefore } from './secondJudge';
-import { pushBefore, pushBreaks } from './stepIntent';
+import { madeVolumeBreaks, mirrorBefore, mirrorBreaks, pushBefore, pushBreaks, revolveVolume } from './stepIntent';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { READ_ONLY_OPS, runMoreStep, statedLosses, type MoreStep } from './moreSteps';
@@ -394,7 +394,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 base: { kind: 'rectangle', corners: [c[0], c[1], c[2], c[3]] },
                 height: step.size[2] * GRID,
             });
-            return { result };
+            return { result, intent: () => (step.root ? [] : madeVolumeBreaks('box', doc.lastMesh, Math.abs(step.size[0] * step.size[1] * step.size[2]) * GRID ** 3)) };
         }
         case 'cylinder': {
             const c = onGrid(step.at, step.jitter, step.nudge);
@@ -409,7 +409,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 base: { kind: 'sector', center: c.toArray() as P3, rim, normal: axis, sweepDegrees },
                 height: step.height * GRID,
             });
-            return { result };
+            return { result, intent: () => (step.root ? [] : madeVolumeBreaks('cylinder', doc.lastMesh, (sweepDegrees / 360) * Math.PI * r * r * Math.abs(step.height * GRID))) };
         }
         case 'revolve': {
             // A rectangle, or the circle in it, in the plane y = cy, `inner`
@@ -433,7 +433,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 degrees: step.degrees,
             });
             if (result.ok && mesh) doc.revolved.add(mesh);
-            return { result };
+            return { result, intent: () => (step.root ? [] : madeVolumeBreaks('revolve', mesh, revolveVolume(x0, x1, h, step.degrees, !!step.circle))) };
         }
         case 'sweep': {
             // A square or a circle in z = 0 about the origin, and a path wire above it.
@@ -537,6 +537,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 const at = n.clone().multiplyScalar(far + step.gap * GRID);
                 origin = [at.x, at.y, at.z];
             }
+            const mirrored = doc.judge && !doc.crossing.has(mesh) ? mirrorBefore(mesh, origin, normal, step.copy) : null;
             doc.markVerb();
             const result = await mirror(doc.ctx(path), { plane: { origin, normal }, copy: step.copy });
             const check = () => {
@@ -547,7 +548,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 if (step.copy && step.gap === 0) return after > want + VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirrored copy more than doubled the volume: ${before} -> ${after}`] : [];
                 return Math.abs(after - want) > VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirror ${step.copy ? 'copy' : 'in place'} changed the volume: ${before} -> ${after} (want ${want})`] : [];
             };
-            return { result, check };
+            return { result, check, intent: () => (mirrored && !doc.crossing.has(mesh) ? mirrorBreaks(mirrored, mesh) : []) };
         }
         case 'push':
         case 'offset': {

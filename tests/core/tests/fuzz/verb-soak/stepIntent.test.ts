@@ -3,12 +3,13 @@
  * and catch ones that went the wrong distance or moved the wrong face.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { draw, offset } from '../../../../../packages/kernel/src/kernel';
+import { draw, mirror, offset } from '../../../../../packages/kernel/src/kernel';
 import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { setMeshPostconditionGate } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { RESOLUTION_REL } from '../../../../../packages/kernel/src/core/math/tolerances/basis';
-import { pushBefore, pushBreaks } from './stepIntent';
+import { closedSoup } from './secondJudge';
+import { madeVolumeBreaks, mirrorBefore, mirrorBreaks, pushBefore, pushBreaks, revolveVolume } from './stepIntent';
 
 type P3 = [number, number, number];
 
@@ -63,5 +64,28 @@ describe('push and pull', () => {
         const open = new HalfEdgeMesh();
         await draw.rectangle(meshVerbContext(open), { corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] });
         expect(pushBefore(open, [...open.faces.values()][0], 0.5, 1)).toBeNull();
+    });
+});
+
+describe('drawn sizes', () => {
+    it('a box holds width × depth × height, and one a little taller does not', async () => {
+        expect(madeVolumeBreaks('box', await box([0, 0, 0], [2, 3, 0.5]), 3)).toEqual([]);
+        expect(madeVolumeBreaks('box', await box([0, 0, 0], [2, 3, 0.505]), 3).length).toBe(1);
+    });
+    it('a revolve by its angle, and a circle by Pappus', () => {
+        expect(revolveVolume(1, 2, 1, 360, false)).toBeCloseTo(Math.PI * 3, 12);
+        expect(revolveVolume(1, 3, 2, 180, true)).toBeCloseTo(Math.PI * 1 * Math.PI * 2, 12);
+    });
+});
+
+describe('mirror', () => {
+    it('a copy lands on the far side of the plane, and one left in place is caught', async () => {
+        const m = await box([0, 0, 0], [1, 1, 1]);
+        const before = mirrorBefore(m, [2, 0, 0], [1, 0, 0], true)!;
+        expect((await mirror(meshVerbContext(m), { plane: { origin: [2, 0, 0], normal: [1, 0, 0] }, copy: true })).ok).toBe(true);
+        expect(mirrorBreaks(before, m)).toEqual([]);
+        const unmoved = await box([0, 0, 0], [1, 1, 1]);
+        expect(mirrorBreaks(before, unmoved).length).toBe(1);
+        expect(closedSoup(m).length).toBeGreaterThan(0);
     });
 });
