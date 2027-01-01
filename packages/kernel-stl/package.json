@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-stl",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "STL import and export for @commonplace-technologies/kernel: meshes read into solids with exact planes, cylinders, cones, spheres and tori fitted to their triangles, and bodies written as triangles.",
   "keywords": [
     "STL",
@@ -38,6 +38,6 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.1"
+    "@commonplace-technologies/kernel": "0.2.2"
   }
 }
