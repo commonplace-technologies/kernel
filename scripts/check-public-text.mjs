@@ -168,7 +168,11 @@ if (pr !== -1) {
     scan('pull request title', process.env.PR_TITLE ?? '');
     scan('pull request description', process.env.PR_BODY ?? '');
     scan('pull request branch', process.env.PR_BRANCH ?? '');
-    for (const sha of git('rev-list', `${base}..HEAD`).split('\n').filter(Boolean)) {
+    // A pull request's checkout is its merge with the base as it is now: the pull request's own commits are those
+    // its head has and that base does not (`HEAD^1..HEAD^2`). `base` (the base when the pull request was last
+    // updated) can be older, and commits the base gained since are not the pull request's.
+    const merged = (() => { try { git('rev-parse', '--verify', '--quiet', 'HEAD^2'); return true; } catch { return false; } })();
+    for (const sha of git('rev-list', merged ? 'HEAD^1..HEAD^2' : `${base}..HEAD`).split('\n').filter(Boolean)) {
         scan(`commit ${sha.slice(0, 8)} identity`, git('log', '-1', '--format=%an <%ae>%n%cn <%ce>', sha), undefined, { namesOnly: true });
         scan(`commit ${sha.slice(0, 8)}`, git('log', '-1', '--format=%B', sha));
     }
