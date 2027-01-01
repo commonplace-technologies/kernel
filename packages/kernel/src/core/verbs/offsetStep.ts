@@ -427,7 +427,10 @@ function dispatch(
                 const face = mesh.faces.get(faces[0].id);
                 if (face) return pushOne(mesh, sign, inWordsOfAMove(env), face, distance, new Vector3());
             }
-            const step = faceSetOffsetStep(mesh, input, env);
+            const step = faceSetOffsetStep(mesh, { ...input, elsePush: faces.length === 1 }, env);
+            // One face moved into its own solid (round a C-shaped part's gap): it goes on as a push of it does, joined where it arrives.
+            const into = step.throughItself && mesh.faces.get(faces[0].id);
+            if (into) return pushOne(mesh, sign, inWordsOfAMove(env), into, distance, new Vector3());
             // The faces stay selected: the wall keeps them, the move carries them.
             return { committed: step.committed, ids: step.committed ? step.faceIds ?? faces.map((f) => f.id) : [] };
         }
