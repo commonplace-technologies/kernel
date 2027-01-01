@@ -443,9 +443,10 @@ describe('solid-edge fillet — other dihedral angles, convex and concave', () =
 
 /**
  * End faces not square to the edge cut the cylinder in ellipses, and the
- * rounded face's rails are those ellipses. That needs ADR-107 slice 2
- * (an ellipse as a rail of a ruled face); until it is in, the
- * same fixtures are refused (`end-face-not-square`, below).
+ * rounded face's rails are those ellipses: ADR-107 slice 2 (an ellipse as
+ * a rail of a ruled face), which is in. The block below once ran only
+ * while it was, so losing it would have skipped these tests silently;
+ * now it fails.
  */
 const OBLIQUE = ellipseRailsSupported(new HalfEdgeMesh());
 
@@ -459,7 +460,11 @@ const sectionCentroidY = (r: number) => {
     return (sq * (r / 2) - quarter * (r - 4 * r / (3 * Math.PI))) / (sq - quarter);
 };
 
-describe.runIf(OBLIQUE)('solid-edge fillet — end faces at an angle (ellipse ends; ADR-107 slice 2)', () => {
+describe('solid-edge fillet — end faces at an angle (ellipse ends; ADR-107 slice 2)', () => {
+    it('ellipse rails are in, so an oblique end face is rounded, never refused with end-face-not-square', () => {
+        expect(OBLIQUE).toBe(true);
+    });
+
     for (const frame of FRAMES) {
         const s = frame.s;
 
@@ -549,17 +554,6 @@ describe('solid-edge fillet — refusals (ADR-108 D9; the mesh is untouched)', (
             for (const r of [0, -1, Number.NaN, Infinity]) {
                 expect(untouched(mesh, () => filletSolidEdge(mesh, edge, r)).reason).toBe('invalid-radius');
             }
-        });
-
-        it.runIf(!OBLIQUE)(`${frame.name}: an end face not square to the edge (until ADR-107 slice 2)`, () => {
-            const mesh = prism(frame, [[0, 0], [4, 0], [3, 2], [1, 2]], H);
-            const edge = edgeBetween(mesh, frame, [0, 0, H], [4, 0, H]);
-            const res = untouched(mesh, () => filletSolidEdge(mesh, edge, 0.3 * s));
-            expect(res.reason).toBe('end-face-not-square');
-            // Its vertical edges are square at both ends (top and bottom).
-            const v = edgeBetween(mesh, frame, [0, 0, 0], [0, 0, H]);
-            expect('ok' in filletSolidEdge(mesh, v, 0.2 * s)).toBe(false);
-            expect(validateMesh(mesh, '+1', STRICT)).toEqual([]);
         });
 
         it(`${frame.name}: an edge meeting a fillet at its end needs a vertex blend`, () => {
