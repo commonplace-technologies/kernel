@@ -97,12 +97,12 @@ function readCss(style: string): SRGB {
     if (m) {
         const [, name, components] = m;
         if (name === 'rgb' || name === 'rgba') {
-            let c = /^\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d*\.?\d+)\s*)?$/.exec(components);
+            let c = /^\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d+(?:\.\d+)?|\.\d+)\s*)?$/.exec(components);
             if (c) return { r: Math.min(255, parseInt(c[1], 10)) / 255, g: Math.min(255, parseInt(c[2], 10)) / 255, b: Math.min(255, parseInt(c[3], 10)) / 255 };
-            c = /^\s*(\d+)%\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(?:,\s*(\d*\.?\d+)\s*)?$/.exec(components);
+            c = /^\s*(\d+)%\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(?:,\s*(\d+(?:\.\d+)?|\.\d+)\s*)?$/.exec(components);
             if (c) return { r: Math.min(100, parseInt(c[1], 10)) / 100, g: Math.min(100, parseInt(c[2], 10)) / 100, b: Math.min(100, parseInt(c[3], 10)) / 100 };
         } else if (name === 'hsl' || name === 'hsla') {
-            const c = /^\s*(\d*\.?\d+)\s*,\s*(\d*\.?\d+)%\s*,\s*(\d*\.?\d+)%\s*(?:,\s*(\d*\.?\d+)\s*)?$/.exec(components);
+            const c = /^\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*(?:,\s*(\d+(?:\.\d+)?|\.\d+)\s*)?$/.exec(components);
             if (c) return fromHsl(parseFloat(c[1]) / 360, parseFloat(c[2]) / 100, parseFloat(c[3]) / 100);
         }
         return white;
