@@ -216,6 +216,10 @@ function unpairedRailReading(face: Face): PaperReading | null {
     // rows' band but well inside the face's.
     if (cornersEffectivelyPlanar([...a, ...b])) return { certificate: 'constructed', flat: true };
     if (railRowsAreCylinder(a, b, APPROXIMATION_REL)) return { certificate: 'recognized', flat: false };
+    // The curves a general cylinder between the corners, a corner off its own curve: on a strip a push leaves
+    // 2.5e-6 wide, a corner that slid along the wall beside it missed the carried curve's end by 1.2e-7, past the
+    // band of a face 0.1 across though well inside the corner's own (fuzz hunt bucket 472692e461, run 115).
+    if (a.length > 3 && railRowsAreCylinder(a.slice(1, -1), b.slice(1, -1), APPROXIMATION_REL)) return { certificate: 'recognized', flat: false };
     return null;
 }
 
