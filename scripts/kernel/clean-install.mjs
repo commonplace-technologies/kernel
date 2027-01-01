@@ -303,7 +303,7 @@ together().then((r) => runUserProgram().then((program) => ({ ...r, program })))
     writeFileSync(join(project, 'vite.config.mjs'), "export default { logLevel: 'error', build: { outDir: 'web-vite', target: 'es2022' } };\n");
     run(bin('vite'), 'build');
     if (browser) {
-        const engines = await import(join(project, 'node_modules/playwright-core/index.mjs'));
+        const engines = await import(pathToFileURL(join(project, 'node_modules/playwright-core/index.mjs')).href);
         for (const engine of browsers) {
             if (!engines[engine]) fail(`CLEAN_INSTALL_BROWSERS names ${engine}; playwright-core drives chromium, firefox and webkit`);
             // Chromium from CLEAN_INSTALL_CHROME when set; every other engine where `playwright-core install` put it.

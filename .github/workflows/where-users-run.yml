@@ -95,7 +95,7 @@ jobs:
         with:
           name: where-users-run-log-suite-${{ strategy.job-index }}
           path: suite-*.log
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: ignore
 
   # The packages as the publish workflow builds them: on Linux, Node 24.
@@ -161,7 +161,7 @@ jobs:
         with:
           name: where-users-run-fingerprints-${{ matrix.os }}-node${{ matrix.node }}
           path: fingerprints/*.json
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: ignore
       - name: Upload the log
         if: always()
@@ -169,7 +169,7 @@ jobs:
         with:
           name: where-users-run-log-package-${{ matrix.os }}-node${{ matrix.node }}
           path: package-*.log
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: ignore
 
   fingerprints:
@@ -195,7 +195,7 @@ jobs:
         with:
           name: where-users-run-log-fingerprints
           path: fingerprints-compare.log
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: ignore
 
   long-session:
@@ -236,7 +236,7 @@ jobs:
         with:
           name: where-users-run-log-long-session-${{ strategy.job-index }}
           path: long-session-*.log
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: ignore
 
   report:
