@@ -21,6 +21,7 @@ import {
     erase,
     fillet,
     loft,
+    fold,
     foldCurvedCrease,
     foldLayers,
     insert,
@@ -330,7 +331,7 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             return { result, check: () => (result.ok && target.mesh.faces.size <= faces ? ['insert committed and added no face'] : []) };
         }
         case 'fold-layers': {
-            // A sheet w × d, a crease at x folded flat (180°), then the layers folded about a line across it.
+            // A sheet w × d, a crease at x folded flat (−180°, the right part over onto the left), then the stack folded about a line across it.
             const path = doc.newContext('Layers');
             const ctx = doc.ctx(path);
             const [w, d] = [step.size[0] * GRID, step.size[1] * GRID];
@@ -339,11 +340,20 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             const mesh = doc.lastMesh!;
             const x = ((step.crease % Math.max(1, step.size[0] - 1)) + 1) * GRID;
             if (x >= w) return null;
+            const line = await draw.line(ctx, { points: [p(x, 0, 0), p(x, d, 0)] });
+            if (!line.ok) return { result: line };
+            const crease = line.created.halfEdges.map((id) => mesh.halfEdges.get(id)).find((h) => h?.face && h.twin?.face)?.id;
+            if (!crease) return { result: setupRefused('fold-layers.no-crease', 'the line did not divide the sheet') };
+            const ground = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).some((v) => v.position.x === 0 && v.position.y === 0))?.id;
+            const flat = await fold(ctx, { faceIds: [...mesh.faces.keys()], groundFaceId: ground, angles: [{ edgeId: crease, degrees: -180 }] });
+            if (!flat.ok) return { result: flat };
+            // The stack lies over [min(0, 2x − w), x] × [0, d]; the line crosses it at y, the moving side above.
             const y = ((step.line % Math.max(1, step.size[1])) + 0.5) * GRID;
+            const above = Math.min(d, y + GRID / 4);
             doc.markVerb();
             const result = await foldLayers(ctx, {
-                faceIds: [...mesh.faces.keys()], layerFaceIds: [...mesh.faces.keys()],
-                from: p(0, y, 0), to: p(w, y, 0), moving: p(x, y + GRID / 4 > d ? d : y + GRID / 4, 0),
+                faceIds: [...mesh.faces.keys()], layerFaceIds: [...mesh.faces.keys()], groundFaceId: ground,
+                from: p(Math.min(0, 2 * x - w) - GRID, y, 0), to: p(x + GRID, y, 0), moving: p(x / 2, above, 0),
                 kind: (['to-front', 'to-back', 'inside-reverse', 'outside-reverse'] as const)[step.kind % 4],
             });
             return { result, check: keepsArea(doc, mesh, w * d) };
@@ -396,7 +406,8 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
         }
         case 'sketch': {
             const faces = doc.faces();
-            const host = step.host === null || faces.length === 0 ? null : faces[step.host % faces.length];
+            // Points are loose marks (`draw.points` takes no host face): only an ellipse or a curve is drawn on one.
+            const host = step.host === null || faces.length === 0 || step.shape === 2 ? null : faces[step.host % faces.length];
             const path = host ? host.path : [];
             const o = g(step.at);
             const ctx = doc.ctx(path);

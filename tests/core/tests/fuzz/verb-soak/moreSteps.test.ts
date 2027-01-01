@@ -18,6 +18,7 @@ afterAll(() => { _resetMeshPostconditionGate(); });
 const EVERY_NEW_VERB: VerbStep[] = [
         {op: 'box', root: false, at: [0, 0, 0], size: [4, 4, 4], turn: 0, jitter: 0},
         {op: 'box', root: true, at: [10, 0, 0], size: [2, 2, 2], turn: 0, jitter: 0},
+        {op: 'fillet', edge: 0, radius: 2, corner: true, other: 2},
         {op: 'fillet', edge: 0, radius: 4, corner: false, other: 0},
         {op: 'annotate', face: 0, count: 2, color: 0, tags: 2},
         {op: 'section', solid: 0, at: [1, 1, 1], axis: 2},
@@ -43,13 +44,16 @@ describe('verb fuzzer — the verbs added in 2027', () => {
         for (const op of ['fillet', 'annotate', 'section', 'insert', 'patch', 'develop', 'merge', 'regrain', 'fold-layers', 'fold-curved', 'sketch', 'erase']) {
             expect(outcomes.get(`${op}/ok`) ?? 0, op).toBeGreaterThan(0);
         }
+        expect(outcomes.get('fillet/ok')).toBe(2);
         expect(outcomes.get('develop/ok')).toBe(3);
         expect(outcomes.get('patch/ok')).toBe(2);
     }, 120_000);
 
-    // Undo then redo of draw.points gives the points new ids (https://github.com/commonplace-technologies/kernel/issues/1752). Flip to `it` when it is fixed.
-    it.fails('redo of drawn points gives back the same document', async () => {
+    // Undo then redo of draw.points gives the points new ids (https://github.com/commonplace-technologies/kernel/issues/1752).
+    // Pinned as it is: when it is fixed this fails, and the pin becomes `expect(failure).toBeNull()`.
+    it('redo of drawn points does not yet give back the same document', async () => {
         const { failure } = await runVerbSequence([{ op: 'sketch', shape: 2, at: [2, 2, 1], a: [-1, 1, 0], b: [0, 0, 0], radius: 1, host: null }], { undoRedo: true });
-        expect(failure?.kind ?? null).toBeNull();
+        expect(failure?.kind).toBe('redo');
+        expect(failure?.messages).toEqual(['redo did not restore the result']);
     }, 60_000);
 });
