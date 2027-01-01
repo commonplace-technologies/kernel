@@ -80,6 +80,7 @@ import { crossingsIn, loadCrossings, problemsOf } from './validatorProblems';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { judgeAfter, judgeBefore, type JudgeBefore } from './secondJudge';
+import { pushBefore, pushBreaks } from './stepIntent';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { READ_ONLY_OPS, runMoreStep, statedLosses, type MoreStep } from './moreSteps';
@@ -379,7 +380,7 @@ const TURNS = [0, Math.PI / 6, Math.PI / 4, 1e-7] as const;
  * The step's verb, run on `doc`. `null` when the step has no operands in this document (skipped).
  * @internal
  */
-export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[]; judged?: JudgeBefore } | null> {
+export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[]; judged?: JudgeBefore; intent?: () => string[] } | null> {
     switch (step.op) {
         case 'box': {
             const o = onGrid(step.at, step.jitter, step.nudge);
@@ -569,6 +570,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // gains at most the slab, |distance| times the face's area.
             const slab = findSolidShells(mesh).solids.some((s) => s.has(face.id)) ? 0 : Math.abs(distance) * computeFaceSurfaceArea(mesh, face);
             doc.operandsCross = doc.crossing.has(mesh);
+            const pushed = doc.judge && step.op === 'push' && !doc.operandsCross ? pushBefore(mesh, face, distance, doc.frameSeed++) : null;
             doc.markVerb();
             const mode = step.op === 'push' ? 'push' : step.mode;
             const result = mode === 'push'
@@ -587,7 +589,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 }
                 return [];
             };
-            return { result, check };
+            return { result, check, intent: () => (pushed && !doc.crossing.has(mesh) ? pushBreaks(pushed, mesh) : []) };
         }
         case 'skin': {
             const edges = doc.edges();
@@ -856,6 +858,8 @@ export async function runVerbSequence(
         }
         const verdict = ran.judged && made && !doc.crossing.has(made) ? judgeAfter(ran.judged, made, result.value) : [];
         if (verdict.length) return fail(i, step, 'judge', verdict);
+        const said = doc.judge ? ran.intent?.() ?? [] : [];
+        if (said.length) return fail(i, step, 'judge', said);
         if (doc.lastMesh && !doc.crossing.has(doc.lastMesh)) {
             const measure = measureDisagrees(doc.lastMesh);
             if (measure) return fail(i, step, 'measure', [measure]);
