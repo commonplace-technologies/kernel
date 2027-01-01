@@ -92,6 +92,14 @@ function reflectPieces(mesh: HalfEdgeMesh, vertices: ReadonlySet<string>, matrix
     }
 }
 
+/** `id` with a mirror count after it, one no record in `map` has. */
+function freshKey(map: ReadonlyMap<string, unknown>, id: string): string {
+    const base = id.replace(/~\d+$/, '');
+    let n = 1;
+    while (map.has(`${base}~${n}`)) n++;
+    return `${base}~${n}`;
+}
+
 /**
  * The Revolve and Sweep records of the pieces, carried through the
  * reflection so they still describe their solids. A ring turned by `a`
@@ -106,14 +114,6 @@ function reflectPieces(mesh: HalfEdgeMesh, vertices: ReadonlySet<string>, matrix
  * dropped as stale. Under a key the step did not capture, it is this step's
  * own record, as a Revolve's or a Sweep's is.
  */
-/** `id` with a mirror count after it, one no record in `map` has. */
-function freshKey(map: ReadonlyMap<string, unknown>, id: string): string {
-    const base = id.replace(/~\d+$/, '');
-    let n = 1;
-    while (map.has(`${base}~${n}`)) n++;
-    return `${base}~${n}`;
-}
-
 function reflectRecords(mesh: HalfEdgeMesh, vertices: ReadonlySet<string>, matrix: Matrix4): void {
     const inPieces = (rings: readonly (readonly string[])[]) => rings.every((ring) => ring.every((id) => vertices.has(id)));
     const linear = new Matrix3().setFromMatrix4(matrix);
