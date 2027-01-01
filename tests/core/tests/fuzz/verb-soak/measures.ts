@@ -32,7 +32,10 @@ const MEASURE_FLOOR_REL = 1e-6;
  */
 const FINER_SOUPS = [{ cap: Infinity, fraction: 0.001 }, { cap: Infinity, fraction: 0.0001 }] as const;
 
-/** The faces of `mesh` in edge-connected shells, each in the mesh's order (never id order). */
+/**
+ * The faces of `mesh` in edge-connected shells, each in the mesh's order (never id order).
+ * @internal
+ */
 export function shells(mesh: HalfEdgeMesh): Face[][] {
     const seen = new Set<Face>();
     const out: Face[][] = [];
@@ -55,10 +58,17 @@ export function shells(mesh: HalfEdgeMesh): Face[][] {
     return out;
 }
 
+/**
+ * Whether `faces` close a shell: every edge of every loop has a face on its other side.
+ * @internal
+ */
 export const closedShell = (mesh: HalfEdgeMesh, faces: readonly Face[]) =>
     faces.length > 1 && faces.every((f) => mesh.getFaceHalfEdges(f, 'all').every((h) => !!h.twin?.face));
 
-/** `mesh`'s closed shells alone: open geometry beside them bounds nothing. `null` when it holds none. */
+/**
+ * `mesh`'s closed shells alone: open geometry beside them bounds nothing. `null` when it holds none.
+ * @internal
+ */
 export function closedPart(mesh: HalfEdgeMesh): HalfEdgeMesh | null {
     if (mesh.faces.size === 0) return null;
     const split = findSolidShells(mesh);
@@ -66,13 +76,19 @@ export function closedPart(mesh: HalfEdgeMesh): HalfEdgeMesh | null {
     return split.hasSketch ? solidPartOf(mesh, split.solids) : mesh;
 }
 
-/** The volume each of `mesh`'s closed shells bounds, by the soup measure. */
+/**
+ * The volume each of `mesh`'s closed shells bounds, by the soup measure.
+ * @internal
+ */
 export function closedShellVolumes(mesh: HalfEdgeMesh): number[] {
     if (mesh.faces.size === 0) return [];
     return findSolidShells(mesh).solids.map((faces) => soupVolume(solidPartOf(mesh, [faces])));
 }
 
-/** The volume `mesh`'s closed shells bound, by the soup measure. */
+/**
+ * The volume `mesh`'s closed shells bound, by the soup measure.
+ * @internal
+ */
 export function closedVolume(mesh: HalfEdgeMesh): number {
     const part = closedPart(mesh);
     return part ? soupVolume(part) : 0;
@@ -81,6 +97,7 @@ export function closedVolume(mesh: HalfEdgeMesh): number {
 /**
  * The kernel's volume of `mesh`'s closed shells against the soup's, when
  * they disagree by more than the render sag can account for (`MEASURE_REL`).
+ * @internal
  */
 export function measureDisagrees(mesh: HalfEdgeMesh): string | null {
     const part = closedPart(mesh);
