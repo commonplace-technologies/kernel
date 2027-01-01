@@ -83,7 +83,7 @@ import { loopUV, loopVertexUV, uvInRing, validateTrimmedRailFaces } from './Trim
 import {
     CUTTER_MARGIN, TRACK_V_PAD, cutterWallRails, planeCutsOnRows, rowsOutlineUncarried, toCutterWide, trimPoints, trimPointsToWrite, widenAlong,
 } from './TrimmedRailOffsetRails';
-import { capIndexOf, trackNeighbor, tubeCutter } from './TrimmedRailTrackNeighbor';
+import { capIndexOf, nodesOnBand, trackNeighbor, tubeCutter } from './TrimmedRailTrackNeighbor';
 import { arcFollowersAt, followArc, type ArcFollower } from './TrimmedRailArcFollow';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import { checkSurfaceIntersectionEdges, forgetSurfaceIntersection } from './SurfaceIntersectionCore';
@@ -447,7 +447,8 @@ function rigTrack(
     const pts = curve.nodes.map((n) => railPairPoint(curve.surfaces[0], n[0], n[1]));
     const origin = from.vertex.position, dest = to.vertex.position;
     const forward = pts[0].distanceToSquared(origin) <= pts[0].distanceToSquared(dest);
-    const order = curve.nodes.map((_, i) => (forward ? i : curve.nodes.length - 1 - i));
+    const order = nodesOnBand(curve, cap, base, pts);
+    if (!forward) order.reverse();
     // The ruling the chart follows across span `k` (curve order), named
     // for this rig: `u` the face's own, `s` the neighbor's.
     const spanBy = (k: number): 'u' | 's' | null => {
@@ -481,10 +482,9 @@ function rigTrack(
     const seam: RigTrack['seam'] = [];
     for (let k = 0; k + 1 < order.length; k++) {
         const i = order[k], j = order[k + 1];
-        const hold = curve.hold[Math.min(i, j)];
+        const hold = Math.abs(i - j) === 1 ? curve.hold[Math.min(i, j)] : null;
         if (hold !== 'seam') { seam.push(null); continue; }
-        const a = curve.nodes[i], b = curve.nodes[j];
-        const capJump = Math.abs((cap === 0 ? b[0] : b[2]) - (cap === 0 ? a[0] : a[2]));
+        const a = curve.nodes[i], b = curve.nodes[j], capJump = Math.abs((cap === 0 ? b[0] : b[2]) - (cap === 0 ? a[0] : a[2]));
         const nbJump = Math.abs((cap === 0 ? b[2] : b[0]) - (cap === 0 ? a[2] : a[0]));
         if (capJump >= nbJump) {
             // The cap's seam: the two copies sit on `u = 0` and `u = 1`.

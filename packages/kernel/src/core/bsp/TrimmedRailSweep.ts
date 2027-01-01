@@ -25,6 +25,7 @@
  * never touched.
  * @internal
  */
+import { asTrimmedRail } from '../half-edge/DevelopableSheetOffset';
 import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
@@ -38,6 +39,7 @@ import { railPairOfFace } from '../half-edge/RailPairOfFace';
 import { offsetRailPair, projectToRailPair, railPairScale } from '../math/RailPairSurface';
 import { railPairPoint } from '../math/RailPairEval';
 import { sweepableHosted, withoutPatches } from '../half-edge/SweptDecals';
+import { findDisjointFaceShells } from '../half-edge/DisjointShells';
 import { drawWindow } from '../half-edge/HostedWallCopy';
 import {
     planTrimmedRailSweep,
@@ -266,6 +268,10 @@ function reachOf(mesh: HalfEdgeMesh, about: Vector3): number {
  * @internal
  */
 export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailSweepResult {
+    // A round wall with an opening, held by its rims, is swept as the `trimmed-rail` face it is.
+    if (face.surface.kind === 'ruled') {
+        return asTrimmedRail(mesh, face, () => sweepTrimmedRailFace(mesh, face, distance)) ?? { ok: false, reason: 'tool-not-built', detail: /* internal */ 'the wall could not be read' };
+    }
     // Decals and windows ride: the wall is swept without them, and each is
     // drawn again on the offset surface (`sweepableHosted`).
     const hosted = sweepableHosted(mesh, face);
@@ -394,7 +400,7 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
         swept = joined.mesh;
     }
     if (validateMesh(swept, '+1', { expectClosed: true }).length > 0
-        || computeEulerPoincareCounts(swept).C !== before.C) {
+        || (distance > 0 && computeEulerPoincareCounts(swept).C !== before.C)) {
         return { ok: false, reason: 'boolean-failed', detail: /* internal */ 'the result is not one clean solid' };
     }
     // The faces on the pushed surface: curved, every boundary vertex on the skin.
@@ -424,6 +430,11 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     }
     if (wallFaceIds.length === 0) {
         return { ok: false, reason: 'wall-gone', detail: /* internal */ 'nothing of the result lies on the offset surface' };
+    }
+    // Pushed in past a hole through it, a rod comes apart. A piece with nothing of the pushed wall on it is a scrap.
+    const walls = new Set(wallFaceIds);
+    if (distance < 0 && findDisjointFaceShells(swept).filter((s) => ![...s].some((id) => walls.has(id))).length !== before.C - 1) {
+        return { ok: false, reason: 'boolean-failed', detail: /* internal */ 'the result has a loose piece' };
     }
     return { ok: true, mesh: swept, wallFaceIds };
 }

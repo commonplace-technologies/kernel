@@ -817,23 +817,17 @@ export function planOffset(
 
     // 1c — ADR-026 §G slice 2: a `trimmed-rail` face, a region of a curved
     // surface by value, offsets along its normals (no straight sweep or
-    // planar measure below applies). So does a developable face
-    // held by its edges or a directrix, as the `trimmed-rail` face it is.
-    if ((face.surface.kind === 'developable-bezier' || face.surface.kind === 'tangent-developable')
-        && trimmedRailImplOrNull()?.offset.plan(mesh, face, distance).kind === 'offset') return { kind: 'rail-offset', distance };
-    if (face.surface.kind === 'trimmed-rail') {
+    // planar measure below applies). So does a developable face held by its edges or a directrix, and a ruled wall with an opening.
+    const holed = face.surface.kind === 'ruled' && face.innerLoops.length > 0 && !isEffectivelyPlanar(mesh, face) && !isSketchFace(mesh, face);
+    const held = face.surface.kind === 'developable-bezier' || face.surface.kind === 'tangent-developable';
+    if (held && trimmedRailImplOrNull()?.offset.plan(mesh, face, distance).kind === 'offset') return { kind: 'rail-offset', distance };
+    if (face.surface.kind === 'trimmed-rail' || holed) {
         // Part of a turn a Boolean left goes as the wall it came from does, the faces beside it holding their surfaces.
-        if (railsOf(mesh, face) && !mesh.getFaceHalfEdges(face, 'outer').some((h) => h.twin?.face === face) && !isSketchFace(mesh, face) && slides(mesh, face)) return { kind: distance < 0 ? 'composer-carve' : 'grow', distance };
+        if (!holed && railsOf(mesh, face) && !mesh.getFaceHalfEdges(face, 'outer').some((h) => h.twin?.face === face) && !isSketchFace(mesh, face) && slides(mesh, face)) return { kind: distance < 0 ? 'composer-carve' : 'grow', distance };
         const rail = trimmedRailImplOrNull()?.offset.plan(mesh, face, distance);
-        if (!rail) {
-            return {
-                kind: 'reject',
-                code: 'patch-unsupported',
-                reason: sentences(say('plan.loading')),
-            };
-        }
-        if (rail.kind === 'reject') return { kind: 'reject', code: rail.code, reason: rail.reason };
-        return { kind: rail.kind === 'sweep' ? 'rail-sweep' : 'rail-offset', distance };
+        if (rail && rail.kind !== 'reject') return { kind: rail.kind === 'sweep' ? 'rail-sweep' : 'rail-offset', distance };
+        if (!rail && !holed) return { kind: 'reject', code: 'patch-unsupported', reason: sentences(say('plan.loading')) };
+        if (rail && (!holed || rail.code === 'past-center')) return { kind: 'reject', code: rail.code, reason: rail.reason };
     }
 
     // 2 — strict inscribed sub-region.
