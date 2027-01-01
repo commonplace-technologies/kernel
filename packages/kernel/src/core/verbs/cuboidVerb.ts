@@ -19,6 +19,9 @@ import type { CommandExecutor } from '../commands/Command';
 import { addOrientedCuboidShell } from '../half-edge/CuboidBuilder';
 import { degenerateLoopAreaFloorSq } from '../half-edge/FaceDetection';
 import { chordHasNoBearing } from '../half-edge/DegeneracyErrors';
+import * as libm from '../math/fdlibm';
+import { hypot2, hypot3 } from '../math/hypot';
+import { LINEAR_REL, scaleFor } from '../math/ScaleRelativeTolerance';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import {
     FULL_TURN_TOLERANCE,
@@ -116,7 +119,7 @@ const v = (p: readonly [number, number, number]) => new Vector3(p[0], p[1], p[2]
  * `non-planar-base`, `rim-off-plane`, `invalid-sweep`.
  * @internal
  */
-export function resolveVolumeOperands(base: CuboidParams['base'], height: number): VolumeBase {
+export function resolveVolumeOperands(base: CuboidParams['base'], height: number, target?: HalfEdgeMesh): VolumeBase {
     if (!(Math.abs(height) >= toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR))) {
         throw new VerbOperandError(say('degenerate-height', { height }));
     }
@@ -161,6 +164,17 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     if (!(sector.sweep > FULL_TURN_TOLERANCE) || sector.sweep > 2 * Math.PI + FULL_TURN_TOLERANCE) {
         throw new VerbOperandError(say('invalid-sweep', { degrees: sector.sweep * 180 / Math.PI }));
     }
+    // The arc's two ends within the validator's linear tolerance (of the
+    // whole model, with this solid in it): a sector that thin has no area,
+    // and one that near a whole turn is a disc; its two straight sides
+    // would lie on each other, a fold (rule 20).
+    const gap = (turn: number) => 2 * radius * libm.sin(turn / 2);
+    const model = target ? scaleFor([...target.vertices.values()].map((p) => p.position)) : 0;
+    const weld = (box: number) => LINEAR_REL * Math.max(box, model);
+    if (sector.sweep < Math.PI && !(gap(sector.sweep) > weld(hypot2(radius, height)))) {
+        throw new VerbOperandError(say('degenerate-base', { why: 'area' }));
+    }
+    if (sector.sweep > Math.PI && !(gap(2 * Math.PI - sector.sweep) > weld(hypot3(2 * radius, 2 * radius, height)))) sector.sweep = 2 * Math.PI;
     return { shape: 'sector', sector };
 }
 
@@ -227,7 +241,7 @@ export function cuboid(ctx: MeshVerbContext, params: CuboidParams, run?: VerbRun
         name: sentences(say('step.draw-cuboid')),
         codes: CUBOID_CODES,
         mesh,
-        check: () => toleranceContext.withOperand(extent, () => ({ base: resolveVolumeOperands(params.base, params.height), target: mesh ?? activeMesh(ctx) })),
+        check: () => toleranceContext.withOperand(extent, () => ({ base: resolveVolumeOperands(params.base, params.height, mesh ?? activeMesh(ctx)), target: mesh ?? activeMesh(ctx) })),
         body: (_notify, { base, target }) => toleranceContext.withOperand(extent, () => ({ committed: commitSolidVolumeStep(target, ctx.commandManager, base, params.height) })),
     }, run);
 }
