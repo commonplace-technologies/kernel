@@ -874,7 +874,7 @@ export function validate(model: Model, options: {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
     // Verbs orient what they give out: a closed solid is checked as facing outward unless the caller says it is a void.
     const unchecked: string[] = [], onNotChecked = (rule: 32 | 36) => { unchecked.push(sentences(say('validate.unchecked', { rule: String(rule) }))); };
-    const problems = validateMesh(meshOf(model), options.sign ?? '+1', { expectClosed: options.expectClosed, onNotChecked }).map((message): ValidationProblem => {
+    const problems = validateMesh(meshOf(model), options.sign ?? '+1', { expectClosed: options.expectClosed, onNotChecked, checkShortLoops: true }).map((message): ValidationProblem => {
         const m = /^(Vertex|HalfEdge|Face) ([^\s:]+):/.exec(message);
         return m ? { entity: { kind: KINDS[m[1] as keyof typeof KINDS], id: m[2] }, message } : { message };
     });
