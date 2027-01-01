@@ -18,10 +18,9 @@ import {
     SurfaceTrimUnresolved,
     type SurfaceTrim,
 } from './EdgeCurve';
-import { isAdmissibleLoopLength, isShortLoop, densifyLoop, newellNormal, curvedLoopRing, curvedHolesInPlane } from './ShortCurvedLoop';
-import { tessellateHalfEdge } from './EdgeTessellation';
+import { isAdmissibleLoopLength, isShortLoop, densifyLoop, newellNormal, curvedLoopRing, curvedHolesInPlane, holesOffFlatFace } from './ShortCurvedLoop';
 import { deviationOf } from './RenderDeviation';
-import { sampleHalfEdgeAtParameters, tessellateSurfaceTrim } from './EdgeTessellation';
+import { sampleHalfEdgeAtParameters, tessellateHalfEdge, tessellateSurfaceTrim } from './EdgeTessellation';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { checkHostPatchFaces, isTrimRailWall } from './HostPatchCore';
 import { checkCoplanarFold } from './CoplanarFold';
@@ -267,11 +266,11 @@ export function validateMesh(
          */
         lentVertexTubes?: ReadonlyMap<Vertex, number>;
         onNotChecked?: (rule: 32 | 36) => void; // Hears each lazy rule asked for but not loaded yet, so not read.
-        checkShortLoops?: boolean; // Rule 34 reads a loop of one or two straight edges too: the public `validate` only.
+        reportAnyStop?: boolean; checkShortLoops?: boolean; // The public `validate` only: a rule that throws on the model's data is a problem (`validationStopped`); rule 34 reads one- and two-edge straight loops too.
     }
 ): string[] {
     const errors: string[] = [];
-    try { validateMeshInto(errors, mesh, componentSign, opts); } catch (e) { errors.push(validationStopped(e)); }
+    try { validateMeshInto(errors, mesh, componentSign, opts); } catch (e) { errors.push(validationStopped(e, opts?.reportAnyStop)); }
     // Curve-sense plan: under vitest, a mesh that validates clean is settled; its stored senses are compared.
     return errors;
 }
@@ -1710,6 +1709,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                     ?? innerLoopEdges[lj].map((e) => e.vertex.position);
                 return (ringTests[lj] = other.length < 3 ? null : { ring: other, inside: planarPolygonTest(other, planeNormal) });
             };
+            for (const li of holesOffFlatFace(face.surface.kind, outerEdges, !!outerCurvedRing, innerLoopEdges, shortInnerRings, developedLoop, (pts) => isLoopPlanar([...polyPoints.map((position) => ({ position })), ...pts], planeNormal.clone().normalize()))) errors.push(`Face ${faceId}: innerLoops[${li}] lies off the face's plane (inner loop must be contained in the face)`);
             for (let li = 0; li < innerLoopEdges.length; li++) {
                 if (developedLoop[li]) continue; // rule 15(f)
                 const ring = shortInnerRings[li];
