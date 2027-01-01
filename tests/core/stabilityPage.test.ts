@@ -17,12 +17,27 @@ const PUBLIC_ENTRY = 'packages/kernel/src/api/kernel.ts';
 const surface = JSON.parse(readFileSync(join(ROOT, 'scripts/kernel/api-surface.json'), 'utf8')).surface as Record<string, string>;
 const page = readFileSync(join(ROOT, 'docs/kernel/STABILITY.md'), 'utf8');
 
-/** The names in backticks in the page's section `## heading`. */
-function namesIn(heading: string): Set<string> {
+/** The names in backticks in the page's section `## heading`, `draw.line` as written. */
+function writtenIn(heading: string): string[] {
     const start = page.indexOf(`## ${heading}`);
     const end = page.indexOf('\n## ', start + 1);
     const section = page.slice(start, end < 0 ? undefined : end);
-    return new Set([...section.matchAll(/`([A-Za-z_][A-Za-z0-9_.]*)`/g)].map((m) => m[1].split('.')[0]));
+    return [...section.matchAll(/`([A-Za-z_][A-Za-z0-9_.]*)`/g)].map((m) => m[1]);
+}
+
+/** The names in backticks in the page's section `## heading`, `draw.line` read as `draw`. */
+function namesIn(heading: string): Set<string> {
+    return new Set(writtenIn(heading).map((n) => n.split('.')[0]));
+}
+
+/** The members of the `draw` object that are not deprecated. */
+function drawMembers(): string[] {
+    const api = readFileSync(join(ROOT, 'packages/kernel/src/core/kernelApi.ts'), 'utf8');
+    const start = api.indexOf('export const draw = {');
+    const body = api.slice(start, api.indexOf('\n};', start));
+    const members = [...body.matchAll(/^ {4}(\w+): /gm)].map((m) => m[1]);
+    const deprecated = new Set([...body.matchAll(/@deprecated[^\n]*\*\/\n {4}(\w+): /g)].map((m) => m[1]));
+    return members.filter((m) => !deprecated.has(m));
 }
 
 describe('the stable names page', () => {
@@ -33,6 +48,12 @@ describe('the stable names page', () => {
     it('names every name the public entry exports', () => {
         const named = namesIn('The stable names');
         expect(stable.filter((n) => !named.has(n))).toEqual([]);
+    });
+
+    it('names each drawing verb that is not deprecated, and no other', () => {
+        const written = writtenIn('The stable names').filter((n) => n.startsWith('draw.')).map((n) => n.slice('draw.'.length));
+        expect(drawMembers()).toContain('line');
+        expect(written.sort()).toEqual(drawMembers().sort());
     });
 
     it('names as stable only names the public entry exports', () => {

@@ -32,7 +32,13 @@ export class Model {
      * A new, empty model.
      * @param options.history The history its verbs commit through, shared with other models; leave out for one of its own.
      */
-    constructor(options: { readonly history?: MeshHistory } = {}) {
+    constructor(options: {
+        /**
+         * The history its verbs commit through, shared with other models; leave out for one of its own.
+         * @experimental
+         */
+        readonly history?: MeshHistory;
+    } = {}) {
         const mesh = new HalfEdgeMesh();
         bind(this, mesh);
         if (options.history) storeHistory(mesh, options.history);
