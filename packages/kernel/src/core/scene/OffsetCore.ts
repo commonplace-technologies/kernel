@@ -467,7 +467,8 @@ export function frameInsetStep(
         const message = safe > offsetMinDistance()
             ? sentences(say('too-far#frame', { case: `${verb}-${crosses}`, distance: Math.abs(distance), safe }), { formatDistance: fmt })
             : sentences(say('too-far#frame-none', { verb }));
-        refuse(env, 'too-far', message, `(requested ${distance}, safe ${safe})`);
+        // The largest amount that builds, signed as the call's distance, when there is one.
+        refuse(env, 'too-far', message, `(requested ${distance}, safe ${safe})`, safe > offsetMinDistance() ? [Math.sign(distance) * safe] : undefined);
         return { applied: false, committed: false };
     }
     if (distance < 0 && verts.length >= 3
