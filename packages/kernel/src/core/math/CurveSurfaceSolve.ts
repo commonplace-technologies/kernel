@@ -92,6 +92,12 @@ const ROOT_BUDGET = 20000;
 const DAMPING = TOLERANCES.curveSurfaceDamping;
 /** Box-pair budget of one generic subdivision. */
 const PAIR_BUDGET = 200000;
+/**
+ * How many times one pair may be split: past it a parameter's interval
+ * has no bits left to halve (the curve's and the surface's two, 64 each),
+ * so a box that has not shrunk by then never will.
+ */
+const MAX_SPLIT_DEPTH = 3 * 64;
 
 // ─── Small helpers ───────────────────────────────────────────────────
 
@@ -1113,18 +1119,22 @@ export interface GenericResult {
  * narrow fillet, NIST CTC 02); keep converged points within `tol` of both.
  */
 function subdivideOnce(curve: CurveEval, surf: SurfaceEval, tol: number, leaf: number, scale: number): { points: CurveSurfacePoint[]; complete: boolean } {
-    const stack: Array<[CurveNode, SurfNode]> = [];
-    for (const c of curve.nodes()) for (const s of surf.nodes()) stack.push([c, s]);
+    const stack: Array<[CurveNode, SurfNode, number]> = [];
+    for (const c of curve.nodes()) for (const s of surf.nodes()) stack.push([c, s, 0]);
     const leaves: Array<[CurveNode, SurfNode]> = [];
     let budget = PAIR_BUDGET;
     while (stack.length > 0) {
         if (--budget < 0) break;
-        const [c, s] = stack.pop()!;
+        const [c, s, depth] = stack.pop()!;
         if (!boxesMeet(c.box, s.box, tol)) continue;
         const cd = boxDiag(c.box), sd = boxDiag(s.box);
-        if (cd <= leaf && sd <= leaf) { leaves.push([c, s]); continue; }
-        if (cd >= sd) for (const ch of c.split()) stack.push([ch, s]);
-        else for (const ch of s.split()) stack.push([c, ch]);
+        // A pair split past every parameter's last bit whose boxes still
+        // do not shrink is where a curve or surface jumps (a rail whose
+        // end misses its vertex): Newton's method is seeded there as at
+        // a leaf, rather than splitting on until the budget is gone.
+        if ((cd <= leaf && sd <= leaf) || depth >= MAX_SPLIT_DEPTH) { leaves.push([c, s]); continue; }
+        if (cd >= sd) for (const ch of c.split()) stack.push([ch, s, depth + 1]);
+        else for (const ch of s.split()) stack.push([c, ch, depth + 1]);
     }
     const points: CurveSurfacePoint[] = [];
     const seed = (t: number, u: number, v: number): ReturnType<typeof newtonCurveSurface> | null => {
