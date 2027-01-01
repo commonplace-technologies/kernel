@@ -88,7 +88,8 @@ export function paperLosses(was: PaperMap, now: PaperMap, became?: VerbBecame): 
     // Face ids are a model's own: a Boolean copies the other model's faces
     // in with their ids, so two meshes may hold one id (fuzz hunt
     // 3b3cacd9a1). A piece or a copy is read against the faces of its own
-    // mesh, the one `became` speaks of.
+    // mesh, the one `became` speaks of, except the sources `fromOther`
+    // names, which are the other operand's: those against any other mesh.
     const lostBefore = new Map<string, string>();
     for (const [key, n] of was) if (n) lostBefore.set(key, kindOf(n));
     const pieceOfLoss = new Set<string>();
@@ -97,9 +98,13 @@ export function paperLosses(was: PaperMap, now: PaperMap, became?: VerbBecame): 
     for (const [key, n] of now) {
         const f = lines.get(faceOf(key));
         if (!f || !n) continue;
-        const inMesh = (id: string) => `${meshOf(key)}/${id}`;
-        if (f.kind === 'split' && f.from.some((id) => lostBefore.has(inMesh(id)))) pieceOfLoss.add(key);
-        if (f.kind === 'made' && f.from.some((id) => lostBefore.get(inMesh(id)) === kindOf(n))) pieceOfLoss.add(key);
+        const own = meshOf(key);
+        const other = new Set(f.fromOther ?? []);
+        const kinds = (id: string): string[] => (other.has(id)
+            ? [...lostBefore].filter(([k]) => meshOf(k) !== own && faceOf(k) === id).map(([, kind]) => kind)
+            : lostBefore.has(`${own}/${id}`) ? [lostBefore.get(`${own}/${id}`)!] : []);
+        if (f.kind === 'split' && f.from.some((id) => kinds(id).length > 0)) pieceOfLoss.add(key);
+        if (f.kind === 'made' && f.from.some((id) => kinds(id).includes(kindOf(n)))) pieceOfLoss.add(key);
     }
     const out: string[] = [];
     for (const [key, n] of now) {
