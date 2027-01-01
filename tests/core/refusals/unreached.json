@@ -1,5 +1,5 @@
 {
-  "//": "Refusal codes a verb declares that no test has produced yet (testing audit 2027-01-01, lane F). census.test.ts fails when a code is missing from both the tests and this list, and when a code listed here has a test: the list only shrinks. `guard` marks a check that no valid model or loaded file reaches, kept as a defense; `open` is reachable in principle and still wants its test.",
+  "//": "Refusal codes a verb declares that no test has produced yet. census.test.ts fails when a code is missing from both the tests and this list, and when a code listed here has a test: the list only shrinks. `guard` marks a check that no valid model or loaded file reaches, kept as a defense; `open` is reachable in principle and still wants its test.",
   "draw.line": { "edge-unplaceable": "open: the drawing path's last resort; a segment along where two overlapping solids' faces cross did not reach it" },
   "draw.rectangle": { "edge-unplaceable": "open: as draw.line" },
   "draw.circle": {

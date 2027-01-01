@@ -1,7 +1,6 @@
 /**
  * Every refusal code a verb declares (`verbCodes.ts`) is produced by a
- * test, or listed in `unreached.json` with the reason it is not (testing
- * audit 2027-01-01, lane F). A code added to a verb needs its test in the
+ * test, or listed in `unreached.json` with the reason it is not. A code added to a verb needs its test in the
  * same change, and the list only shrinks: a code listed there that has
  * a test must leave the list.
  *

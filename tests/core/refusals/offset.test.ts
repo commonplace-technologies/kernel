@@ -1,6 +1,5 @@
 /**
- * Offset's refusals no other test produced (testing audit 2027-01-01,
- * lane F), through the public API.
+ * Offset's refusals no other test produced, through the public API.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, offset, query } from '@commonplace-technologies/kernel';

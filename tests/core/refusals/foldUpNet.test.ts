@@ -1,6 +1,5 @@
 /**
- * Fold Up Net's sheet refusals no other test produced (testing audit
- * 2027-01-01, lane F), through the public API.
+ * Fold Up Net's sheet refusals no other test produced, through the public API.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Model, draw, foldUpNet, loadKernel } from '@commonplace-technologies/kernel';

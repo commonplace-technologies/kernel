@@ -1,6 +1,5 @@
 /**
- * Revolve's refusals no other test produced (testing audit 2027-01-01,
- * lane F), each through the public API on a model a user could build or
+ * Revolve's refusals no other test produced, each through the public API on a model a user could build or
  * load.
  */
 import { beforeAll, describe, expect, it } from 'vitest';

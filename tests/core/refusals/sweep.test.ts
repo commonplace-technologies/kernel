@@ -1,6 +1,5 @@
 /**
- * Sweep's refusals no other test produced (testing audit 2027-01-01,
- * lane F), through the public API.
+ * Sweep's refusals no other test produced, through the public API.
  */
 import { beforeAll, describe, it } from 'vitest';
 import { Model, draw, loadKernel, query, sweep } from '@commonplace-technologies/kernel';

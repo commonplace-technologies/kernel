@@ -1,6 +1,5 @@
 /**
- * Lay Out Net's refusals no other test produced (testing audit
- * 2027-01-01, lane F), through the public API.
+ * Lay Out Net's refusals no other test produced, through the public API.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Model, draw, layOutNet, loadKernel, query, revolve } from '@commonplace-technologies/kernel';

@@ -1,6 +1,5 @@
 /**
- * Fold Layers' sheet refusals no other test produced (testing audit
- * 2027-01-01, lane F), through the public API. A flat sheet is a stack
+ * Fold Layers' sheet refusals no other test produced, through the public API. A flat sheet is a stack
  * of one layer, so the sheet's checks are reached on it.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
