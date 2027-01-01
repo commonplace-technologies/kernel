@@ -6,11 +6,12 @@
  * line down every cylinder in any view that draws hard edges. The wall's
  * outline comes from a renderer's profile line on the curved face instead.
  */
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
-import { isClosedBandSeam, kernelTessellation, type TessellationOptions } from './KernelTessellation';
+import { isClosedBandSeam, kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
+import { setKernelJournal } from './KernelJournal';
 
 const PLAIN: TessellationOptions = { curvature: false, faceDebug: false };
 
@@ -48,5 +49,28 @@ describe('closed-band seam ink', () => {
         const frame = kernelTessellation(mesh).frame(PLAIN);
         expect(frame.edges.length).toBe(12);
         expect(frame.edges.every((e) => !e.soft)).toBe(true);
+    });
+
+    describe('in the incremental frame', () => {
+        beforeAll(async () => {
+            setKernelJournal(true);
+            await loadTessellationDigest();
+        });
+        afterAll(() => setKernelJournal(false));
+
+        it('re-reads the seam when only its face changes', () => {
+            const mesh = cylinder();
+            const seam = [...mesh.halfEdges.values()].find(isClosedBandSeam)!;
+            const wall = seam.face!;
+            const t = kernelTessellation(mesh);
+            const soft = () => t.frame(PLAIN).edges.find((e) => e.id === seam.id || e.id === seam.twin!.id)!.soft;
+            expect(soft()).toBe(true);
+            // Only the face is written: no half-edge or vertex.
+            const surface = wall.surface;
+            wall.surface = { kind: 'planar' } as typeof surface;
+            expect(soft()).toBe(false);
+            wall.surface = surface;
+            expect(soft()).toBe(true);
+        });
     });
 });

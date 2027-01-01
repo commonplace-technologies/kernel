@@ -50,6 +50,7 @@ import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 import type { FaceSurface } from './FaceSurface';
 import type { EdgePolyline, FaceTriangles, FrameSource, FrameSplice, TessellationFrame } from './KernelTessellation';
 import { quantizedLinear } from './RenderDeviation';
+import { isClosedBandSeam } from './ClosedBandSeamEdge';
 import { hostEnvVar, KERNEL_SELF_CHECKS } from '../hostEnvironment';
 
 interface Cached<T> {
@@ -445,7 +446,9 @@ class Frame {
         const token = this.rimToken(edge.id);
         const hit = state.edges.get(edge.id);
         if (trust && dirty && hit?.record && hit.corners && (hit.token ?? null) === token
-            && !dirty.halves.has(edge) && !dirty.vertexIds.has(hit.record.startId) && !dirty.vertexIds.has(hit.record.endId)) {
+            && !dirty.halves.has(edge) && !dirty.vertexIds.has(hit.record.startId) && !dirty.vertexIds.has(hit.record.endId)
+            // A seam's ink follows its face's surface (`isClosedBandSeam`).
+            && !(edge.face && edge.face === edge.twin?.face && dirty.faces.has(edge.face))) {
             if (CHECK_KEPT && this.edgeDigest(edge, token) !== hit.digest) stale('edge', edge.id);
             return hit.record;
         }
@@ -512,6 +515,8 @@ class Frame {
         this.d.begin().edge(edge);
         if (fillToken !== null) this.d.push(fillToken);
         this.d.push(edge.isSoft === true);
+        // Drawn soft too (`isClosedBandSeam`), which reads its faces' surfaces.
+        this.d.push(isClosedBandSeam(edge));
         this.d.push(edge.crease?.kind ?? 0);
         return this.d.result();
     }
@@ -559,6 +564,9 @@ class Frame {
         };
         last.edgeList.forEach((edge, i) => {
             if (!state.edges.get(edge.id)?.corners) index.edgeAlways.add(i);
+            // A seam's ink follows its face's surface (`isClosedBandSeam`),
+            // which no vertex write names: one per closed band, read each frame.
+            else if (edge.face && edge.face === edge.twin?.face) index.edgeAlways.add(i);
             index.edgeAt.set(edge.id, i);
             if (edge.twin) index.edgeAt.set(edge.twin.id, i);
             at(index.edgesAtVertex, edge.vertex, i);
