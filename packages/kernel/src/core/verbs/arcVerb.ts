@@ -61,12 +61,19 @@ export interface ArcStepOptions {
     notify: VerbNoticeSink;
 }
 
+/** Why an arc whose ends weld to one vertex is refused: by its sweep where it has one, else by its chord. */
+function weldedEnds(input: ArcStepInput): 'zero-chord' | 'full-turn' | 'zero-sweep' {
+    if (input.kind === 'through') return 'zero-chord';
+    return Math.abs(input.arc.sweepAngle) > Math.PI ? 'full-turn' : 'zero-sweep';
+}
+
 /**
  * Commit one arc as one `SnapshotCommand` (the three Arc tools' commit,
  * and the verbs'). Three points on one curved wall are drawn on the wall
  * when the curved-wall module has loaded; otherwise the exact 3D arc.
  * Returns `null` when three collinear points make no arc (nothing runs),
- * else the command and whether it committed. The caller runs the imprint
+ * else the command and whether it committed (it does not, and the mesh is
+ * as it was, when the two ends weld to one vertex). The caller runs the imprint
  * on commit.
  * @internal
  */
@@ -122,6 +129,8 @@ export function drawArcStep(
         // face's edge), else a new vertex.
         const v1 = resolveDrawVertex(mesh, start);
         const v2 = resolveDrawVertex(mesh, end);
+        // Both ends welded to one vertex leave no arc to draw.
+        if (v1 === v2) throw new VerbOperandError(say(weldedEnds(input)));
         const preFaceIds = markPresence(mesh, 'faces');
         try {
             // `makeArcEdgeWithCrossings` (or the ADR-080 arrangement, ADR-108
@@ -334,7 +343,8 @@ export function drawTwoPointArc(ctx: MeshVerbContext, params: DrawTwoPointArcPar
  * Draw the arc about `center` from `start` through `sweepDegrees` (the
  * Center-Radius Arc tool), as one undo step named `Draw Center-Radius
  * Arc`. Refusals: `zero-normal`, `zero-radius`, `start-off-plane`,
- * `zero-sweep`, `full-turn` (a whole turn is a circle: use Circle).
+ * `zero-sweep`, `full-turn` (a whole turn is a circle: use Circle; so is a
+ * sweep that ends within the weld tolerance of its start).
  * @internal
  */
 export function drawCenterRadiusArc(ctx: MeshVerbContext, params: CenterRadiusArcRun, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
