@@ -9,7 +9,8 @@
  * billion model-widths away in a document of a few kilobytes would take
  * minutes or all of memory, or overflow the call stack. So every stored
  * number must be a finite number in range, every list of numbers must
- * hold only numbers, and no sweep may run past one full turn. Whether the
+ * hold only numbers, no sweep may run past one full turn, and a NURBS
+ * surface's knots must be clamped and as many as its controls need. Whether the
  * geometry is otherwise right (an arc's ends on its vertices, a sound
  * frame) is still `validate`'s to report.
  * @internal
@@ -127,7 +128,39 @@ function walkStored(value: unknown, key: string, reach: number, depth: number): 
         const p = walkStored(v, k, reach, depth + 1);
         if (p) return p;
     }
+    return knotsProblem(value as Record<string, unknown>);
+}
+
+/**
+ * The problem with a stored NURBS surface's knots, or `null`: each knot
+ * list must be clamped, its first and its last `degree + 1` knots equal,
+ * over a span that is not empty, and hold `count + degree + 1` knots. The
+ * kernel draws, measures and writes no other kind: one that is not would
+ * throw in each of them. A bicubic surface writes no degree: it is 3.
+ * Walked after the numbers themselves, which are known to be finite.
+ */
+function knotsProblem(surface: Record<string, unknown>): Problem | null {
+    for (const [knotsKey, countKey, degreeKey] of [['knotsU', 'countU', 'degreeU'], ['knotsV', 'countV', 'degreeV']] as const) {
+        const knots = surface[knotsKey], count = surface[countKey];
+        if (!Array.isArray(knots) || typeof count !== 'number') continue;
+        const degree = typeof surface[degreeKey] === 'number' ? surface[degreeKey] as number : 3;
+        if (knots.length !== count + degree + 1) return { missing: true };
+        const start = oddOneOut(knots.slice(0, degree + 1) as number[]), end = oddOneOut(knots.slice(-degree - 1) as number[]);
+        if (start !== null) return { unusable: shown(start) };
+        if (end !== null) return { unusable: shown(end) };
+        if (knots[0] === knots[knots.length - 1]) return { unusable: shown(knots[0]) };
+    }
     return null;
+}
+
+/** The knot of `run` unlike the rest (the first unlike the most common), or `null` when all are equal. */
+function oddOneOut(run: readonly number[]): number | null {
+    if (run.every((k) => k === run[0])) return null;
+    const counts = new Map<number, number>();
+    for (const k of run) counts.set(k, (counts.get(k) ?? 0) + 1);
+    let common = run[0];
+    for (const [k, n] of counts) if (n > counts.get(common)!) common = k;
+    return run.find((k) => k !== common)!;
 }
 
 /** The model's size as {@link MAX_REACH} reads it, from the vertices as written. */

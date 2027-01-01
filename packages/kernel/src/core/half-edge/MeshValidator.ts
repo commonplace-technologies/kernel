@@ -266,11 +266,11 @@ export function validateMesh(
          */
         lentVertexTubes?: ReadonlyMap<Vertex, number>;
         onNotChecked?: (rule: 32 | 36) => void; // Hears each lazy rule asked for but not loaded yet, so not read.
-        checkShortLoops?: boolean; // Rule 34 reads a loop of one or two straight edges too: the public `validate` only.
+        reportAnyStop?: boolean; checkShortLoops?: boolean; // The public `validate` only: a rule that throws on the model's data is a problem (`validationStopped`); rule 34 reads one- and two-edge straight loops too.
     }
 ): string[] {
     const errors: string[] = [];
-    try { validateMeshInto(errors, mesh, componentSign, opts); } catch (e) { errors.push(validationStopped(e)); }
+    try { validateMeshInto(errors, mesh, componentSign, opts); } catch (e) { errors.push(validationStopped(e, opts?.reportAnyStop)); }
     // Curve-sense plan: under vitest, a mesh that validates clean is settled; its stored senses are compared.
     return errors;
 }

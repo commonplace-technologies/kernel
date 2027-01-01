@@ -103,6 +103,22 @@ describe('loadMesh refuses records that do not join up, before reading them', ()
         }
     });
 
+    it('refuses a reference that is not an id', () => {
+        for (const ref of [7, { id: 'x' }, ['x'], true]) {
+            const doc = saved();
+            doc.mesh.halfEdges[0].twin = ref;
+            expect(refusal(doc)).toBe('unreadable');
+        }
+    });
+
+    it('refuses a position that is not three plain numbers', () => {
+        for (const bad of ['1', null, { v: 1 }, [1], [[[1]]]]) {
+            const doc = saved();
+            doc.mesh.vertices[0].position = [0, bad, 0];
+            expect(refusal(doc)).toBe('unreadable');
+        }
+    });
+
     it('still reads an absent or null reference as none', () => {
         const doc = saved();
         delete doc.mesh.halfEdges[0].rotationNext;

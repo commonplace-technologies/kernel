@@ -6,6 +6,7 @@
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { FaceLoopCorruption, chordHasNoBearing, walkLoopStrict } from './DegeneracyErrors';
 import { VertexRingCorruption } from './VertexRing';
+import { WorkStopped } from '../WorkLimits';
 import { newellNormal } from './ShortCurvedLoop';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { FLOAT64_EPSILON, RESOLUTION_REL } from '../math/tolerances/basis';
@@ -28,12 +29,16 @@ export const ZERO_AREA_REL = 64 * FLOAT64_EPSILON;
 /**
  * The error `validateMesh` reports when a walker meets a broken loop or
  * ring partway through its rules, so the mesh is never reported
- * clean because a later rule could not run. Anything else is rethrown.
+ * clean because a later rule could not run. Anything else is rethrown,
+ * unless `any` (the public `validate`, which reports what it finds and
+ * never throws on the model's data): then any error but a stop the
+ * caller asked for (`WorkStopped`) is reported the same way.
  * @internal
  */
-export function validationStopped(e: unknown): string {
-    if (!(e instanceof FaceLoopCorruption) && !(e instanceof VertexRingCorruption)) throw e;
-    return `Mesh: validation stopped: ${e.message}`;
+export function validationStopped(e: unknown, any = false): string {
+    const walker = e instanceof FaceLoopCorruption || e instanceof VertexRingCorruption;
+    if (!walker && (!any || !(e instanceof Error) || e instanceof WorkStopped)) throw e;
+    return `Mesh: validation stopped: ${(e as Error).message}`;
 }
 
 /**
