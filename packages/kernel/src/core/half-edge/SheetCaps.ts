@@ -221,13 +221,15 @@ function earChords(ps: readonly Vector3[], taken: (i: number, j: number) => bool
 
 /**
  * The faces of `mesh` that lie in a cap: in its plane, every corner inside
- * the cap or on its edge. `keep` is never one.
+ * the cap or on its edge. None of `keep` is one: the sheet's own faces
+ * before it was capped (a floor lies in the cap over the foot of the walls
+ * round it).
  * @internal
  */
-export function capPieces(mesh: HalfEdgeMesh, caps: readonly SheetCap[], keep?: string): Set<string> {
+export function capPieces(mesh: HalfEdgeMesh, caps: readonly SheetCap[], keep: ReadonlySet<string>): Set<string> {
     const out = new Set<string>();
     for (const f of mesh.faces.values()) {
-        if (f.id === keep || !flatFaceNormal(mesh, f)) continue; // (a cap of four edges can be a flat `ruled` quad)
+        if (keep.has(f.id) || !flatFaceNormal(mesh, f)) continue; // (a cap of four edges can be a flat `ruled` quad)
         const corners = mesh.getFaceVertices(f).map((v) => v.position);
         if (caps.some((cap) => corners.every((p) => inCap(cap, p)))) out.add(f.id);
     }

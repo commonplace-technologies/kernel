@@ -53,6 +53,7 @@ export interface PushSlab {
 export function pushCappedSheet(mesh: HalfEdgeMesh, faceId: string, distance: number, drill: ExactCarver, slab: () => PushSlab | null): boolean {
     const meet = facesMeetImplOrNull();
     const start = snapshotForRestore(mesh);
+    const own = new Set(mesh.faces.keys());
     const caps = meet && capSheetLoops(mesh, faceId);
     if (meet && !caps) {
         restoreStart(mesh, start);
@@ -72,7 +73,7 @@ export function pushCappedSheet(mesh: HalfEdgeMesh, faceId: string, distance: nu
     if ((distance > 0) !== inward ? drill.fuseSolidExactly(solid, swept.mesh) : drill.carveCutterExactly(solid, swept.mesh)) return false;
     if (inward && turnInsideOut(solid)) return false;
     nameTop(solid, swept, face);
-    const pieces = capPieces(solid, caps, faceId);
+    const pieces = capPieces(solid, caps, own);
     // No piece left: the push took the caps away whole, and the slab's walls close the part where they were.
     if (pieces.size > 0) deleteFacesAndLeftovers(solid, pieces);
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);

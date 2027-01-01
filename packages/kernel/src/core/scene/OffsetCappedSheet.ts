@@ -84,6 +84,7 @@ function pushCapped(mesh: HalfEdgeMesh, input: StepInput, env: OffsetStepEnv, st
     const faceId = input.faceId!;
     restoreStart(mesh, input.startState);
     const meet = facesMeetImplOrNull();
+    const own = new Set(mesh.faces.keys());
     const caps = meet ? capSheetLoops(mesh, faceId) : null;
     if (!caps || !meet) { restoreStart(mesh, input.startState); return null; }
     const cappedStart = snapshotForRestore(mesh);
@@ -93,7 +94,7 @@ function pushCapped(mesh: HalfEdgeMesh, input: StepInput, env: OffsetStepEnv, st
     const run = (command: Command) => { command.execute(); landed = true; return true; };
     const r = step(mesh, { ...input, startState: cappedStart }, { formatDistance: env.formatDistance, execute: run, traced: env.traced, notify: (n) => { said.push(n); } });
     if (!landed || !r.committed) { restoreStart(mesh, input.startState); return { said }; }
-    const pieces = capPieces(mesh, caps, faceId);
+    const pieces = capPieces(mesh, caps, own);
     if (pieces.size > 0) deleteFacesAndLeftovers(mesh, pieces);
     if (!mesh.faces.has(faceId) && r.top && !mesh.faces.has(r.top.id)) { restoreStart(mesh, input.startState); return null; }
     const capLeft = [...mesh.faces.keys()].some((id) => !startFaces.has(id) && inCapPlane(mesh, caps, id));
