@@ -5,8 +5,8 @@
  * declares it. A name no such test reaches yet is listed in
  * `backdoor.json`, and that list only shrinks.
  *
- * `API_CENSUS_WRITE=1` rewrites the list from what the tests reach now
- * (to take names off it; review the diff: it must only lose names).
+ * `API_CENSUS_WRITE=1` takes off the list what the tests reach now
+ * (review the diff: it must only lose names). A value no test reaches still fails.
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -61,9 +61,13 @@ async function values(entry: string): Promise<Set<string>> {
     return new Set(Object.keys(mod));
 }
 
+/** The file's text without its import statements, where an imported name must be used. */
+const body = (text: string) => text.replace(/^import\s[\s\S]*?from\s*['"][^'"]+['"];?/gm, '');
+
 const reached = (entry: string, name: string): boolean => {
     const spec = specifier(entry);
-    return IMPORTS.some(({ text, from }) => from.some((f) => spec.test(f.spec) && (f.names.has(name) || (f.all && new RegExp(`\\.${name}\\b`).test(text)))));
+    const used = new RegExp(`\\b${name}\\b`);
+    return IMPORTS.some(({ text, from }) => from.some((f) => spec.test(f.spec) && ((f.names.has(name) && used.test(body(text))) || (f.all && new RegExp(`\\.${name}\\b`).test(text)))));
 };
 
 describe('every public value is called through its entry by a test', () => {
@@ -88,12 +92,14 @@ describe('every public value is called through its entry by a test', () => {
         }
         if (process.env.API_CENSUS_WRITE) {
             const out: Record<string, string[] | string> = { '//': BACKDOOR['//'] };
-            for (const key of [...unlisted, ...Object.entries(BACKDOOR).filter(([e]) => e !== '//').flatMap(([e, ns]) => (ns as string[]).map((n) => `${e} ${n}`))]
+            for (const key of [...Object.entries(BACKDOOR).filter(([e]) => e !== '//').flatMap(([e, ns]) => (ns as string[]).map((n) => `${e} ${n}`))]
                 .filter((k) => !stale.some((s) => s.startsWith(`${k}:`))).sort()) {
                 const [entry, name] = key.split(' ');
                 out[entry] = [...new Set([...((out[entry] as string[] | undefined) ?? []), name])];
             }
+            // Writing only takes off what a test now reaches: a new public value still needs its test.
             writeFileSync(join(__dirname, 'backdoor.json'), `${JSON.stringify(out, null, 2)}\n`);
+            expect(unlisted).toEqual([]);
             return;
         }
         expect(unlisted, 'public values no test imports from their entry: add a test in tests/core/api/ (or the package\'s own tests) that does').toEqual([]);
