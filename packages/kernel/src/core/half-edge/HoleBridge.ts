@@ -438,6 +438,66 @@ export function bridgedHoleLoops(mesh: HalfEdgeMesh, face: Face, he: HalfEdge): 
 }
 
 /**
+ * The loop of `face` that holds both `he` and its twin, when one does
+ * (`-1` is the outline): a line across an opening that became a slit once
+ * another line joined its two loops ({@link unbridgeLoops}).
+ * @internal
+ */
+export function slitLoop(mesh: HalfEdgeMesh, face: Face, he: HalfEdge): number | null {
+    const twin = he.twin;
+    if (!twin || he.face !== face || twin.face !== face) return null;
+    const starts: [number, HalfEdge | null][] = [[-1, face.outerLoop], ...face.innerLoops.map((h, i): [number, HalfEdge] => [i, h])];
+    for (const [i, start] of starts) {
+        const loop = cycleOf(mesh, start);
+        if (loop?.includes(he) && loop.includes(twin)) return i;
+    }
+    return null;
+}
+
+/**
+ * Take `he` and its twin, both on the loop `slitLoop` found, out of it (the
+ * caller deletes the pair). A slit to a dead end leaves one loop; one that
+ * reached an island leaves the island a loop of its own, which is returned
+ * for the caller to place (outline or hole) by the face's region.
+ * @internal
+ */
+export function unthreadSlit(face: Face, he: HalfEdge, loop: number): HalfEdge | null {
+    const twin = he.twin!;
+    releaseFromRing(he);
+    releaseFromRing(twin);
+    const p = he.prev!;
+    const s = twin.next!;
+    const keep = he.next!;
+    const q = twin.prev!;
+    let island: HalfEdge | null = null;
+    let root = p;
+    if (keep === twin) {
+        p.next = s;
+        s.prev = p;
+        writeRingFromThreading([p]);
+    } else if (s === he) {
+        // The slit walked the other way round: twin, then he.
+        const a = twin.prev!;
+        const b = he.next!;
+        a.next = b;
+        b.prev = a;
+        writeRingFromThreading([a]);
+        root = a;
+    } else {
+        p.next = s;
+        s.prev = p;
+        q.next = keep;
+        keep.prev = q;
+        writeRingFromThreading([p, q]);
+        island = keep;
+    }
+    if (loop === -1) face.outerLoop = root;
+    else face.innerLoops[loop] = root;
+    face.isSimpleCache = null;
+    return island;
+}
+
+/**
  * Join the two loops `bridgedHoleLoops` found, taking out `he` and its twin's
  * places in them (the caller deletes the pair). The joined loop is the
  * outline if either was; otherwise one inner loop.

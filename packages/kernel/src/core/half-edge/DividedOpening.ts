@@ -15,12 +15,12 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { flatFaceNormal } from './FaceRegion';
+import { flatFaceNormal, rebuildFaceRegion } from './FaceRegion';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { collectVertexFans, facesAroundEdge, halfEdgesOfEdge } from './RadialRingCore';
 import { clearRingEntries, clearThreading, setHalfEdgeFace, setOutgoing } from './LinkSplice';
 import { isDetachedWire } from './VertexRing';
-import { bridgedHoleLoops, unbridgeLoops } from './HoleBridge';
+import { bridgedHoleLoops, slitLoop, unbridgeLoops, unthreadSlit } from './HoleBridge';
 import { sheetOnLoop, type SheetOptions } from './SheetOnSharedEdge';
 import { faceMeetsSheetInside, loopPolygon } from './SheetCrossesFace';
 import { atan2 } from '../math/fdlibm';
@@ -131,22 +131,37 @@ function fillAround(mesh: HalfEdgeMesh, line: HalfEdge, pl: Plane, opts: SheetOp
     }
     if (parts.length === 0 || rim.size < 2) return false;
     // The lines that one face took in are wires again, for the sheets.
+    const regionToRebuild = new Set<Face>();
     for (const h of new Set(parts.flat())) {
         const f = h.face;
         if (!f || !isBridge(h)) continue;
         const loops = bridgedHoleLoops(mesh, f, h);
-        if (!loops) return false;
+        // A second line between the same two loops is a slit once the
+        // first joined them (two sides of a rectangle across an opening,
+        // kernel issue 1795): it comes out of the one loop.
+        const slit = loops ? null : slitLoop(mesh, f, h);
+        if (!loops && slit === null) return false;
         const twin = h.twin!;
         const a = origin(h), b = h.vertex;
-        if (a.halfEdge === h) setOutgoing(a, twin.next);
-        if (b.halfEdge === twin) setOutgoing(b, h.next);
-        unbridgeLoops(mesh, f, h, loops);
+        // (At the dead end of a slit the next half is the twin: the corner
+        // keeps another of its edges.)
+        const other = (v: Vertex, x: HalfEdge | null): HalfEdge | null => x && x !== h && x !== twin
+            ? x : collectVertexFans(v, mesh.loopWalkBound(), SITE).flat().find((y) => y !== h && y !== twin) ?? null;
+        if (a.halfEdge === h) setOutgoing(a, other(a, twin.next));
+        if (b.halfEdge === twin) setOutgoing(b, other(b, h.next));
+        if (loops) unbridgeLoops(mesh, f, h, loops);
+        else if (unthreadSlit(f, h, slit!) !== null) regionToRebuild.add(f);
         setHalfEdgeFace([h, twin], null);
         clearThreading([h, twin]);
         clearRingEntries(h);
         clearRingEntries(twin);
         linkEdgePairAtVertex(mesh, a, h, twin, true);
         linkEdgePairAtVertex(mesh, b, twin, h, true);
+        mesh.indexFace(f);
+    }
+    // An island a slit reached is a loop again: the region places it.
+    for (const f of regionToRebuild) {
+        rebuildFaceRegion(mesh, f);
         mesh.indexFace(f);
     }
     for (const loop of parts) sheetOnLoop(mesh, loop, opts);
