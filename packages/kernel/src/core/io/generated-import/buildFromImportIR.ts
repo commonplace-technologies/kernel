@@ -341,8 +341,11 @@ function orientConsistently(
     return { flipped, open: open > 0 };
 }
 
-/** Triangles of a soup, grouped into pieces joined only across edges two triangles share. */
-function splitAtSharedEdges(s: Soup, pair: boolean): { pieces: number[][]; cutEdges: number; touchingEdges: number } {
+/**
+ * Triangles of a soup, grouped into pieces joined only across edges two triangles share. At an edge more share,
+ * they pair off where solids touch there, read to `pair` ({@link wedgePairs}); `null` cuts every such edge.
+ */
+function splitAtSharedEdges(s: Soup, pair: number | null): { pieces: number[][]; cutEdges: number; touchingEdges: number } {
     const triCount = s.tris.length / 3;
     const edgeTris = new Map<string, number[]>();
     for (let t = 0; t < triCount; t++) for (let k = 0; k < 3; k++) {
@@ -368,7 +371,7 @@ function splitAtSharedEdges(s: Soup, pair: boolean): { pieces: number[][]; cutEd
         else if (ts.length > 2) {
             // Solids touching along the edge: each one's wedge stays whole ({@link wedgePairs}).
             const [a, b] = key.split('|').map(Number);
-            const pairs = pair ? wedgePairs(s.positions, s.tris, ts, a, b) : null;
+            const pairs = pair === null ? null : wedgePairs(s.positions, s.tris, ts, a, b, pair);
             if (pairs) { for (const [t, u] of pairs) unite(t, u); touchingEdges++; } else cutEdges++;
         }
     }
@@ -411,7 +414,7 @@ function pieceSoup(s: Soup, tris: number[]): Soup {
  * or meet only along an edge more than two faces share, come apart there.
  * Returns how many vertex copies were made.
  */
-function splitVertexFans(s: Soup, pair = true): number {
+function splitVertexFans(s: Soup, pair: number | null): number {
     const triCount = s.tris.length / 3;
     const uses = new Map<string, number>();
     const key = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -431,7 +434,7 @@ function splitVertexFans(s: Soup, pair = true): number {
     const paired = new Map<string, Map<number, number>>();
     for (const [e, ts] of edgeTris) {
         const [a, b] = e.split('|').map(Number);
-        const pairs = pair ? wedgePairs(s.positions, s.tris, ts, a, b) : null;
+        const pairs = pair === null ? null : wedgePairs(s.positions, s.tris, ts, a, b, pair);
         if (pairs) paired.set(e, pairs);
     }
     const around = new Map<number, number[]>();
@@ -607,7 +610,8 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         // A source that names its corners (`ImportFace.ids`: FOLD) says which are one: its cuts stay open.
         const named = def.faces.every((f) => f.ids !== undefined);
         const asWelded = opts.allowOpen && !named ? { ...soup, tris: [...soup.tris], triFace: [...soup.triFace], triPlane: [...soup.triPlane] } : null;
-        const closed = asWelded ? closeSeams(soup, Math.max(weldTol, IMPORT_SEAM_REL * diagonal(def) * scale)) : 0;
+        const seamTol = Math.max(weldTol, IMPORT_SEAM_REL * diagonal(def) * scale);
+        const closed = asWelded ? closeSeams(soup, seamTol) : 0;
         if (def.faces.some((f) => f.sampled)) soup.sampled = new Set(def.faces.flatMap((f, k) => (f.sampled ? [k] : [])));
         const weld = { weldBand: weldTol, weldedPoints: soup.welded };
         const soft = (b: BuiltDefinition): BuiltDefinition => {
@@ -630,9 +634,9 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         // Where solids touching along edges were paired ({@link wedgePairs}) and the build so leaves out
         // more faces than with those edges cut (a part stated in pieces that share inner faces), it is cut.
         const build = (s: Soup) => {
-            const paired = buildPieces(base, s, weldTol, groups);
+            const paired = buildPieces(base, s, weldTol, groups, seamTol);
             if (!paired.touchingEdges) return paired;
-            const cut = buildPieces(base, s, weldTol, groups, false);
+            const cut = buildPieces(base, s, weldTol, groups, null);
             return facesNotBuilt(cut) < facesNotBuilt(paired) ? cut : paired;
         };
         const pieces = build(soup);
@@ -771,7 +775,7 @@ function buildClosed(base: Base, soup: Soup, weldTol: number, groups: MergeGroup
  */
 const LOCAL_LEAVE_OUTS = 3;
 
-function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: MergeGroups, pair = true): BuiltDefinition {
+function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: MergeGroups, pair: number | null): BuiltDefinition {
     const { pieces, cutEdges, touchingEdges } = splitAtSharedEdges(soup, pair);
     let kept: Soup = { positions: [], tris: [], triFace: [], triPlane: [] };
     const refusedPieces: RefusedPiece[] = [];

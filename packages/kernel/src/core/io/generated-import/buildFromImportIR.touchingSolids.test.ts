@@ -45,6 +45,23 @@ describe('buildDefinitions: solids that touch along an edge', () => {
         expect(validateMesh(b.mesh!, '+1')).toEqual([]);
     });
 
+    it.each([0.1, 0.3, 0.7, 1.1, 2.3])('reads them so turned %f radians and written in 32 bits, whichever side rounds ahead', (turn) => {
+        const c = Math.cos(turn), s = Math.sin(turn);
+        // About the upright axis, then about a level one.
+        const written = ([x, y, z]: Vec3): Vec3 => {
+            const v = x * s + y * c;
+            return [x * c - y * s + 3, v * c - z * s + 7, v * s + z * c + 5].map(Math.fround) as Vec3;
+        };
+        // Three steps of a stair, each side on the next one's: two edges where the sides' triangles leave together.
+        const faces = [...box([0, 0, 0], [1, 1, 1]), ...box([1, 0, 0], [2, 1, 2]), ...box([2, 0, 0], [3, 1, 3])]
+            .map((f) => ({ outer: f.outer.map((p) => written(p as Vec3)) }));
+        const [b] = buildDefinitions(ir(faces), { allowOpen: true });
+        expect(b).toMatchObject({ status: 'built', open: false });
+        expect(b.cutEdges ?? 0).toBe(0);
+        expect([...b.mesh!.halfEdges.values()].filter((h) => !h.face)).toHaveLength(0);
+        expect(validateMesh(b.mesh!, '+1')).toEqual([]);
+    });
+
     it('cuts the edge as before where the windings do not say which triangles pair', () => {
         const faces = [...box([0, 0, 0], [1, 1, 1]), ...box([1, 1, 0], [2, 2, 1]).map((f) => ({ outer: [...f.outer].reverse() }))];
         const [b] = buildDefinitions(ir(faces), { allowOpen: true });

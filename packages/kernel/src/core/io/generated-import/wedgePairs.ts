@@ -18,8 +18,8 @@ import * as libm from '../../math/fdlibm';
 
 type V = [number, number, number];
 
-/** A triangle at the edge: the angle it leaves the edge at, and which way round the inside lies from it. */
-interface Read { t: number; angle: number; inward: number }
+/** A triangle at the edge: the angle it leaves the edge at, its third corner and how far off the edge that is, and which way round the inside lies from it. */
+interface Read { t: number; angle: number; corner: number; reach: number; inward: number }
 
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -31,13 +31,18 @@ const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] 
  * triangle's partner, the other side of the wedge of inside it bounds,
  * as its winding says (the inside behind each triangle's front, its
  * corners counterclockwise seen from the front). `null` when the count is
- * odd, two triangles leave the edge at one angle (faces lying on each
- * other, which the build reads as a region stated twice), or neither pairing of
- * neighbors gives every pair an inside between its two triangles (the
- * windings do not say).
+ * odd, one triangle is stated twice (which the build reads as a region
+ * stated twice), or neither pairing of neighbors gives every pair an
+ * inside between its two triangles (the windings do not say).
+ *
+ * Where a side of one solid lies on a side of the other, two triangles
+ * leave the edge at one angle but for the corners' rounding, `tol`, which
+ * puts either of them first. They are read back to back: the one with its
+ * inside behind it round the edge, then the one with its inside ahead
+ * (Thingi10K 424214).
  * @internal
  */
-export function wedgePairs(positions: ArrayLike<number>, tris: ArrayLike<number>, ts: readonly number[], a: number, b: number): Map<number, number> | null {
+export function wedgePairs(positions: ArrayLike<number>, tris: ArrayLike<number>, ts: readonly number[], a: number, b: number, tol: number): Map<number, number> | null {
     if (ts.length < 4 || ts.length % 2 !== 0) return null;
     const at = (i: number): V => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
     const pa = at(a), pb = at(b);
@@ -64,11 +69,30 @@ export function wedgePairs(positions: ArrayLike<number>, tris: ArrayLike<number>
         // Which way round the edge the inside lies from this triangle: + toward a larger angle.
         const inward = -dot(n, cross(e, u));
         if (inward === 0) return null;
-        read.push({ t, angle, inward });
+        read.push({ t, angle, corner: c, reach: ul, inward });
     }
     read.sort((x, y) => x.angle - y.angle);
-    for (let i = 1; i < read.length; i++) if (read[i].angle === read[i - 1].angle) return null;
-    return pairOff(read);
+    for (let i = 1; i < read.length; i++) if (read[i].angle === read[i - 1].angle && read[i].corner === read[i - 1].corner) return null;
+    return pairOff(backToBack(read, len, tol));
+}
+
+/**
+ * `read` with each two neighbors at one angle to `tol` that would bound a wedge
+ * of no thickness put the other way round, as two solids touching there. An
+ * angle is as sure as the corners are over the shorter of the edge (`len`) and
+ * the triangle's reach.
+ */
+function backToBack(read: readonly Read[], len: number, tol: number): Read[] {
+    const out = [...read];
+    for (let i = 0; i < out.length; i++) {
+        const j = (i + 1) % out.length, p = out[i], q = out[j];
+        const turn = q.angle - p.angle + (j === 0 ? 2 * Math.PI : 0);
+        if (p.inward < 0 || q.inward > 0 || turn * Math.min(len, p.reach, q.reach) > tol) continue;
+        out[i] = q;
+        out[j] = p;
+        i++;
+    }
+    return out;
 }
 
 /** Each triangle's partner, pairing neighbors round the edge so that every pair holds inside between them; else `null`. */
