@@ -19,8 +19,8 @@
  * Loaded on first export, off first paint.
  * @internal
  */
-import { stepList, stepReal, stepString, type Part21Data } from '@commonplace-technologies/kernel/step-support';
-import type { FaceSource } from '@commonplace-technologies/kernel/step-support';
+import { stepList, stepReal, stepString, type Part21Data } from '@commonplace-technologies/kernel/internal';
+import type { FaceSource } from '@commonplace-technologies/kernel/internal';
 
 /**
  * The attribute names written into files: the words a host reads (`face.source`).

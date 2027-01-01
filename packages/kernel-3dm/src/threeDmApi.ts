@@ -4,8 +4,8 @@
  * bodies; the bodies are the kernel package's `HalfEdgeMesh`.
  */
 import { writeThreeDmBodies, type ThreeDmWriteOptions, type ThreeDmWriteResult } from './threeDmWrite';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import { readOnWorker, serveReadsOn, type WorkerScope } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
+import { readOnWorker, serveReadsOn, type WorkerScope } from '@commonplace-technologies/kernel/internal';
 import type { ThreeDmCounts } from './rhino3dmReader';
 import { readThreeDmBodies, type ThreeDmReadControl, type ThreeDmReadResult } from './threeDmRead';
 

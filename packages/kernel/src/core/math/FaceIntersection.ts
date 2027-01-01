@@ -9,6 +9,7 @@
  * of surface kinds, the clip and the tolerance.
  * @internal
  */
+import { checkWork } from '../WorkLimits';
 import type { Vector3 } from './linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { kernelPart } from '../kernelPart';
@@ -210,6 +211,7 @@ export function faceIntersectionSolverOrNull(): FaceIntersectionSolver | null {
 export function faceFaceCurves(
     f: Face, g: Face, opts: FaceFaceCurvesOptions = {},
 ): FaceFaceIntersection | { kind: 'not-loaded' } {
+    checkWork();
     const solver = faceIntersectionSolverOrNull();
     return solver ? solver.intersect(f, g, opts) : { kind: 'not-loaded' };
 }

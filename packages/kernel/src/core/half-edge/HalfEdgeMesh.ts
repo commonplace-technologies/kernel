@@ -1,4 +1,5 @@
 import { editLane } from './EditLane';
+import { checkWork } from '../WorkLimits';
 import { FaceLoopCorruption, refuseZeroLengthEdge } from './DegeneracyErrors';
 import { MeshHistoryRecords } from './MeshHistoryRecords';
 import { newEntityId, randomUuid } from './EntityId';
@@ -6,7 +7,7 @@ import { Vector3 } from '../math/linear';
 import { SpatialIndex } from '../spatial/SpatialIndex';
 import type { IGeometryKernel, KernelBoundingBox } from '../IGeometryKernel';
 import { meshBoundingBox } from './MeshBoundingBox';
-import { toVector3, toVector3s, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
+import { toVector3, toVector3s, type Vector3Like, type Vec3Out } from '../math/Vec3Like';
 import { LINE_CURVE, isArc, isBezier, type EdgeCurve, type ArcCurve, type BezierCurve, type EllipseCurve, type RationalBezierCubic, type SurfaceTrim } from './EdgeCurve';
 import { ellipseFoci, pointOnEllipse } from '../math/EllipseMath';
 import type { NurbsCurveCubic } from '../math/NurbsMath';
@@ -885,8 +886,10 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @param position - World position (stored by reference; callers that
      *   reuse the vector should pass a clone).
      */
-    addVertex(positionIn: Vec3Like, opts?: {
+    addVertex(positionIn: Vector3Like, opts?: {
         /** `true` marks the vertex as a plotted point ({@link Vertex.isPoint}), drawn as a cross; left out or `false`, a plain construction vertex. */ point?: boolean }): Vertex {
+        // A checkpoint of a verb its caller may stop (`WorkLimits.ts`), before anything changes.
+        checkWork();
         const position = toVector3(positionIn);
         const vertex: Vertex = newVertex({
             id: newEntityId(),
@@ -914,6 +917,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * `makeEdgeVertex`, which also wire rotation and faces.
      */
     createHalfEdgePair(v1: Vertex, v2: Vertex, curve: EdgeCurve = LINE_CURVE): { h1: HalfEdge, h2: HalfEdge } {
+        checkWork();
         const h1: HalfEdge = newHalfEdge({
             id: newEntityId(),
             vertex: v2, // h1 goes v1 -> v2
@@ -972,7 +976,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @returns The newly created half-edge (startVertex -> new) and the new vertex.
      * @throws ZeroLengthEdge when `position` is `startVertex`'s own.
      */
-    makeEdgeVertex(startVertex: Vertex, positionIn: Vec3Like): {
+    makeEdgeVertex(startVertex: Vertex, positionIn: Vector3Like): {
         /** The new half-edge, running from `startVertex` to the new vertex. */ edge: HalfEdge,
         /** The new vertex. */ vertex: Vertex } {
         const position = toVector3(positionIn);
@@ -1172,8 +1176,8 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *          to keep an exact straight `LINE_CURVE`.
      */
     surfaceTrimForChord(
-        originPosIn: Vec3Like,
-        destPosIn: Vec3Like,
+        originPosIn: Vector3Like,
+        destPosIn: Vector3Like,
         host: Face,
     ): SurfaceTrim | null {
         const originPos = toVector3(originPosIn);
@@ -1208,10 +1212,10 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @returns The new vertex, edge, and face.
      */
     makeCircleEdge(
-        centerIn: Vec3Like,
+        centerIn: Vector3Like,
         radius: number,
-        normalIn: Vec3Like,
-        seamAxisIn?: Vec3Like,
+        normalIn: Vector3Like,
+        seamAxisIn?: Vector3Like,
     ): {
         /** The circle's one vertex, at its start. */ vertex: Vertex;
         /** The circle's one edge, starting and ending at `vertex`. */ edge: HalfEdge;
@@ -1242,7 +1246,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      */
     imprintMonogon(
         face: Face,
-        vertexPosIn: Vec3Like,
+        vertexPosIn: Vector3Like,
         curve: EdgeCurve,
         discSurface: FaceSurface,
     ): ImprintMonogonResult {
@@ -1823,7 +1827,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * `this.pointInFaceTrimmedTriState` so instance-level overrides
      * (see `PointInFace.triState.test.ts`) keep intercepting.
      */
-    pointInFaceTrimmed(pointIn: Vec3Like, face: Face, planarTolerance = FACE_PLANARITY): boolean {
+    pointInFaceTrimmed(pointIn: Vector3Like, face: Face, planarTolerance = FACE_PLANARITY): boolean {
         const point = toVector3(pointIn);
         // Backward-compatible boolean wrapper around the tri-state
         // version. Treats 'indeterminate' as 'outside' — the safe
@@ -1865,7 +1869,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @internal
      */
     pointInFaceTrimmedTriState(
-        pointIn: Vec3Like,
+        pointIn: Vector3Like,
         face: Face,
         planarTolerance = FACE_PLANARITY,
     ): ContainmentResult {
@@ -1927,7 +1931,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *        degenerate).
      */
     projectPointToRuledUV(
-        pointIn: Vec3Like,
+        pointIn: Vector3Like,
         face: Face,
     ): {
         /** The parameter along the face's rails. Not clamped. */ u: number;
@@ -1998,7 +2002,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @param position - The position for the new vertex.
      * @returns The new Vertex.
      */
-    splitEdge(edge: HalfEdge, positionIn: Vec3Like): Vertex {
+    splitEdge(edge: HalfEdge, positionIn: Vector3Like): Vertex {
         const position = toVector3(positionIn);
         return editLane().splitEdge(this, edge, position);
     }
@@ -2046,7 +2050,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         meshFromJSON(this, data);
     }
 
-    /** The edge nearest a point, measured to its true curve, when it lies within `tolerance` (default 0.1); otherwise `null`. */ findEdgeAtPoint(pointIn: Vec3Like, tolerance: number = 0.1): HalfEdge | null {
+    /** The edge nearest a point, measured to its true curve, when it lies within `tolerance` (default 0.1); otherwise `null`. */ findEdgeAtPoint(pointIn: Vector3Like, tolerance: number = 0.1): HalfEdge | null {
         return editLane().findEdgeAtPoint(this, pointIn, tolerance);
     }
 
@@ -2062,7 +2066,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * point given, so a point off the curve left the sub-arcs' ends off
      * their vertex (found by the tool fuzzer, `offset-disc-and-chord-arc-gap`).
      */
-    nearestPointOnEdge(edge: HalfEdge, pointIn: Vec3Like): Vec3Out | null {
+    nearestPointOnEdge(edge: HalfEdge, pointIn: Vector3Like): Vec3Out | null {
         return editLane().nearestPointOnEdge(this, edge, pointIn);
     }
 
@@ -2298,7 +2302,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
     revolveOpenProfileRings(
         profileVerts: Vertex[],
         poleFlags: boolean[],
-        rotateIn: (position: Vec3Out, station: number) => Vec3Like,
+        rotateIn: (position: Vec3Out, station: number) => Vector3Like,
         segments: number,
         fullRevolve: boolean,
         caps = true,
@@ -2410,7 +2414,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *          failure.
      */
     makeRationalBezierBicubicPatchFace(
-        controlsIn: readonly Vec3Like[],
+        controlsIn: readonly Vector3Like[],
         weights: readonly number[],
     ): Face | null {
         const controls = toVector3s(controlsIn);
@@ -2477,7 +2481,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @returns Sorted list of intersection vertices (existing or newly-created),
      *          ordered by distance along the segment from `start` to `end`.
      */
-    splitEdgesBySegment(startIn: Vec3Like, endIn: Vec3Like): Vertex[] {
+    splitEdgesBySegment(startIn: Vector3Like, endIn: Vector3Like): Vertex[] {
         const start = toVector3(startIn);
         const end = toVector3(endIn);
         return editLane().splitEdgesBySegment(this, start, end);
@@ -2489,7 +2493,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * Uses the spatial index for O(log N) lookup. Returns the closest match
      * within tolerance, or null if none.
      */
-    findVertexAt(positionIn: Vec3Like, tol: number = activeWeldTolerance()): Vertex | null {
+    findVertexAt(positionIn: Vector3Like, tol: number = activeWeldTolerance()): Vertex | null {
         const position = toVector3(positionIn);
         return editLane().findVertexAt(this, position, tol);
     }

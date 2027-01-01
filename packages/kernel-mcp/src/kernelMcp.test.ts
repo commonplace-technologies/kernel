@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { draw, loadKernel, query, reconcile, type MeshDocument } from '@commonplace-technologies/kernel';
+import { draw, loadKernel, query, reconcile, type ModelDocument } from '@commonplace-technologies/kernel';
 import { setMeshPostconditionGate } from '../../kernel/src/core/commands/MeshPostconditionGate';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
@@ -109,6 +109,20 @@ describe('kernel MCP server', () => {
         expect(m.volume).toBeCloseTo(12 - Math.PI * 0.16, 3);
     });
 
+    it('cuts a plan through the box with its hole: one area with a round hole, nothing changed', async () => {
+        const plan = await ok('section', { origin: [0, 0, 0.5], normal: [0, 0, 1] });
+        expect(plan.frame.uAxis).toEqual([1, 0, 0]);
+        expect(plan.regions).toHaveLength(1);
+        expect(plan.regions[0].model).toBe('main');
+        expect(plan.regions[0].holes).toHaveLength(1);
+        expect(plan.regions[0].area).toBeCloseTo(12 - Math.PI * 0.16, 6);
+        expect(plan.traces).toEqual([]);
+        expect((await ok('section', { origin: [0, 0, 5], normal: [0, 0, 1] })).regions).toEqual([]);
+        const zero = await call('section', { origin: [0, 0, 0], normal: [0, 0, 0] });
+        expect(zero.isError).toBe(true);
+        expect(zero.data.code).toBe('invalid-operands');
+    });
+
     it('subtracts a cutter model, keeps the cutter, and undoes and redoes it', async () => {
         await ok('make_cylinder', { model: 'cutter', center: [3, 1.5, -1], radius: 0.5, height: 3 });
         const asked = await ok('subtract', { model: 'main', other: 'cutter', dryRun: true });
@@ -137,6 +151,34 @@ describe('kernel MCP server', () => {
         expect(summary.models.map((b: { name: string }) => b.name)).toEqual(['main']);
     });
 
+    it('cuts and joins bodies named within one model', async () => {
+        await ok('make_box', { model: 'posts', corner: [0, 0, 0], size: [6, 4, 0.3] });
+        await ok('make_box', { model: 'posts', corner: [1, 1, -1], size: [0.4, 0.4, 3] });
+        await ok('make_box', { model: 'posts', corner: [4.5, 2.5, -1], size: [0.4, 0.4, 3] });
+        await ok('make_box', { model: 'posts', corner: [-0.5, 0.8, 1.3], size: [7, 2.3, 0.35] });
+        const bodiesOf = async () => (await ok('scene_summary')).models.find((b: { name: string }) => b.name === 'posts');
+        const before = await bodiesOf();
+        expect(before.bodyIds).toHaveLength(4);
+        const volume = before.volume;
+        // Bodies are listed oldest first: slab, post 1, post 2, beam.
+        const named = before.bodyIds as string[];
+
+        // The beam cuts post 1 only and is used up.
+        await ok('subtract', { model: 'posts', bodyIds: [named[1]], cutterBodyIds: [named[3]] });
+        const after = await bodiesOf();
+        expect(after.volume).toBeCloseTo(volume - 7 * 2.3 * 0.35 - 0.4 * 0.4 * 0.35, 3);
+        await ok('undo');
+
+        // keepCutter leaves the beam in place.
+        await ok('subtract', { model: 'posts', bodyIds: [named[1]], cutterBodyIds: [named[3]], keepCutter: true });
+        expect((await bodiesOf()).volume).toBeCloseTo(volume - 0.4 * 0.4 * 0.35, 3);
+        await ok('undo');
+
+        const unknown = await call('subtract', { model: 'posts', bodyIds: ['no-such-body'], cutterBodyIds: [named[3]] });
+        expect(unknown.structuredContent).toMatchObject({ code: 'unknown-body', kind: 'reference' });
+        await ok('delete_model', { model: 'posts' });
+    });
+
     it('passes the kernel\'s refusal whole, with its kind', async () => {
         const r = await call('subtract', { model: 'main', other: 'main' });
         expect(r.isError).toBe(true);
@@ -147,6 +189,22 @@ describe('kernel MCP server', () => {
         expect(missing.isError).toBe(true);
         expect(typeof missing.structuredContent?.code).toBe('string');
         expect(typeof missing.structuredContent?.message).toBe('string');
+    });
+
+    it('mirrors a copy of a body: two bodies, twice the volume, and the summary lists them', async () => {
+        await ok('make_cylinder', { model: 'half', center: [3, 0, 0], radius: 1, height: 2 });
+        const before = (await ok('scene_summary')).models.find((b: { name: string }) => b.name === 'half');
+        expect(before.bodyIds).toHaveLength(1);
+        const dry = await ok('mirror', { model: 'half', plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, copy: true, dryRun: true });
+        expect(dry).toBeDefined();
+        await ok('mirror', { model: 'half', plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, bodyIds: before.bodyIds, copy: true });
+        const after = (await ok('scene_summary')).models.find((b: { name: string }) => b.name === 'half');
+        expect(after.bodyIds).toHaveLength(2);
+        expect(after.volume).toBeCloseTo(2 * before.volume, 4);
+        expect(after.bounds.min[0]).toBeCloseTo(-4, 2);
+        const zero = await call('mirror', { model: 'half', plane: { origin: [0, 0, 0], normal: [0, 0, 0] } });
+        expect(zero.structuredContent).toMatchObject({ code: 'zero-normal' });
+        await ok('delete_model', { model: 'half' });
     });
 
     it('reads a cylinder\'s caps and side at their true areas', async () => {
@@ -330,7 +388,7 @@ describe('Scene units and saved state', () => {
             const r = await draw.line(scene.ensure('main').model, { points: [[x, 0, z], [x, 1, z]] });
             return { changed: r.ok, result: r.ok };
         });
-        const saved = (scene: Scene): MeshDocument => JSON.parse(JSON.stringify(scene.toFile().models[0].mesh));
+        const saved = (scene: Scene): ModelDocument => JSON.parse(JSON.stringify(scene.toFile().models[0].mesh));
         const scene = new Scene();
         await scene.step('box', ['main'], async () => {
             const r = await draw.cuboid(scene.ensure('main').model, { base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 3 });
@@ -341,7 +399,7 @@ describe('Scene units and saved state', () => {
         const base = saved(scene);
         expect(base.since).toBeUndefined();
 
-        const copies: MeshDocument[] = [];
+        const copies: ModelDocument[] = [];
         for (const [x, z] of [[1.5, 0], [0.5, 3]]) {
             const copy = Scene.fromFile(JSON.parse(JSON.stringify(base)));
             expect(await line(copy, x, z)).toBe(true);
@@ -441,7 +499,7 @@ describe('kernel MCP server, ids listed as enums (opt-in)', () => {
 const MIRRORS: Record<string, keyof typeof VERB_OPERANDS> = {
     draw_line: 'draw.line', draw_rectangle: 'draw.rectangle', draw_circle: 'draw.circle', draw_arc: 'draw.arc',
     offset: 'offset', revolve: 'revolve', loft: 'loft', sweep: 'sweep', skin: 'skin', develop: 'develop', fillet: 'fillet',
-    patch: 'patch', erase: 'erase', transform_entities: 'transformEntities', mark_crease: 'markCrease', fold: 'fold',
+    patch: 'patch', erase: 'erase', transform_entities: 'transformEntities', mirror: 'mirror', mark_crease: 'markCrease', fold: 'fold',
 };
 
 /**

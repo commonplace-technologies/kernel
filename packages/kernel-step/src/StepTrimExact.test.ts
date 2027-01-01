@@ -6,9 +6,9 @@
  * A sloped line on a cylinder has no exact form and stays fitted.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/internal';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import type { HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { isSurfaceTrim, type SurfaceTrim } from '../../kernel/src/core/half-edge/EdgeCurve';
 import { sketchDrawSegment } from '../../kernel/src/core/arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from '../../kernel/src/core/half-edge/MeshSurfaceTrimEdges';
@@ -17,7 +17,7 @@ import { loadDevelopedArcEvaluator } from '../../kernel/src/core/half-edge/Devel
 import { loadHostPatchImpl } from '../../kernel/src/core/half-edge/HostPatchCore';
 import { WALL_FRAMES } from '../../kernel/src/core/half-edge/CurvedEdgeChord.testutil';
 import { FRAMES, bezierSheet, chartPoint } from '../../kernel/src/core/half-edge/GeodesicCircle.testutil';
-import { readStepFile } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile } from '@commonplace-technologies/kernel/internal';
 import { exportPlacements, type StepExportResult } from './StepExporter';
 import { evalNurbs } from '../../kernel/src/core/io/brep/StepNurbs';
 import { exactTrimCurve } from '../../kernel/src/core/io/brep/StepTrimExact';

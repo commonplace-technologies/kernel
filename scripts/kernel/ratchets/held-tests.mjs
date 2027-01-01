@@ -74,7 +74,7 @@ const SUPPORT = new Set(SUPPORT_FILES);
 const ALIASES = new Map([
     ['@commonplace-technologies/kernel', 'packages/kernel/src/kernel/index.ts'],
     ['@commonplace-technologies/kernel/core', 'packages/kernel/src/kernel/core.ts'],
-    ['@commonplace-technologies/kernel/step-support', 'packages/kernel/src/kernel/step-support.ts'],
+    ['@commonplace-technologies/kernel/internal', 'packages/kernel/src/kernel/internal.ts'],
     ['@commonplace-technologies/kernel-step', 'packages/kernel-step/src/index.ts'],
 ]);
 const NODE = /^node:/;

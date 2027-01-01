@@ -11,8 +11,8 @@
  * @internal
  */
 
-import type { ImportDefinition, ImportFace, ImportIR, LengthUnit, Said, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT, say, sentences } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, ImportFace, ImportIR, LengthUnit, Said, Vec3 } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_UNIT, say, sentences } from '@commonplace-technologies/kernel/internal';
 
 /**
  * Why a file could not be read at all: its catalog sentence (`said`, whose

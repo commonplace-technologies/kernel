@@ -32,8 +32,8 @@
       "@commonplace-technologies/kernel/fabrication": [
         "./packages/kernel/src/kernel/fabrication.ts"
       ],
-      "@commonplace-technologies/kernel/step-support": [
-        "./packages/kernel/src/kernel/step-support.ts"
+      "@commonplace-technologies/kernel/internal": [
+        "./packages/kernel/src/kernel/internal.ts"
       ],
       "@commonplace-technologies/kernel-step": [
         "./packages/kernel-step/src/index.ts"

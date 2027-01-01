@@ -4,14 +4,14 @@
  * (a mesh-to-paper-pieces tool, a scan cleaner). Declared here under
  * the names the package gives them.
  */
-import { toDegrees } from '@commonplace-technologies/kernel/step-support';
+import { toDegrees } from '@commonplace-technologies/kernel/internal';
 import { fitSurface as fitSurfaceImpl, maxDeviation, type FitSample } from './stlFit';
 import { minimaxFit } from './stlMinimax';
 import { signedDistance, type FitSurface } from './stlSurface';
 import { cross, dist, len, perpendicular, scale, sub, unit, type V3 } from './stlMath';
-import type { SurfaceDef } from '@commonplace-technologies/kernel/step-support';
-import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import type { SurfaceDef } from '@commonplace-technologies/kernel/internal';
+import type { Vector3Like } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * A surface `fitSurface` fits: a plane, cylinder, cone, sphere or torus,
@@ -39,7 +39,7 @@ export type FittedSurface = Extract<SurfaceDef, { kind: 'plane' | 'cylinder' | '
  */
 export interface SurfaceFitPatch {
     /** The patch's corners. */
-    readonly points: readonly Vec3Like[];
+    readonly points: readonly Vector3Like[];
     /** The patch's triangles, three indices into `points` each, counterclockwise seen from the front. */
     readonly triangles: readonly (readonly [number, number, number])[];
 }
@@ -169,7 +169,7 @@ function readsTaper(s: Extract<FitSurface, { type: 'cone' }>, points: readonly V
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function largestSurfaceDistance(surface: FittedSurface, points: readonly Vec3Like[]): number {
+export function largestSurfaceDistance(surface: FittedSurface, points: readonly Vector3Like[]): number {
     return maxDeviation(fromSurfaceDef(surface), points.map((p): V3 => [p.x, p.y, p.z]));
 }
 

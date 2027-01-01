@@ -19,10 +19,10 @@
  *
  * @module
  */
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { FOLD_CHECK_DEGREES, FOLD_FILE_PLACE_REL, FOLD_FILE_STATE_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
+import { FOLD_CHECK_DEGREES, FOLD_FILE_PLACE_REL, FOLD_FILE_STATE_REL } from '@commonplace-technologies/kernel/internal';
 import type { FoldDocument, FoldFrame } from './FoldFile';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * Frame `k` of a document (0 the key frame) with what it inherits filled

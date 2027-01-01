@@ -174,6 +174,9 @@ export const EDIT_EN = {
     'not-rigid': {
         message: 'Move takes a rotation and a translation only.',
     },
+    'shared-edge#mirror': {
+        message: 'An edge of these bodies is shared by three or more faces, so they cannot be mirrored.',
+    },
     'same-operand#insert': {
         message: 'A model cannot be inserted into itself.',
         detail: 'Insert a copy of it: extract or clone it first.',

@@ -211,7 +211,7 @@ Each committed verb is one step. Undo puts the model back exactly as it was
 before the step, ids included, so a selection made before the step is
 good again after the undo; redo puts the step back the same way. A new
 verb after an undo clears the redo side. The history keeps the last 50
-steps by default (`new Model({ history: new MeshHistory({ maxStackSize }) })`
+steps by default (`new Model({ history: new History({ maxStackSize }) })`
 keeps more or fewer).
 
 Steps are applied to the model in place: hold on to the `Model`, not to
@@ -223,9 +223,9 @@ one undo list. Make the history once and pass it to each model; a
 model cloned or loaded joins it the same way:
 
 ```ts
-import { MeshHistory } from '@commonplace-technologies/kernel';
+import { History } from '@commonplace-technologies/kernel';
 
-const history = new MeshHistory();
+const history = new History();
 const walls = new Model({ history });
 const roof = walls.clone({ history }); // a copy that shares the undo list
 const site = loadModel(saveModel(walls), { history }); // so does a loaded model

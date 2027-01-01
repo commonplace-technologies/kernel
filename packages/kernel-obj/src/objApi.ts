@@ -3,7 +3,7 @@
  * here under the names it gives them. It writes kernel bodies as
  * Wavefront OBJ. The bodies are the kernel package's models, placed.
  */
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
 import {
     writeObjBodies,
     type ObjWriteOptions as ObjWriteOptionsImpl,

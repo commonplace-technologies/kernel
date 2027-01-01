@@ -21,11 +21,11 @@
  * test (Real-Time Collision Detection, 5.1.5).
  * @internal
  */
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
 import { cross, dot, perpendicular, type V3 } from '../stlMath';
 import { distanceTo as distanceToSurface, tighten, type Developable } from './paperSurface';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** A point laid on a flat patch's plane within this share of the set's size of the patch counts as on it. */
 const FLAT_SHARE = RESOLUTION_REL;

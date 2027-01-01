@@ -218,7 +218,7 @@ function anchorFor(lenX: number, lenY: number): {
 } {
     return {
         x: Number((GROUND_SCALE_BAR_OFFSET_PX / lenX).toPrecision(6)),
-        y: Number((GROUND_SCALE_BAR_OFFSET_PX / lenY).toPrecision(6)),
+        y: -Number((GROUND_SCALE_BAR_OFFSET_PX / lenY).toPrecision(6)),
     };
 }
 export function groundScaleBarPoint(layout: GroundScaleBarLayout, fraction: number): {

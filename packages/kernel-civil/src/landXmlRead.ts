@@ -3,8 +3,8 @@
 // the kernel's checked import), each alignment as kernel-civil's design
 // parameters, and the named points. No body is built here.
 
-import type { ImportDefinition, ImportFace, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { hypot3, LANDXML_ALIGNMENT_MISS_FLOOR, LANDXML_LENGTH_FLOOR } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, ImportFace, Vec3 } from '@commonplace-technologies/kernel/internal';
+import { hypot3, LANDXML_ALIGNMENT_MISS_FLOOR, LANDXML_LENGTH_FLOOR } from '@commonplace-technologies/kernel/internal';
 import { readAlignment, type AlignmentRead } from './landXmlAlignment';
 import type { Decimal } from './landXmlDecimal';
 import { parseDecimal, writtenDecimals } from './landXmlDecimal';

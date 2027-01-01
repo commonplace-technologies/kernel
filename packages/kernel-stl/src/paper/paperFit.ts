@@ -11,9 +11,9 @@
  * open edges. The sheet is then measured against the mesh (`paperReport`).
  * @internal
  */
-import { loadMesh } from '@commonplace-technologies/kernel/step-support';
-import { validateMesh } from '@commonplace-technologies/kernel/step-support';
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { loadMesh } from '@commonplace-technologies/kernel/internal';
+import { validateMesh } from '@commonplace-technologies/kernel/internal';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { mergeSmall, sharpRegions, topology, vtx, type TriMesh } from './paperMesh';
 import { narrowerThan } from './paperNarrow';
 import { paperPieces, type PaperPiece } from './paperParts';
@@ -22,7 +22,7 @@ import { holdToGap, MEASURE_SHARE } from './paperMeasure';
 import { leftOffReport, measureSheet, type LeftOffPiece, type PieceDistances, type SheetDistances } from './paperReport';
 import { weld } from './paperWeld';
 import type { V3 } from '../stlMath';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface PaperFitSettings {

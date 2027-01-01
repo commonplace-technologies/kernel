@@ -5,7 +5,7 @@
 // `PACKAGES_BESIDE` (scripts/kernel/packages.mjs), after the kernel's.
 //
 // A kernel package member is never bundled: the package imports the kernel
-// by name, from its `./step-support` entry (plan 132 W5, W6), which stays
+// by name, from its `./internal` entry (plan 132 W5, W6), which stays
 // external, so a consumer runs one kernel (a mesh a reader package reads is the kernel
 // package's `HalfEdgeMesh`), and the import code the readers share (the
 // Part 21 parser, the STEP B-rep reader, the import builder and its checks)
@@ -42,7 +42,7 @@ export function besideConfig(name: string): UserConfig {
       if (!resolved) return null;
       const file = path.relative(ROOT, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
       if (isMember(file) && !isPackageMember(pkg, file)) {
-        this.error(`${path.relative(ROOT, importer)} imports the kernel file ${file} by its path; import it from ${KERNEL}/step-support`);
+        this.error(`${path.relative(ROOT, importer)} imports the kernel file ${file} by its path; import it from ${KERNEL}/internal`);
       }
       return null;
     },

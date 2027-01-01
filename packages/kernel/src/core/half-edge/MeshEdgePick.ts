@@ -8,7 +8,7 @@
 import { CHECK_LOCAL_READS, halfEdgesNearBox } from './LocalReach';
 import { Vector3, Line3 } from '../math/linear';
 import { closestPointOnLine } from '../math/PinnedThreeMath';
-import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
+import { toVector3, type Vector3Like, type Vec3Out } from '../math/Vec3Like';
 import { isArc } from './EdgeCurve';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
 import { nearestPointOnArc } from '../math/ArcMath';
@@ -17,7 +17,7 @@ import { isFirstHalfOfPair } from './CanonicalHalfEdge';
 import type { HalfEdgeMesh, HalfEdge } from './HalfEdgeMesh';
 
 /** @internal */
-export function findEdgeAtPoint(mesh: HalfEdgeMesh, pointIn: Vec3Like, tolerance: number = 0.1): HalfEdge | null {
+export function findEdgeAtPoint(mesh: HalfEdgeMesh, pointIn: Vector3Like, tolerance: number = 0.1): HalfEdge | null {
     const point = toVector3(pointIn);
     // The edges near the point, through the spatial index, in the
     // mesh's order (`LocalReach.ts`); every edge when it cannot say.
@@ -101,7 +101,7 @@ function distanceToCurvedEdge(mesh: HalfEdgeMesh, edge: HalfEdge, point: Vector3
  *
  * @internal
  */
-export function nearestPointOnEdge(mesh: HalfEdgeMesh, edge: HalfEdge, pointIn: Vec3Like): Vec3Out | null {
+export function nearestPointOnEdge(mesh: HalfEdgeMesh, edge: HalfEdge, pointIn: Vector3Like): Vec3Out | null {
     const point = toVector3(pointIn);
     if (!edge.twin) return null;
     if (edge.curve.type === 'line') {

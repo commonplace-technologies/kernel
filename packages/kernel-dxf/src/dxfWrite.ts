@@ -9,12 +9,12 @@
  * bulges.
  * @internal
  */
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences, type Said } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { writeEntry } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
+import { say, sentences, type Said } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { writeEntry } from '@commonplace-technologies/kernel/internal';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * `$INSUNITS` codes.

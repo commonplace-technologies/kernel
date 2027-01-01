@@ -13,12 +13,12 @@
  * @internal
  */
 
-import { nurbsCurveBeziers, type ImportBezier, type ImportNurbsCurve } from '@commonplace-technologies/kernel/step-support';
-import type { Vec3 } from '@commonplace-technologies/kernel/step-support';
+import { nurbsCurveBeziers, type ImportBezier, type ImportNurbsCurve } from '@commonplace-technologies/kernel/internal';
+import type { Vec3 } from '@commonplace-technologies/kernel/internal';
 import type { Curve2, OnBrepTrimTable } from './openNurbsBrepTrims';
-import type { TrimChain } from '@commonplace-technologies/kernel/step-support';
+import type { TrimChain } from '@commonplace-technologies/kernel/internal';
 export type { TrimChain };
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
 
 /**
  * An affine map of each direction: `u' = a·u + b`, `v' = c·v + d`.

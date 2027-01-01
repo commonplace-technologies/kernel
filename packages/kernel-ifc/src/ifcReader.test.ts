@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import '../../kernel/src/core/kernel';
-import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
+import { kernelQuery } from '@commonplace-technologies/kernel/internal';
 import { computeMassProperties } from '../../kernel/src/core/half-edge/MassProperties';
-import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 

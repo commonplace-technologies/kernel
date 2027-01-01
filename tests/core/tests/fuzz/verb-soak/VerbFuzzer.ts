@@ -52,6 +52,7 @@ import {
     layOutNet,
     loft,
     MeshHistory,
+    mirror,
     move as combineMove,
     offset,
     revolve,
@@ -66,12 +67,13 @@ import { unfoldFaces, type Point2 } from '../../../../../packages/kernel/src/cor
 import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { findSolidShells, solidPartOf } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
 import { computeFaceSurfaceArea } from '../../../../../packages/kernel/src/core/half-edge/FaceArea';
-import { computeSignedVolume, validateMesh } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
+import { computeSignedVolume } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
 import { clearSoupMemo, soupVolume } from './soupVolume';
 import { sortInMeshOrder } from '../../../../../packages/kernel/src/core/half-edge/LocalReach';
 import { isCurvedFaceDescription } from '../../../../../packages/kernel/src/core/scene/IntersectionOverlay';
 import { kernelQuery } from '../../../../../packages/kernel/src/core/half-edge/KernelQuery';
 import { normalizeMessage as norm } from './signature';
+import { crossingsIn, loadCrossings, problemsOf } from './validatorProblems';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
@@ -150,6 +152,13 @@ export type VerbStep =
     | { op: 'loft'; size: P3; top: P3; turn: number; circle?: boolean }
     | { op: 'combine'; kind: 'unite' | 'subtract' | 'intersect'; a: number; b: number }
     | { op: 'move'; solid: number; turn: number; by: P3; scale: boolean }
+    /**
+     * Mirror a mesh in a plane: in place, through grid point `by` with normal
+     * axis `axis` (3: the x–y diagonal); or, with `copy`, a copy in the plane
+     * `gap` grid steps past the mesh's far side on that axis, so the copy
+     * touches it (`gap` 0) or stands apart.
+     */
+    | { op: 'mirror'; solid: number; axis: number; by: P3; copy: boolean; gap: number }
     /** `near` picks `face` among the faces next to a revolve's (`revolveNeighborhood`), not the document's. */
     /**
      * `facing` picks `face` among the flat faces whose normal points that
@@ -302,19 +311,6 @@ export function chordGap(kernel: number, coarse: number, finer: number, floor = 
     const left = Math.abs(kernel - finer);
     if (left > Math.abs(kernel - coarse) / 2) return 'diverges';
     return left <= Math.max(floor, MEASURE_REL * Math.max(Math.abs(kernel), Math.abs(finer))) ? 'agrees' : 'closing';
-}
-
-/** The validator's problems in `mesh`, by signature; checked as closed when every half-edge has a face. */
-function problemsOf(mesh: HalfEdgeMesh): Set<string> {
-    let closed = mesh.faces.size > 0;
-    for (const h of mesh.halfEdges.values()) if (!h.face) { closed = false; break; }
-    return new Set(validateMesh(mesh, '+1', { expectClosed: closed }).map(problemSignature));
-}
-
-/** A validator problem without its ids and numbers, its rule tag (`[rule36]`) kept whole in front. */
-function problemSignature(problem: string): string {
-    const rule = problem.match(/\[rule\s*(\d+[a-z]?)\]/i);
-    return rule ? `[rule${rule[1]}] ${norm(problem.replace(rule[0], ''))}` : norm(problem);
 }
 
 /**
@@ -612,6 +608,33 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             };
             return { result, check };
         }
+        case 'mirror': {
+            const meshes = doc.placed();
+            if (meshes.length === 0) return null;
+            const { mesh, path } = meshes[step.solid % meshes.length];
+            if (mesh.vertices.size === 0) return null;
+            const before = closedVolume(mesh);
+            const normal: P3 = ([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0]] as P3[])[step.axis % 4];
+            const n = new Vector3(...normal).normalize();
+            let origin: P3 = [step.by[0] * GRID, step.by[1] * GRID, step.by[2] * GRID];
+            if (step.copy) {
+                let far = -Infinity;
+                for (const v of mesh.vertices.values()) far = Math.max(far, v.position.dot(n));
+                const at = n.clone().multiplyScalar(far + step.gap * GRID);
+                origin = [at.x, at.y, at.z];
+            }
+            doc.markVerb();
+            const result = await mirror(doc.ctx(path), { plane: { origin, normal }, copy: step.copy });
+            const check = () => {
+                if (doc.crossing.has(mesh)) return [];
+                const after = closedVolume(mesh);
+                const want = step.copy ? 2 * before : before;
+                // Touching copies may be read as one solid; only apart ones must double.
+                if (step.copy && step.gap === 0) return after > want + VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirrored copy more than doubled the volume: ${before} -> ${after}`] : [];
+                return Math.abs(after - want) > VOLUME_REL * Math.max(1, Math.abs(want)) ? [`a mirror ${step.copy ? 'copy' : 'in place'} changed the volume: ${before} -> ${after} (want ${want})`] : [];
+            };
+            return { result, check };
+        }
         case 'push':
         case 'offset': {
             const all = step.near ? revolveNeighborhood(doc) : doc.faces();
@@ -699,7 +722,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // The crease: the drawn edge with the sheet on both sides (the line also divides the outline where it ends).
             const crease = line.created.halfEdges.map((id) => mesh.halfEdges.get(id)).find((h) => h?.face && h.twin?.face
                 && Math.abs(h.vertex.position.x - x) < 1e-9 && Math.abs(h.twin.vertex.position.x - x) < 1e-9)?.id;
-            if (!crease) return { result: { ...line, ok: false, error: { code: 'no-crease', message: 'the line did not divide the sheet', kind: 'geometry' } } };
+            if (!crease) return { result: { ...line, ok: false, value: undefined, error: { code: 'no-crease', message: 'the line did not divide the sheet', kind: 'geometry' } } };
             const faceIds = [...mesh.faces.keys()];
             const area = w * d;
             doc.markVerb();
@@ -727,7 +750,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             if (!box.ok) return { result: box };
             const mesh = doc.lastMesh!;
             const suspect = (r: VerbResult<unknown>, what: string): VerbResult<unknown> =>
-                ({ ...r, error: { code: NET_REFUSED, message: `${what}: ${r.error?.code}: ${r.error?.message}`, kind: 'internal' } });
+                ({ ...r, ok: false, value: undefined, error: { code: NET_REFUSED, message: `${what}: ${r.error?.code}: ${r.error?.message}`, kind: 'internal' } });
             const laid = await layOutNet(ctx, { faceIds: [...mesh.faces.keys()] });
             if (!laid.ok || !laid.value) return { result: suspect(laid, 'Lay Out Net refused a box') };
             const volume = w * d * h;
@@ -743,7 +766,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
         case 'undo': {
             if (!doc.cm.canUndo()) return null;
             doc.cm.undo();
-            return { result: { ok: true, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } } };
+            return { result: { ok: true, value: undefined, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } } };
         }
     }
 }
@@ -822,6 +845,8 @@ export async function runVerbSequence(
     } = {},
 ): Promise<VerbRun> {
     clearSoupMemo();
+    // Rule 45 reports nothing until its reading has loaded: a run that could not load it has not checked it.
+    await loadCrossings();
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
     const outcomes = new Map<string, number>();
@@ -886,6 +911,7 @@ export async function runVerbSequence(
             const was = before.get(mesh) ?? new Set<string>();
             for (const e of now) if (!was.has(e)) problems.push(e);
         }
+        if (problems.length === 0) problems.push(...crossingsIn(doc.meshes().values(), doc.crossing));
         if (problems.length) return fail(i, step, 'invalid', problems);
         const wrong = check?.() ?? [];
         if (wrong.length) return fail(i, step, 'volume', wrong);

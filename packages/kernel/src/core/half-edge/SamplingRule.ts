@@ -23,6 +23,7 @@ import { sampleRuledChain, type RuledChainRails } from './RuledChain';
 import { MIN_RULED_RAIL_SAMPLES } from './StraightRails';
 import { loopChordCaps } from './LoopChordClearance';
 import { OWN_SIZE_DEVIATION, deviationOfSurface, edgeDeviation, faceDeviation, type ChordDeviation } from './RenderDeviation';
+import { railPairSignature } from '../math/RailPairSurface';
 import { railGridCount, railPairDeviation } from './TrimmedRail';
 import type { RailPairValue } from '../math/RailPairEval';
 import { gridCellCounts, gridScale, type GridSurfaceValue } from '../math/GridSurface';
@@ -63,8 +64,8 @@ export interface SamplingRule {
      * breakpoints), or `0` when this pass leaves the face to its caller.
      */
     chainColumns(face: Face, rails: RuledChainRails): number;
-    /** A rail frame on `rails`: its column count and the sag its rows hold. */
-    railColumns(rails: RailPairValue): number;
+    /** A rail frame on `rails` in `mesh`: its column count and the sag its rows hold. */
+    railColumns(rails: RailPairValue, mesh: HalfEdgeMesh): number;
     railRowDeviation(rails: RailPairValue): number;
     /** How a rail frame's rows are planned (`TrimmedRail.planRailFrame`). */
     readonly railRows: 'rows' | 'grid';
@@ -182,22 +183,42 @@ function uvBentCount(mesh: HalfEdgeMesh, grids: readonly (GridSurfaceValue | nul
     return count;
 }
 
+/** `deviation`, no coarser than `cap`. */
+const finerThan = (deviation: ChordDeviation, cap = Infinity): ChordDeviation =>
+    (typeof deviation === 'number' ? Math.min(deviation, cap) : { ...deviation, cap: Math.min(deviation.cap, cap) });
+
 /**
  * The MeshGL emitter's rule at `deviation` (see the module header).
  * @internal
  */
 export function meshRule(deviation: ChordDeviation): SamplingRule {
-    // A flat holed face whose loops run closer than their chords' sag has
+    // A flat face whose loops run closer than their chords' sag has
     // its crossing edges sampled finer, and so every face across them
     // (`LoopChordClearance`, abc-0007 00071830). Read once per mesh.
     const caps = new WeakMap<HalfEdgeMesh, Map<string, number>>();
     const capsOf = (mesh: HalfEdgeMesh): Map<string, number> => {
         let c = caps.get(mesh);
         if (!c) {
-            c = loopChordCaps(mesh, [...mesh.faces.values()].filter((f) => f.innerLoops.length > 0), (he) => edgeDeviation(deviation, he));
+            c = loopChordCaps(mesh, mesh.faces.values(), (he) => edgeDeviation(deviation, he));
             caps.set(mesh, c);
         }
         return c;
+    };
+    /** The finest cap on an edge of each rail pair's walls, by the pair's signature. */
+    const wallCaps = new WeakMap<HalfEdgeMesh, Map<string, number>>();
+    const wallCapsOf = (mesh: HalfEdgeMesh): Map<string, number> => {
+        let w = wallCaps.get(mesh);
+        if (!w) {
+            w = new Map();
+            for (const [id, d] of capsOf(mesh)) {
+                const surface = mesh.halfEdges.get(id)?.face?.surface;
+                if (surface?.kind !== 'trimmed-rail') continue;
+                const wall = railPairSignature(surface.rails);
+                w.set(wall, Math.min(d, w.get(wall) ?? Infinity));
+            }
+            wallCaps.set(mesh, w);
+        }
+        return w;
     };
     return {
         edgeCount: (he, mesh) => {
@@ -233,7 +254,8 @@ export function meshRule(deviation: ChordDeviation): SamplingRule {
             const s = sampleRuledChain(rails, MIN_RULED_RAIL_SAMPLES);
             return Math.min(Math.max(s.u.length, heldGridColumns(s.a, s.b, faceDeviation(deviation, face))), MESH_MAX_COLUMNS);
         },
-        railColumns: (rails) => railGridCount(rails, deviation, MIN_TESSELLATION_DENSITY, MESH_MAX_COLUMNS),
+        // A wall's rim points are put on its columns' chords (`frameOnChords`): as fine as the finest edge capped on it.
+        railColumns: (rails, mesh) => railGridCount(rails, finerThan(deviation, wallCapsOf(mesh).get(railPairSignature(rails))), MIN_TESSELLATION_DENSITY, MESH_MAX_COLUMNS),
         railRowDeviation: (rails) => railPairDeviation(rails, deviation),
         railRows: 'grid',
         gridLines: (mesh, face, g, extra) => renderGridLines(mesh, face, g, deviation, extra),

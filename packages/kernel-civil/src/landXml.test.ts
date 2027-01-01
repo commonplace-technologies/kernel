@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { alignmentFromDesign, loadKernel, type Alignment } from '@commonplace-technologies/kernel/step-support';
+import { alignmentFromDesign, loadKernel, type Alignment } from '@commonplace-technologies/kernel/internal';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { computeSignedVolume } from '../../kernel/src/core/kernelApi';
 import { readLandXml, type LandXmlReadResult } from './landXmlApi';

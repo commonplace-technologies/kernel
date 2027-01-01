@@ -6,9 +6,9 @@
  * unknowns).
  * @internal
  */
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export type V3 = [number, number, number];

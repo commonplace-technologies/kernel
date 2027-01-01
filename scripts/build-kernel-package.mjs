@@ -4,7 +4,7 @@
 //   npm run build:kernel
 //
 //   dist-kernel/index.js, chunks/                    the library (config/vite.kernel.config.ts)
-//   dist-kernel/step-support.js                      the kernel names the STEP package imports (plan 132 W5)
+//   dist-kernel/internal.js                      the kernel names the STEP package imports (plan 132 W5)
 //   dist-kernel/types/                               declarations (config/tsconfig.kernel.build.json)
 //   dist-kernel/package.json                         the manifest, written here
 //   dist-kernel-<name>/                              each package beside the kernel (`PACKAGES_BESIDE`:
@@ -70,10 +70,10 @@ for (const abs of declarations(join(OUT, 'types'))) {
 // The points the kernel gives out are its own `Vector3`s at run time
 // (packages/kernel/src/core/math/linear, ADR-132 §4); the host reads them as such through
 // the `Vec3Out` alias, and a consumer of the package reads them as the
-// structural `Vec3Like` a `Vector3` is (plan 132 W3, packages/kernel/src/core/math/Vec3Like.ts).
+// structural `Vector3Like` a `Vector3` is (plan 132 W3, packages/kernel/src/core/math/Vec3Like.ts).
 const vec3 = join(OUT, 'types/core/math/Vec3Like.d.ts');
 const vec3Text = readFileSync(vec3, 'utf8');
-const vec3Out = vec3Text.replace(/export type Vec3Out = Vector3;/, 'export type Vec3Out = Vec3Like;');
+const vec3Out = vec3Text.replace(/export type Vec3Out = Vector3;/, 'export type Vec3Out = Vector3Like;');
 if (vec3Out === vec3Text) throw new Error('build-kernel-package: Vec3Like.d.ts no longer declares `export type Vec3Out = Vector3;`');
 writeFileSync(vec3, vec3Out);
 // A vertex's position is the kernel's to move (verbs and history own it); a
@@ -89,8 +89,8 @@ const deprecated = deprecateDeclarations(join(OUT, 'types'));
 console.log(`build-kernel-package: ${deprecated.names} names marked deprecated, ${deprecated.members} mesh members left out of the types`);
 // One declaration file per entry, the declarations entries share in shared
 // chunks (scripts/kernel/rollup-declarations.mjs). The entries are the
-// manifest's below, `./step-support` included: the sibling packages' declarations import it.
-const rolled = await rollupDeclarations(join(OUT, 'types'), ['index', 'core', 'step-support', 'math', 'fabrication', 'three']);
+// manifest's below, `./internal` included: the sibling packages' declarations import it.
+const rolled = await rollupDeclarations(join(OUT, 'types'), ['index', 'core', 'internal', 'math', 'fabrication', 'three']);
 console.log(`build-kernel-package: declarations rolled up into ${rolled.entries} entry files and ${rolled.chunks} shared chunks`);
 
 /**
@@ -162,7 +162,7 @@ console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in
 // The STEP, IFC, FOLD, STL, DXF, 3DM, 3MF, glTF, OBJ and civil packages (PACKAGES_BESIDE,
 // scripts/kernel/packages.mjs), built in that order and each the same
 // way. None carries a second copy of the kernel: each imports it by name,
-// from the kernel's `./step-support` entry (plan 132 W5, W6), which the
+// from the kernel's `./internal` entry (plan 132 W5, W6), which the
 // library build keeps external (config/vite.kernel-beside.ts). The
 // declarations tsc writes can still name a kernel file where it spells out
 // an inferred type (`import("../core/…")`); those are pointed at the entry
@@ -200,7 +200,7 @@ for (const pkg of PACKAGES_BESIDE) {
             const target = posix.normalize(posix.join(posix.dirname(rel), spec));
             const source = sourceOf(`${target}.d.ts`);
             if (!isMember(source) || own(source)) return whole;
-            return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
+            return `${lead}${quote}${KERNEL_PACKAGE_NAME}/internal${quote}`;
         });
         writeFileSync(abs, text);
     }

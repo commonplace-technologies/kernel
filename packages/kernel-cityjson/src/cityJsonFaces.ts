@@ -9,8 +9,8 @@
  * @internal
  */
 
-import type { ImportDefinition, ImportFace, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { APPROXIMATION_REL, IO_LENGTH_FLOOR, hypot3, triangulateRings } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, ImportFace, Vec3 } from '@commonplace-technologies/kernel/internal';
+import { APPROXIMATION_REL, IO_LENGTH_FLOOR, hypot3, triangulateRings } from '@commonplace-technologies/kernel/internal';
 
 /**
  * What {@link flatFaces} changed.

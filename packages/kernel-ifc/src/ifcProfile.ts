@@ -7,13 +7,13 @@
  * reason (`IfcUnsupported`), never approximated here.
  * @internal
  */
-import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/internal';
 import { IfcModel, IfcUnsupported, isFalse, listOf, num, refId, type Mat4 } from './ifcModel';
-import { RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
 import { crossesItself, profilesOverlap } from './ifcLoopCrossing';
 import { bezMapped, bezReversed, bezSweptArea, bsplineNearest, bsplineSpans, conicSpans, type Bez2 } from './ifcSpline';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export type P2 = [number, number];

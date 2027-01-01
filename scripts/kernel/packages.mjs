@@ -49,7 +49,7 @@ export const KERNEL = record('kernel', 'kernel');
  * (config/vite.kernel-<name>.config.ts, config/tsconfig.kernel-<name>.build.json).
  * Their members import each other and the kernel's entries, never another
  * package's files: what two of them share is a kernel member, reached
- * through the kernel's `./step-support` entry, so no package carries a copy.
+ * through the kernel's `./internal` entry, so no package carries a copy.
  */
 export const PACKAGES_BESIDE = Object.freeze([
     record('step', 'STEP'),
@@ -108,7 +108,7 @@ export const KERNEL_LICENSE = 'Apache-2.0';
  * build refuses to start. Every package carries the repository's version,
  * the kernel's license, and `private` until the publish workflow drops it.
  * It names the packages beside it at that exact version (the packages beside
- * the kernel import its `./step-support` names, which are internal and may
+ * the kernel import its `./internal` names, which are internal and may
  * change in any release), and any other npm package at the range every
  * package names it by. The kernel's triangulation is pinned by its tests to
  * earcut's output: earcut 3.2 triangulates differently and six of them fail,

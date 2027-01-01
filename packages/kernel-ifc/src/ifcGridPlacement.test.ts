@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import '../../kernel/src/core/kernel';
-import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
+import { kernelQuery } from '@commonplace-technologies/kernel/internal';
 import { readIfcBodies } from './ifcBodies';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 

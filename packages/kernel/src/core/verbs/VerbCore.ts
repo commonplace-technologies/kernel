@@ -9,11 +9,12 @@
  * @internal
  */
 import { withModelTolerances } from '../ModelTolerances';
+import { checkWorkNow, withWorkLimits, workStopped, WorkStopped, type WorkLimits } from '../WorkLimits';
 import { lastStepOf, type Command, type CommandExecutor, type CommandRefusal } from '../commands/Command';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { getMeshPostconditionStatus, isMeshPostconditionQuiet } from '../commands/MeshPostconditionGate';
 import {
-    runCommitImprint,
+    imprintOrTakeBack,
     type CommitImprintOptions,
 } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull, loadCommitImprint } from '../half-edge/CommitImprintCore';
@@ -136,8 +137,11 @@ export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
  * loading (`loading`: the same call works in a moment), a result the
  * step could not build (`cannot-build`: its message says what to try),
  * a distance of zero where the step needs one (`zero-distance`), a host with no editable mesh
- * (`unsupported-geometry`), and a kernel failure no verb rule names
- * (`threw`). Each public verb adds its own (`verbCodes.ts`).
+ * (`unsupported-geometry`), a kernel failure no verb rule names
+ * (`threw`), and a verb the caller stopped: by its signal (`canceled`)
+ * or its time limit (`timed-out`), or one that ran on a worker while the
+ * model changed on the page (`model-changed`), with the model as it was.
+ * Each public verb adds its own (`verbCodes.ts`).
  * @internal
  */
 export const GENERAL_REFUSALS = [
@@ -151,6 +155,9 @@ export const GENERAL_REFUSALS = [
     'zero-distance',
     'unsupported-geometry',
     'threw',
+    'canceled',
+    'timed-out',
+    'model-changed',
 ] as const;
 
 /**
@@ -234,26 +241,47 @@ export interface VerbEntityIds {
 }
 
 /**
- * What a verb did. `created` / `removed` compare the edited mesh's ids
- * before and after the whole undo step (the imprint included).
+ * What a verb did: done (`ok` true, with its `value`) or refused (`ok`
+ * false, with its `error`). Testing `ok` tells TypeScript which: after
+ * `if (r.ok)`, `r.value` is there; after `if (!r.ok)`, `r.error` is.
+ * `created` / `removed` compare the edited mesh's ids before and after
+ * the whole undo step (the imprint included); a refusal created and
+ * removed nothing.
  * @internal
  */
-export interface VerbResult<T = undefined, C extends string = string> {
-    /** Whether the verb changed the model. */
-    readonly ok: boolean;
-    /** The verb's own answer (e.g. counts), when it committed. */
-    readonly value?: T;
-    /** Why the verb did not change the model, when `ok` is `false`. */
-    readonly error?: VerbError<C>;
-    /** What the verb has to say about what it did, in order. */
-    readonly notices: readonly VerbNotice[];
-    /** The ids the change made. */
-    readonly created: VerbEntityIds;
-    /** The ids the change removed. */
-    readonly removed: VerbEntityIds;
-    /** What became of each face the change cut, merged, made or removed. */
-    readonly became: VerbBecame;
-}
+export type VerbResult<T = undefined, C extends string = string> =
+    | {
+        /** The verb changed the model. */
+        readonly ok: true;
+        /** The verb's own answer (e.g. counts). */
+        readonly value: T;
+        /** Never set when the verb changed the model. */
+        readonly error?: undefined;
+        /** What the verb has to say about what it did, in order. */
+        readonly notices: readonly VerbNotice[];
+        /** The ids the change made. */
+        readonly created: VerbEntityIds;
+        /** The ids the change removed. */
+        readonly removed: VerbEntityIds;
+        /** What became of each face the change cut, merged, made or removed. */
+        readonly became: VerbBecame;
+    }
+    | {
+        /** The verb did not change the model. */
+        readonly ok: false;
+        /** Never set when the verb did not change the model. */
+        readonly value?: undefined;
+        /** Why the verb did not change the model. */
+        readonly error: VerbError<C>;
+        /** What the verb has to say about what it did, in order. */
+        readonly notices: readonly VerbNotice[];
+        /** The ids the change made. */
+        readonly created: VerbEntityIds;
+        /** The ids the change removed. */
+        readonly removed: VerbEntityIds;
+        /** What became of each face the change cut, merged, made or removed. */
+        readonly became: VerbBecame;
+    };
 
 /**
  * A verb's refusal of its operands, before anything runs.
@@ -359,7 +387,7 @@ export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opt
         case 'read-only':
             return errorOfSaid(say('read-only-context', { verb: name }), opts);
         case 'threw':
-            return errorOfThrow(refusal.error, opts);
+            return errorOfThrow(refusal.error, opts, name);
     }
 }
 
@@ -373,7 +401,8 @@ function thrownText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
+function errorOfThrow(error: unknown, opts: RenderOptions = {}, verbName = 'The step'): UnkindedError {
+    if (error instanceof WorkStopped) return errorOfStop(verbName, error, opts);
     if (error instanceof VerbOperandError) {
         const said = error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
         return {
@@ -393,6 +422,13 @@ function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
     // A failure no refusal names: the person reads the catalog's sentence,
     // and the internal text goes to `cause`, for bug reports.
     return { ...errorOfSaid(say('threw'), opts), cause: thrownText(error) };
+}
+
+/** The refusal of a verb its caller stopped. */
+function errorOfStop(verb: string, stop: WorkStopped, opts: RenderOptions): UnkindedError {
+    return stop.reason === 'canceled'
+        ? errorOfSaid(say('canceled', { verb }), opts)
+        : errorOfSaid(say('timed-out', { verb, seconds: (stop.timeLimit ?? 0) / 1000 }), opts);
 }
 
 /** A verb's own refusal: one it states itself, rather than a kernel throw it did not catch. */
@@ -499,6 +535,13 @@ export interface VerbRunOptions {
      * state there (the entity-id counter) no other code sees.
      */
     sandbox?: { enter(): void; exit(): void };
+    /**
+     * What stops the verb part-way (`WorkLimits.ts`): a signal, read
+     * before the step and at its checkpoints, and a time limit, counted
+     * from the start of the step. A stopped verb refuses `canceled` or
+     * `timed-out` and leaves the model as it was.
+     */
+    limits?: WorkLimits;
 }
 
 /**
@@ -515,7 +558,14 @@ export async function runVerb<T, C extends string = string, P = undefined>(
 ): Promise<VerbResult<T, C | GeneralRefusalCode>> {
     const notices: VerbNotice[] = [];
     const notify = (n: VerbNotice) => { notices.push(n); };
-    const fail = (error: UnkindedError, own = false): VerbResult<T, C | GeneralRefusalCode> => ({
+    const fail = (error: UnkindedError, own = false): VerbResult<T, C | GeneralRefusalCode> => {
+        // A stop that code inside the verb caught and answered with some
+        // other failure (a retry's refusal, a fallback's) is still why the
+        // verb did not finish.
+        const stop = workStopped();
+        return stop ? failed(errorOfStop(spec.name, stop, rendering(ctx)), false) : failed(error, own);
+    };
+    const failed = (error: UnkindedError, own: boolean): VerbResult<T, C | GeneralRefusalCode> => ({
         ok: false,
         error: declared(spec, error, own) as VerbError<C | GeneralRefusalCode>,
         notices,
@@ -540,7 +590,15 @@ export async function runVerb<T, C extends string = string, P = undefined>(
     // Everything from here runs synchronously under the subject model's own
     // tolerances, and the ones in force before come back after
     // (`ModelTolerances.ts`): two models edited in turn each keep theirs.
-    return withModelTolerances(spec.mesh, (): VerbResult<T, C | GeneralRefusalCode> => {
+    // The limits hold over the synchronous part, the step's own clock
+    // starting here (`WorkLimits.ts`); a signal fired while the chunks
+    // loaded stops the verb before anything runs.
+    return withModelTolerances(spec.mesh, () => withWorkLimits(run.limits, (): VerbResult<T, C | GeneralRefusalCode> => {
+        try {
+            checkWorkNow();
+        } catch (error) {
+            return fail(errorOfThrow(error, rendering(ctx)));
+        }
         if (run.checkOnly) {
             // A check may build on a scratch mesh (Offset's wall reading), and
             // keeps nothing: the ids it drew are put back, so asking leaves
@@ -554,7 +612,8 @@ export async function runVerb<T, C extends string = string, P = undefined>(
             } finally {
                 rewindEntityIds(mark);
             }
-            return { ok: true, notices, created: none(), removed: none(), became: becameNothing() };
+            // A check has no value: `canRun` reads only `ok` and `error`.
+            return { ok: true, value: undefined as T, notices, created: none(), removed: none(), became: becameNothing() };
         }
         run.sandbox?.enter();
         // The body index catches up with any write since the last edit, so it
@@ -581,7 +640,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
             release(before);
             run.sandbox?.exit();
         }
-    });
+    }));
 }
 
 /**
@@ -619,44 +678,53 @@ function runVerbBody<T, C extends string, P>(
     }
     // `outcome.imprint` replaces the spec's; a body may not imprint when
     // its spec does not, since the code would load after the commit.
-    const imprint = spec.imprint ? outcome.imprint ?? spec.imprint : undefined;
-    if (outcome.imprint && !spec.imprint) {
-        notify(imprintNotRun(spec.name, 'imprint.undeclared'));
-    }
+    const imprint = spec.imprint ? outcome.imprint ?? spec.imprint : outcome.imprint;
     const mesh = spec.mesh;
     const committed: Command | null = mesh ? stepOrNull(ctx.commandManager) : null;
     // Only a step this verb pushed: a body that commits nothing new leaves
     // the last one another edit's.
-    if (committed && committed !== previous) step.delta = deltaOf(committed);
+    const own = committed && committed !== previous ? committed : null;
+    if (own) step.delta = deltaOf(own);
     const done = (): VerbResult<T, C | GeneralRefusalCode> => {
         if (mesh) noteUncheckedCommit(mesh, notify);
         const changes = diff(before, mesh);
         const after = spec.notice?.(changes.created);
         if (after) notify(after);
-        return { ok: true, value: outcome.value, notices, ...changes, became: becameNothing() };
+        // A committed body gives its value (every verb's body does; typing
+        // `VerbBody` to say so is the follow-up that removes this cast).
+        return { ok: true, value: outcome.value as T, notices, ...changes, became: becameNothing() };
     };
-    if (!imprint || !mesh) return done();
+    if (!imprint || !mesh || !own) return done();
     // The step has committed: from here on nothing may load, and nothing
     // may throw out of the runner. The imprint is a step of its own,
-    // merged into the verb's undo entry only when it commits; when it
-    // cannot run, the verb's own (validated) step stands and the notice
-    // says the crossings were not cut.
-    const impl = commitImprintImplOrNull();
-    if (!impl) {
-        notify(imprintNotRun(spec.name, 'imprint.not-loaded'));
-        return done();
+    // merged into the verb's undo entry when it commits. The edit and its
+    // imprint are one step: when the imprint cannot run, or the check
+    // after it refuses it, the verb's own step is taken back and the verb
+    // refuses, the model as it was.
+    // A body that names an imprint its spec does not declare never loaded
+    // its code: that is a fault of the verb, and the step goes back.
+    const impl = spec.imprint ? commitImprintImplOrNull() : null;
+    const refusal = spec.imprint
+        ? imprintOrTakeBack(impl, ctx.commandManager, mesh, own, { ...imprint, name: spec.name }, {
+            notify,
+            formatDistance: ctx.formatDistance ?? ((n) => String(n)),
+        })
+        : undeclaredImprint(ctx, own, spec.name, notify);
+    if (!refusal) return done();
+    if (refusal.kind === 'threw') return fail(errorOfThrow(refusal.error, rendering(ctx)));
+    return fail({ ...errorOfRefusal(spec.name, refusal, rendering(ctx)), cause: 'imprint' });
+}
+
+/** A body's imprint its spec did not declare: the verb's step `own` goes back, as an imprint that could not run. */
+function undeclaredImprint(ctx: VerbHost, own: Command, name: string, notify: (n: VerbNotice) => void): CommandRefusal | null {
+    const cm = ctx.commandManager;
+    try {
+        if (cm.withdraw?.(own)) return { kind: 'threw', error: new Error(`${name} imprinted without declaring it`) };
+    } catch {
+        // It could not be undone: it stands, as the notice says.
     }
-    if (committed) {
-        try {
-            runCommitImprint(impl, ctx.commandManager, mesh, committed, { ...imprint, name: spec.name }, {
-                notify,
-                formatDistance: ctx.formatDistance ?? ((n) => String(n)),
-            });
-        } catch {
-            notify(imprintNotRun(spec.name, 'imprint.failed'));
-        }
-    }
-    return done();
+    notify({ level: 'error', code: 'imprint.failed', message: sentences(say('imprint.not-run', { verb: name })) });
+    return null;
 }
 
 /** The newest step, or `null` from an executor that cannot say. */
@@ -669,11 +737,6 @@ function deltaOf(command: Command): MeshDelta | null {
     return (command as { readonly resolvedDelta?: MeshDelta | null }).resolvedDelta ?? null;
 }
 
-/** The notice for an imprint that did not run; its code says why (`imprint.failed`, …). */
-function imprintNotRun(name: string, code: string): VerbNotice {
-    return { level: 'error', code, message: sentences(say('imprint.not-run', { verb: name })) };
-}
-
 /**
  * Run a verb whose whole change is one closure on one mesh, as one
  * {@link SnapshotCommand}. The closure may throw a typed kernel rejection;
@@ -682,15 +745,15 @@ function imprintNotRun(name: string, code: string): VerbNotice {
  */
 export function runMeshVerb<T, C extends string = string, P = undefined>(
     ctx: VerbHost,
-    spec: Omit<VerbSpec<T, C, P>, 'body' | 'mesh'> & { mesh: HalfEdgeMesh; mutate: (mesh: HalfEdgeMesh, checked: P) => T },
+    spec: Omit<VerbSpec<T, C, P>, 'body' | 'mesh'> & { mesh: HalfEdgeMesh; mutate: (mesh: HalfEdgeMesh, checked: P, notify: (n: VerbNotice) => void) => T },
     run: VerbRunOptions = {},
 ): Promise<VerbResult<T, C | GeneralRefusalCode>> {
     const { mutate, ...rest } = spec;
     return runVerb<T, C, P>(ctx, {
         ...rest,
-        body: (_notify, checked) => {
+        body: (notify, checked) => {
             let value: T | undefined;
-            const committed = ctx.commandManager.execute(new SnapshotCommand(spec.mesh, () => { value = mutate(spec.mesh, checked); }, spec.name));
+            const committed = ctx.commandManager.execute(new SnapshotCommand(spec.mesh, () => { value = mutate(spec.mesh, checked, notify); }, spec.name));
             return { committed, value };
         },
     }, run);

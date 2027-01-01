@@ -1,7 +1,7 @@
-import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
+import type { WorkerScope } from '@commonplace-technologies/kernel/internal';
 import { type StlFitReport as StlFitReportImpl, type StlReadOptions as StlReadOptionsImpl, type StlReadResult as StlReadResultImpl } from './stlRead';
 import { type StlWriteOptions as StlWriteOptionsImpl, type StlWriteResult as StlWriteResultImpl } from './stlWrite';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states
  * none; millimeters when left out), how far a corner may lie from the

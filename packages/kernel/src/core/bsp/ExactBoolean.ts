@@ -49,6 +49,7 @@
  * @see ADR-118
  * @internal
  */
+import { checkWork, rethrowStop } from '../WorkLimits';
 import { rehostOffDroppedPieces } from '../half-edge/BandFeatures';
 import { Vector3 } from '../math/linear';
 import { activeWeldTolerance } from '../half-edge/Cutter';
@@ -388,6 +389,7 @@ function prepare(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions): P
             pieceOfB,
         };
     } catch (e) {
+        rethrowStop(e);
         return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e));
     }
 }
@@ -422,6 +424,7 @@ function facesTurnedOver(mesh: HalfEdgeMesh): string | null {
     const vec = new Vector3();
     let area = 0;
     for (const f of mesh.faces.values()) {
+        checkWork();
         const m = computeFaceMoments(mesh, f, o);
         area += m[M_AREA];
         vec.x += m[M_VEC]; vec.y += m[M_VEC + 1]; vec.z += m[M_VEC + 2];
@@ -881,6 +884,7 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
             timings: { imprint: 0, classify: 0, sew: 0, heal: 0, validate: 0, ...timings },
         };
     } catch (e) {
+        rethrowStop(e);
         return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e), timings);
     }
 }
@@ -967,6 +971,7 @@ export function exactBooleanFromJSON(job: ExactBooleanJob): ExactBooleanJobResul
         if (r.kind === 'refused') return { kind: 'refused', stage: r.stage, reason: r.reason, message: r.message, timings: r.timings };
         return { kind: 'exact', mesh: meshToJSON(r.mesh), volume: r.volume, timings: r.timings };
     } catch (e) {
+        rethrowStop(e);
         return { kind: 'refused', stage: 'internal', reason: 'threw', message: e instanceof Error ? e.message : String(e), timings: {} };
     }
 }

@@ -5,11 +5,11 @@
  * the (angle, place along the generator) unwrapping the weld reads every
  * cylinder and cone piece by.
  */
-import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support';
+import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/internal';
 import type { Developable } from './paperSurface';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface RailFrame { a: V3; e1: V3; e2: V3; base: V3; cone: boolean; at: (t: number, g: number) => V3 }

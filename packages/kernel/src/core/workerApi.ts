@@ -2,7 +2,7 @@
  * The worker types of the reader packages' 0.1 surface: the STEP, IFC and
  * STL packages each export them, declared once here under the names they
  * give them. A kernel member, so the packages share one declaration
- * through the kernel's `./step-support` entry instead of each carrying it.
+ * through the kernel's `./internal` entry instead of each carrying it.
  */
 import type { ReadWorkerLike as ReadWorkerLikeImpl, ReadWorkers as ReadWorkersImpl, ReadWorkerScope as ReadWorkerScopeImpl } from './io/generated-import/readWorker';
 

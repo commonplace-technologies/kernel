@@ -3,10 +3,10 @@
  * their exact surfaces and curves, which were fitted or sampled (in this
  * write, or before it: `FaceSource.ts`), and which were left out.
  */
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
 import type { StepExportResult, StepExportSummary } from './StepExporter';
-import { writeEntry as entry } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { writeEntry as entry } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
 
 const NONE_SOURCED: StepExportResult['sourced'] = { fitted: 0, fittedGap: 0, faceted: 0, edges: 0 };
 

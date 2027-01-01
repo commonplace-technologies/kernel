@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { buildDefinitions } from '@commonplace-technologies/kernel/step-support';
-import type { ImportIR, Vec3 } from '@commonplace-technologies/kernel/step-support';
+import { buildDefinitions } from '@commonplace-technologies/kernel/internal';
+import type { ImportIR, Vec3 } from '@commonplace-technologies/kernel/internal';
 import { capCorner, closeOverLeftOutTriangles } from './leftOutTriangles';
 import { triangleSoupDefinition } from './triangleSoup';
 

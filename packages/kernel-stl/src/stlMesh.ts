@@ -15,10 +15,10 @@
  * @internal
  */
 import { cross, len, scale, sub, type V3 } from './stlMath';
-import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/step-support';
-import { STL_PRINTED_DIGITS, stlDigitsRoundoff, stlPrintedRoundoff, stlWeld } from '@commonplace-technologies/kernel/step-support';
-import { wedgePairs } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/internal';
+import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/internal';
+import { STL_PRINTED_DIGITS, stlDigitsRoundoff, stlPrintedRoundoff, stlWeld } from '@commonplace-technologies/kernel/internal';
+import { wedgePairs } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface StlMesh {

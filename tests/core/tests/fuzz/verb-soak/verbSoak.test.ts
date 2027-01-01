@@ -97,6 +97,8 @@ describe('verb fuzzer — Booleans, push and pull, revolve, sweep, loft', () => 
         { op: 'combine', kind: 'subtract', a: 0, b: 0 },
         { op: 'move', solid: 1, turn: 1, by: [8, 0, 0], scale: false },
         { op: 'move', solid: 1, turn: 0, by: [0, 0, 0], scale: true },
+        { op: 'mirror', solid: 0, axis: 3, by: [1, 0, 0], copy: false, gap: 0 },
+        { op: 'mirror', solid: 1, axis: 0, by: [0, 0, 0], copy: true, gap: 1 },
         { op: 'offset', mode: 'move', face: 2, steps: 1, reach: 0 },
         { op: 'offset', mode: 'inset', face: 0, steps: 1, reach: 1 },
         { op: 'fold', size: [4, 2, 0], crease: 1, degrees: 90 },
@@ -110,7 +112,7 @@ describe('verb fuzzer — Booleans, push and pull, revolve, sweep, loft', () => 
         const { failure, outcomes } = await runVerbSequence(EVERY_MESH_VERB, OPTS);
         expect(failure && describeFailure(failure)).toBeNull();
         if (process.env.FUZZ_PRINT_TELEMETRY) console.log([...outcomes].sort().map(([k, v]) => `  ${v}\t${k}`).join('\n'));
-        for (const op of ['combine', 'move', 'offset', 'imprint', 'skin', 'fold', 'revolve', 'sweep', 'loft']) expect(outcomes.get(`${op}/ok`) ?? 0, op).toBeGreaterThan(0);
+        for (const op of ['combine', 'move', 'mirror', 'offset', 'imprint', 'skin', 'fold', 'revolve', 'sweep', 'loft']) expect(outcomes.get(`${op}/ok`) ?? 0, op).toBeGreaterThan(0);
         expect(outcomes.get('move/not-rigid')).toBe(1);
     }, 120_000);
 });

@@ -21,15 +21,15 @@
  * the ends flat. A profile with curved edges is refused.
  */
 
-import type { ImportShell } from '@commonplace-technologies/kernel/step-support';
-import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
+import type { ImportShell } from '@commonplace-technologies/kernel/internal';
+import type { StepEntity } from '@commonplace-technologies/kernel/internal';
 import { IfcAlignmentCurves, type AlignmentFrame } from './ifcAlignmentCurve';
 import { apply, cross, det3, dot, IfcUnsupported, listOf, mul, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, P2 } from './ifcProfile';
 import { railShells } from './ifcSectioned';
-import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /**
  * Whether `e` (an area sweep) runs along a curve read as an alignment

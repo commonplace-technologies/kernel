@@ -19,7 +19,7 @@
 //                   the kernel declares for itself (packages/kernel/src/kernel/host-globals.d.ts)
 //                   count as resolved.
 //   internalImports names the packages beside the kernel import from its
-//                   `./step-support` entry that the entry does not carry, and
+//                   `./internal` entry that the entry does not carry, and
 //                   imports they make of a kernel file by its path (plan 132
 //                   W6): each would need the kernel's files, not its entries.
 //   heldTests       tests beside the members that cannot run with the members
@@ -309,7 +309,7 @@ if (verbose) {
     }
     console.log(`\nnames only the DOM supplies: ${numbers.domGlobals} (file, name) pairs`);
     for (const [k, n] of [...dom].sort()) console.log(`  ${k.replace(/^packages\/kernel\/src\/core\//, '')}${n > 1 ? ` ×${n}` : ''}`);
-    console.log(`\nkernel names the packages beside it import past ./step-support: ${numbers.internalImports}`);
+    console.log(`\nkernel names the packages beside it import past ./internal: ${numbers.internalImports}`);
     for (const f of internal) console.log(`  ${f.replace(/^packages\/kernel\/src\/core\//, '')}`);
     console.log(`\ntests beside members that cannot run with the members alone: ${numbers.heldTests} of ${candidates.size}`);
     for (const [test, why] of [...blocked].sort()) console.log(`  ${test}: ${why}`);

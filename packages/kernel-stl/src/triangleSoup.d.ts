@@ -1,4 +1,4 @@
-import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/internal';
 /**
  * The definition `id` of the triangles `indices` (three per triangle)
  * over the points `at(i)`; null when every triangle is degenerate.

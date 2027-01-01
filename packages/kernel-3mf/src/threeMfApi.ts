@@ -4,7 +4,7 @@
  * files for 3D printing. The bodies are the kernel package's models,
  * placed.
  */
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
 import {
     write3mfBodies,
     type ThreeMfWriteOptions as ThreeMfWriteOptionsImpl,

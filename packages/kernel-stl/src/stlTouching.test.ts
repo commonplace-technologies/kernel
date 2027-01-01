@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { meshOf } from '@commonplace-technologies/kernel/step-support';
+import { meshOf } from '@commonplace-technologies/kernel/internal';
 import { readStl } from './stlApi';
 import { indexStl } from './stlMesh';
 

@@ -154,6 +154,8 @@ export interface VerbOperandIds {
     readonly faces: ReadonlySet<string>;
     readonly halfEdges: ReadonlySet<string>;
     readonly original?: ReadonlyMap<string, string>;
+    /** The entities came from the model itself (a mirrored copy): `from` names them, and no line has `fromOther`. */
+    readonly sameModel?: true;
 }
 
 /**
@@ -237,8 +239,8 @@ export function readBecame(
     }
     return {
         faces: linesOf(log, (id) => mesh.faces.has(id), created.faces, removed.faces, operands?.faces, operands?.original, reshapedFaces, operands !== null)
-            .map(({ id, kind, from, fromOther }): FaceBecame => (fromOther ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
-        halfEdges: halfEdges.map(({ id, kind, from, fromOther }) => (fromOther ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from })),
+            .map(({ id, kind, from, fromOther }): FaceBecame => (fromOther && !operands?.sameModel ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
+        halfEdges: halfEdges.map(({ id, kind, from, fromOther }) => (fromOther && !operands?.sameModel ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from })),
     };
 }
 
@@ -390,12 +392,22 @@ export function readBodyLines(changes: BodyChanges | null, faces: readonly FaceB
     if (!changes) return [];
     const after = changes.after.map(({ id, from }) => ({ id, from: new Set(from) }));
     const byId = new Map(after.map((a) => [a.id, a]));
+    // A body made wholly new can be the image of one that stays (a mirrored
+    // copy): its faces are `made` from faces still in the model.
+    const imageOf = new Map<string, Set<string>>();
     for (const line of faces) {
         const a = byId.get(changes.bodyOfFace(line.face) ?? '');
         if (!a) continue;
         for (const f of line.from) {
+            // A tool's face (another solid's, or a cutter body's) does not
+            // join its body to the one it cut.
+            if (line.fromOther?.includes(f)) continue;
             const b = changes.removedFaces.get(f);
             if (b !== undefined) a.from.add(b);
+            else if (line.kind === 'made') {
+                const source = changes.bodyOfFace(f);
+                if (source !== null && source !== a.id) imageOf.set(a.id, (imageOf.get(a.id) ?? new Set()).add(source));
+            }
         }
     }
     const pieces = new Map<string, number>();
@@ -404,7 +416,7 @@ export function readBodyLines(changes: BodyChanges | null, faces: readonly FaceB
     for (const a of [...after].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))) {
         const from = [...a.from].sort();
         if (from.length === 0) {
-            lines.push({ body: a.id, kind: 'made', from: [] });
+            lines.push({ body: a.id, kind: 'made', from: [...(imageOf.get(a.id) ?? [])].sort() });
         } else if (from.length > 1) {
             lines.push({ body: a.id, kind: 'merged', from: a.from.has(a.id) ? [a.id, ...from.filter((b) => b !== a.id)] : from });
         } else {

@@ -43,8 +43,9 @@ export type {
     SurfaceDef,
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
-export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
-export type { MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
+export { History } from '../core/historyApi';
+export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION, MODEL_DOCUMENT_FORMAT, MODEL_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
+export type { LoadOptions, LoadRefusal, MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances, ModelDocument } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,
@@ -54,6 +55,7 @@ export type {
     TessellationFrame,
 } from '../core/half-edge/KernelTessellation';
 export type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
+export type { Matrix4Like, Vector3Like } from '../core/math/linear/likeTypes';
 export {
     MeshHistory,
     ToleranceContext,
@@ -92,6 +94,8 @@ export {
     unite,
     validate,
 } from '../core/kernelApi';
+export { serveVerbs } from '../core/serveVerbs';
+export type { WorkerLike, WorkerScope, Workers } from '../core/workerApi';
 export type {
     Command,
     CommandExecutor,
@@ -161,6 +165,8 @@ export type {
     MergeValue,
     MoveParams,
     InsertParams,
+    MirrorParams,
+    MirrorValue,
     OffsetParams,
     OffsetValue,
     PatchBicubicParams,
@@ -182,12 +188,15 @@ export type {
 } from '../core/verbTypes';
 export { foldMechanism } from '../core/foldApi';
 export type { FoldClosureLoop, FoldMechanism, FoldMechanismCrease, FoldMechanismOptions } from '../core/foldApi';
+export { section } from '../core/sectionApi';
+export type { Section, SectionFrame, SectionLoop, SectionOptions, SectionPiece, SectionPlane, SectionRegion, SectionStrip, SectionTrace } from '../core/sectionApi';
 export { paperPagesPdf, viewDrawing, viewStyles } from '../core/viewApi';
 // Earlier spellings of the paper writers, deprecated (scripts/kernel/deprecations.json).
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';
 export { canRun, refusalCodes } from '../core/kernelCanRun';
 export { annotate } from '../core/kernelAnnotate';
 export { insert } from '../core/kernelInsert';
+export { mirror } from '../core/kernelMirror';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
 export type { DryRunResult, DryRunValue, Verb, VerbOptions } from '../core/kernelDryRun';
 export type { EraseParams, EraseValue } from '../core/verbs/eraseEntitiesVerb';
@@ -212,6 +221,7 @@ export type { ViewPens, ViewWobble } from '../core/analysis/ViewStyles';
 export type { MeshHistoryEditGuard } from '../core/commands/MeshHistory';
 export type { SheetSide } from '../core/folding/BendAllowance';
 export type { GlobalFlatFold } from '../core/folding/FoldChecks';
+export type { CreaseKind } from '../core/folding/CreaseMark';
 export type { FoldSheetRefusal } from '../core/folding/FoldSheet';
 export type { FoldDriveOutcome } from '../core/folding/RigidFoldSolver';
 export type { MinFoldRadius, PlainSheetMaterial } from '../core/folding/SheetPlate';

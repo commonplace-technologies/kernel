@@ -1,6 +1,6 @@
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
 /** @internal */
 export interface StlWriteOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */

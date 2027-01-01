@@ -102,7 +102,7 @@ const sheet = await develop(panel, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
-if (!sheet.ok || !sheet.value) throw new Error(`${sheet.error?.code}: ${sheet.error?.message}`);
+if (!sheet.ok) throw new Error(`${sheet.error.code}: ${sheet.error.message}`);
 
 // Give it a thickness: the far side is the sheet's exact offset.
 await offset(panel, { mode: 'push', faceIds: [sheet.value.faceId], distance: 0.05 });
@@ -133,19 +133,19 @@ panel above and every face of the result still lays flat exactly
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
 | Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back) |
-| History | `undo`, `redo`; `MeshHistory` to keep more or fewer steps |
+| History | `undo`, `redo`; `History` to keep more or fewer steps |
 | Queries | `query` (faces, edges, vertices and bodies by id, surface and curve evaluation, neighbors, picking, mass properties), `validate` |
 | Display | `tessellate` |
 | Tolerance | `toleranceContext`, `ToleranceContext`, `KERNEL_TOLERANCES`, `toleranceSettings`, `configureTolerances`, `scaleFor`, `contextLinearTolerance` |
 | Loading | `loadKernel`; on `./core`, a loader per capability (`loadEditLane`, `loadCurveEvaluator`, `loadImprint`, …) |
-| Save and load | `saveModel`, `loadModel`, `MESH_FORMAT_VERSION` |
+| Save and load | `saveModel`, `loadModel`, `MODEL_FORMAT_VERSION` |
 
 `loadKernel()` loads every part of the kernel that otherwise loads on first
 use (solvers, evaluators, the exact Boolean, validator rules); await it once
 before the first edit, and nothing after it waits for a load. Coordinates are Z-up and unitless; the STEP
 package reads and writes meters.
 
-Every point the kernel holds is its own `Vector3`. The signatures name the structural `Vec3Like` (`{ x, y, z }`), so you can pass plain objects or three.js vectors, the points you get back are typed as `Vec3Like`, and `move` takes any `{ elements }` in `Matrix4` order (the kernel's `Matrix4`, three's, or a plain object).
+Every point the kernel holds is its own `Vector3`. The signatures name the structural `Vector3Like` (`{ x, y, z }`), so you can pass plain objects or three.js vectors, the points you get back are typed as `Vector3Like`, and `move` takes any `{ elements }` in `Matrix4` order (the kernel's `Matrix4`, three's, or a plain object).
 
 A `Model` is a handle: make one with `new Model()`, copy it with
 `clone()`, read it with `query(model)`, change it with the verbs, take a

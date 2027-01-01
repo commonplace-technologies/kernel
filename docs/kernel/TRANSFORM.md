@@ -30,7 +30,7 @@ done.ok;      // true
 done.removed; // the ids the step removed: drop them from the selection
 ```
 
-`matrix` is any `Mat4Like` (the kernel's `Matrix4`, a three.js one, or `{ elements }` with
+`matrix` is any `Matrix4Like` (the kernel's `Matrix4`, a three.js one, or `{ elements }` with
 16 numbers in column-major order): a translation, a rotation, a scale (uniform or not), or a product
 of them, with a positive determinant. An edge id moves both its ends; a face
 id moves every corner of the face, its holes' too.

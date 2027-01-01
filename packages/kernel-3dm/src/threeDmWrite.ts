@@ -14,21 +14,21 @@
  * @internal
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- rhino3dm's runtime objects */
-import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
-import { BrepGeometry, type SurfaceGeom } from '@commonplace-technologies/kernel/step-support';
-import { transformNurbs, reverseNurbs, evalNurbs, fitCurve, type Nurbs } from '@commonplace-technologies/kernel/step-support';
-import { halfEdgesOfEdge } from '@commonplace-technologies/kernel/step-support';
-import type { Face, FaceSource, HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
-import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
-import { placedMesh } from '@commonplace-technologies/kernel/step-support';
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
-import { APPROXIMATION_REL, PARAM_RESOLUTION, RESOLUTION_REL, RHINO_WRITE_CLOSED_NET_REL, RHINO_WRITE_POLE_SPEED_SQ, RHINO_WRITE_STALLED_STEP_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
-import { writeEntry as entry } from '@commonplace-technologies/kernel/step-support';
-import { say, sentences } from '@commonplace-technologies/kernel/step-support';
-import { STEP_EXPORT_TOLERANCE_REL, STEP_EXPORT_TOLERANCE_FLOOR } from '@commonplace-technologies/kernel/step-support';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/internal';
+import { BrepGeometry, type SurfaceGeom } from '@commonplace-technologies/kernel/internal';
+import { transformNurbs, reverseNurbs, evalNurbs, fitCurve, type Nurbs } from '@commonplace-technologies/kernel/internal';
+import { halfEdgesOfEdge } from '@commonplace-technologies/kernel/internal';
+import type { Face, FaceSource, HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/internal';
+import type { LengthUnit } from '@commonplace-technologies/kernel/internal';
+import type { PlacedModel } from '@commonplace-technologies/kernel/internal';
+import { placedMesh } from '@commonplace-technologies/kernel/internal';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/internal';
+import { APPROXIMATION_REL, PARAM_RESOLUTION, RESOLUTION_REL, RHINO_WRITE_CLOSED_NET_REL, RHINO_WRITE_POLE_SPEED_SQ, RHINO_WRITE_STALLED_STEP_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/internal';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/internal';
+import { writeEntry as entry } from '@commonplace-technologies/kernel/internal';
+import { say, sentences } from '@commonplace-technologies/kernel/internal';
+import { STEP_EXPORT_TOLERANCE_REL, STEP_EXPORT_TOLERANCE_FLOOR } from '@commonplace-technologies/kernel/internal';
 import { loadRhino3dm } from './rhino3dmLoad';
 
 /** @internal */

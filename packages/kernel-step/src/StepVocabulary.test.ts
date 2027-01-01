@@ -18,8 +18,8 @@
  */
 import { rowSheet } from '../../kernel/src/core/half-edge/RowEdge.testutil';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
-import { HalfEdgeMesh, type Face, type HalfEdge } from '@commonplace-technologies/kernel/step-support';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/internal';
+import { HalfEdgeMesh, type Face, type HalfEdge } from '@commonplace-technologies/kernel/internal';
 import type { FaceSurfaceKind, RuledChainFaceSurface, TangentDevelopableFaceSurface, TrimmedPatchFaceSurface } from '../../kernel/src/core/half-edge/FaceSurface';
 import { buildGeneralBump } from '../../kernel/src/core/half-edge/TrimmedGeneralNurbsFace.testutil';
 import { applyRuledChains, chainPoint, planRuledChain, ruledChainRails } from '../../kernel/src/core/half-edge/RuledChain';
@@ -40,7 +40,7 @@ import { loadFaceIntersectionSolver } from '../../kernel/src/core/math/FaceInter
 import { gridDomain, gridPoint, type GridSurfaceValue } from '../../kernel/src/core/math/GridSurface';
 import { railPairPoint, type RailCurveValue, type RailPairValue } from '../../kernel/src/core/math/RailPairEval';
 import type { NurbsCurveCubic } from '../../kernel/src/core/math/NurbsMath';
-import { readStepFile, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/internal';
 import { exportPlacements, type StepExportResult } from './StepExporter';
 import { BrepGeometry } from '../../kernel/src/core/io/brep/BrepGeometry';
 

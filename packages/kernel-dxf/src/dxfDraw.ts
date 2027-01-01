@@ -10,18 +10,18 @@
  * left out.
  * @internal
  */
-import type { MeshVerbContext } from '@commonplace-technologies/kernel/step-support';
-import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
-import { drawCircle, drawEllipse } from '@commonplace-technologies/kernel/step-support';
-import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
-import { drawCurve } from '@commonplace-technologies/kernel/step-support';
-import { hypot2 } from '@commonplace-technologies/kernel/step-support';
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import type { MeshVerbContext } from '@commonplace-technologies/kernel/internal';
+import { drawPolyline } from '@commonplace-technologies/kernel/internal';
+import { drawCircle, drawEllipse } from '@commonplace-technologies/kernel/internal';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/internal';
+import { drawCurve } from '@commonplace-technologies/kernel/internal';
+import { hypot2 } from '@commonplace-technologies/kernel/internal';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/internal';
 import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
-import type { Writable } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_LENGTH_UNIT } from '@commonplace-technologies/kernel/step-support';
-import { libm } from '@commonplace-technologies/kernel/step-support';
+import type { Writable } from '@commonplace-technologies/kernel/internal';
+import { METERS_PER_LENGTH_UNIT } from '@commonplace-technologies/kernel/internal';
+import { libm } from '@commonplace-technologies/kernel/internal';
 
 /** Meters per drawing unit. */
 const METERS_PER: Readonly<Record<Exclude<DxfUnits, 'unitless'>, number>> = METERS_PER_LENGTH_UNIT;

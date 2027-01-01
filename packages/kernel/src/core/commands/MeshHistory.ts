@@ -3,6 +3,7 @@
  * context over it. Nothing in the app loads this file.
  * @internal
  */
+import { checkWorkNow, withoutWorkLimits } from '../WorkLimits';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { takeCarried } from '../half-edge/CreationTags';
 import type { MeshVerbContext } from '../verbs/VerbCore';
@@ -88,6 +89,12 @@ export class MeshHistory implements CommandExecutor {
     private undoStack: Command[] = [];
     private redoStack: Command[] = [];
     private refusal: CommandRefusal | null = null;
+    /**
+     * The redo steps the last {@link execute} that found any cleared, and
+     * the undo depth it ran at: {@link withdraw} puts them back when it
+     * takes that step back. Undo and redo forget it.
+     */
+    private cleared: { readonly depth: number; readonly redo: Command[] } | null = null;
     /** What became of the model's ids in each step a verb committed. */
     private readonly stepBecame = new WeakMap<Command, VerbBecame>();
     /** The public verbs' edits in each step, when a verb ran it. */
@@ -117,16 +124,19 @@ export class MeshHistory implements CommandExecutor {
                 // Refused as the app's history refuses it, and put back; the
                 // refusal is not reported (a dry run's answer is the report).
                 this.refusal = { kind: 'read-only' };
-                command.undo();
+                withoutWorkLimits(() => command.undo());
                 syncCurvedEdgeIndex(command.validationTarget);
                 return false;
             }
             finishMeshStep(command, captures);
+            // A verb stopped while the step ran (or past its time limit by
+            // the step's end) does not commit: the throw puts it back.
+            checkWorkNow();
             const refusal = gateMeshStep(command, captures);
             if (refusal) {
                 this.refusal = { kind: 'postcondition', refusal };
                 try {
-                    if (!refusal.confirmFresh) command.undo();
+                    if (!refusal.confirmFresh) withoutWorkLimits(() => command.undo());
                     syncCurvedEdgeIndex(command.validationTarget);
                 } finally {
                     // The gate's channel, after the rollback, as the app's history
@@ -135,9 +145,12 @@ export class MeshHistory implements CommandExecutor {
                 }
                 return false;
             }
+            // The check after the step counts too: past the limit, nothing commits.
+            checkWorkNow();
         } catch (e) {
             // A command that threw part-way is put back, as far as it can be.
-            try { command.undo(); } catch { /* nothing more to restore */ }
+            // Put back with no limits in force: a stop must not stop its own rollback.
+            try { withoutWorkLimits(() => command.undo()); } catch { /* nothing more to restore */ }
             this.refusal = { kind: 'threw', error: e instanceof Error ? e : new Error(String(e)) };
             return false;
         }
@@ -151,11 +164,34 @@ export class MeshHistory implements CommandExecutor {
                 record.droppedEdits = null;
             }
         }
+        if (this.redoStack.length > 0) this.cleared = { depth: this.undoStack.length, redo: this.redoStack };
         this.undoStack.push(command);
         this.redoStack = [];
         this.settle();
         if (this.undoStack.length > this.maxStackSize) this.dropOldest();
         this.devChecks(command, 'execute');
+        return true;
+    }
+
+    /**
+     * Take back `command`, the newest step, as though it had never run: it
+     * is undone and kept on neither stack, and the redo steps its commit
+     * cleared come back. `false`, changing nothing, when `command` is not
+     * the newest step. A step the history dropped to stay within
+     * {@link maxStackSize} when `command` ran is not restored.
+     * @internal
+     */
+    withdraw(command: Command): boolean {
+        if (this.lastStep() !== command) return false;
+        // All or nothing (`MeshCommands.ts`): a throw leaves the model and the step where they were.
+        // No limits in force: a verb stopped in its imprint takes its step back here.
+        withoutWorkLimits(() => command.undo());
+        this.undoStack.pop();
+        const cleared = this.cleared;
+        this.cleared = null;
+        if (cleared && cleared.depth === this.undoStack.length && this.redoStack.length === 0) this.redoStack = cleared.redo;
+        this.settle();
+        this.reanchor(command, 'undo');
         return true;
     }
 
@@ -350,6 +386,7 @@ export class MeshHistory implements CommandExecutor {
     undo(): boolean {
         const command = this.undoStack.pop();
         if (!command) return false;
+        this.cleared = null;
         try {
             command.undo();
         } catch (e) {
@@ -367,6 +404,7 @@ export class MeshHistory implements CommandExecutor {
     redo(): boolean {
         const command = this.redoStack.pop();
         if (!command) return false;
+        this.cleared = null;
         try {
             command.execute();
         } catch (e) {

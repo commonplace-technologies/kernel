@@ -11,6 +11,15 @@ import type { MessageCatalog } from '../say';
  * @internal
  */
 export const BOOLEANS_EN = {
+    // A Boolean's warning when the other model was made to coarser
+    // tolerances than the edited one (John, 2026-12-31: the edited model
+    // governs; warn when the incoming model is coarser).
+    'other-coarser': {
+        message: '.input {$why :string} .match $why flatness {{The other model lets a face lie {$theirs :distance} off flat; this model allows {$ours :distance}. The result follows this model.}} * {{The other model joins points {$theirs :distance} apart; this model joins them only within {$ours :distance}. The result follows this model.}}',
+        detail: 'A gap or step in the other model smaller than its tolerance may come through as a gap or step.',
+        note: 'why: weld (points joined) or flatness (faces flat). theirs: the other model\'s tolerance; ours: the edited model\'s, both at the other model\'s size.',
+        params: { why: 'text', theirs: 'distance', ours: 'distance' },
+    },
     // Why a face was left uncut by an imprint (IMPRINT_SKIP_MESSAGES).
     'face-not-in-mesh': { message: 'That face is not part of this model any more.' },
     'face-kind-unsupported': {
@@ -131,6 +140,31 @@ export const BOOLEANS_EN = {
         detail: 'Try a shorter distance.',
     },
     'push.wall-on-wall': { message: 'That push would lay a wall on the wall beside it.', detail: 'Try a shorter distance.' },
+    // A Boolean on chosen bodies (`bodyIds`, `cutterBodyIds`).
+    'unknown-body': {
+        message: 'There is no body {$id} in the model.',
+        params: { id: 'id' },
+    },
+    'same-operand#bodies': {
+        message: 'A body cannot be both cut and the cutter.',
+    },
+    'invalid-operands#no-tool': {
+        message: 'A Boolean needs another model, cutter bodies or bodies to join.',
+        detail: 'Give `other`, `cutterBodyIds` or `bodyIds`.',
+    },
+    'invalid-operands#two-tools': {
+        message: 'Give the cutter as another model or as bodies of this one, not both.',
+    },
+    'invalid-operands#keep-cutter': {
+        message: '`keepCutter` keeps cutter bodies, and none were named.',
+        detail: 'Name them in `cutterBodyIds`, or leave `keepCutter` out.',
+    },
+    'invalid-operands#no-subject': {
+        message: 'There is no body here for the Boolean to change.',
+    },
+    'invalid-operands#one-body': {
+        message: 'Name at least two bodies to join or meet, or another model to combine them with.',
+    },
     // Drawing on a plane refused (ArrangementRejection).
     'arrangement.damaged-input': { message: 'The geometry on this plane is damaged, so this was not drawn.' },
     'arrangement.internal': { message: 'The faces this makes could not be worked out, so it was not drawn.' },

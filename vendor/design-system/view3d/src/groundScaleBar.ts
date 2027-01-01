@@ -204,9 +204,10 @@ export function applyLayout(slot: BarSlot, layout: GroundScaleBarLayout): void {
     const angle = layout.axis === 'x'
         ? (layout.sign > 0 ? 0 : Math.PI)
         : (layout.sign > 0 ? Math.PI / 2 : -Math.PI / 2);
+    const away = layout.anchor.y < 0 ? -1 : 1;
     slot.group.position.set(layout.anchor.x, layout.anchor.y, 0);
     slot.group.rotation.set(0, 0, angle);
-    slot.group.scale.set(layout.worldLength, layout.worldLength, 1);
+    slot.group.scale.set(layout.worldLength, layout.worldLength * away, 1);
     const place = groundScaleBarLabelPlacement(layout);
     const font = groundScaleBarLabelFont();
     const texts = fitLabels(groundScaleBarLabelTexts(layout), layout, font);
@@ -223,6 +224,6 @@ export function applyLayout(slot: BarSlot, layout: GroundScaleBarLayout): void {
         if (!tick)
             return;
         mesh.position.set(tick.fraction, place.y, 0);
-        mesh.scale.set(place.width, place.height, 1);
+        mesh.scale.set(place.width, place.height * away, 1);
     });
 }

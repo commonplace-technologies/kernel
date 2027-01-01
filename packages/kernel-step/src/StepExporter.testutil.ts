@@ -5,7 +5,7 @@
  * reads either structurally (`StepDocument`).
  */
 import { Matrix4, Quaternion, Vector3 } from '../../kernel/src/core/math/linear';
-import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { newEntityId } from '../../kernel/src/core/half-edge/EntityId';
 import type { StepContext, StepDocument, StepInstance } from './StepExporter';
 

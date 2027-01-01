@@ -6,9 +6,9 @@
  * write fins and shared walls both sides; 92064 is written three times.
  */
 import { describe, it, expect } from 'vitest';
-import type { Vec3 } from '@commonplace-technologies/kernel/step-support';
+import type { Vec3 } from '@commonplace-technologies/kernel/internal';
 import { repeatedTriangles, triangleSoupDefinition } from './triangleSoup';
-import { buildDefinitions } from '@commonplace-technologies/kernel/step-support';
+import { buildDefinitions } from '@commonplace-technologies/kernel/internal';
 import { computeSignedVolume, validateMesh } from '../../kernel/src/core/half-edge/MeshValidator';
 
 /** A soup of triangles, each by its three corners. */
