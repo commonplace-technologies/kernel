@@ -7,6 +7,7 @@ import { draw, offset } from '../../../../../packages/kernel/src/kernel';
 import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { setMeshPostconditionGate } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
+import { RESOLUTION_REL } from '../../../../../packages/kernel/src/core/math/tolerances/basis';
 import { pushBefore, pushBreaks } from './stepIntent';
 
 type P3 = [number, number, number];
@@ -24,7 +25,7 @@ async function box(at: P3, size: P3): Promise<HalfEdgeMesh> {
 
 /** The face whose vertices all have coordinate `axis` at `value`. */
 function faceAt(m: HalfEdgeMesh, axis: number, value: number): Face {
-    for (const f of m.faces.values()) if (m.getFaceVertices(f).every((v) => Math.abs(v.position.getComponent(axis) - value) < 1e-9)) return f;
+    for (const f of m.faces.values()) if (m.getFaceVertices(f).every((v) => Math.abs(v.position.getComponent(axis) - value) < RESOLUTION_REL)) return f;
     throw new Error('no such face');
 }
 

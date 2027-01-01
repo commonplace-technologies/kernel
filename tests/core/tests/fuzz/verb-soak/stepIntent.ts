@@ -19,7 +19,7 @@
 import type { Face, HalfEdgeMesh } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { findSolidShells } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
 import { computeFaceSurfaceArea } from '../../../../../packages/kernel/src/core/half-edge/FaceArea';
-import { APPROXIMATION_REL } from '../../../../../packages/kernel/src/core/math/tolerances/basis';
+import { APPROXIMATION_REL, RESOLUTION_REL, UNIT_ZERO } from '../../../../../packages/kernel/src/core/math/tolerances/basis';
 import { closedSoup, faceSoup, kernelVolume, membershipBreaks, nearSurface, windingNumber, type Soup } from './secondJudge';
 
 type P3 = [number, number, number];
@@ -92,7 +92,7 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
     for (let i = 0; i < count; i++) {
         const [a, b, c] = tri(cap, i);
         const m = cross(sub(b, a), sub(c, a)), l = len(m);
-        if (l > 1e-12 * area2 && dot(m, n) / l < 1 - 1e-9) return null;
+        if (l > UNIT_ZERO * area2 && dot(m, n) / l < 1 - RESOLUTION_REL) return null;
     }
     // Every neighbor square to the face: each of its triangles' normals lies across the face's.
     const neighbors = new Set<string>();
@@ -101,10 +101,11 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
     for (let i = 0; i < walls.length / 9; i++) {
         const [a, b, c] = tri(walls, i);
         const m = cross(sub(b, a), sub(c, a)), l = len(m);
-        if (l > 1e-12 * area2 && Math.abs(dot(m, n)) / l > 1e-9) return null;
+        if (l > UNIT_ZERO * area2 && Math.abs(dot(m, n)) / l > RESOLUTION_REL) return null;
     }
     // The prism: the face, the face moved, and a wall on each boundary edge (an edge one triangle of the face uses).
-    const key = (p: readonly number[]) => p.map((v) => v.toPrecision(12)).join(',');
+    // The face's triangles share their corners exactly (one position table), so exact coordinates name a corner.
+    const key = (p: readonly number[]) => p.join(',');
     const uses = new Map<string, { from: P3; to: P3; n: number }>();
     for (let i = 0; i < count; i++) {
         const t = tri(cap, i);
