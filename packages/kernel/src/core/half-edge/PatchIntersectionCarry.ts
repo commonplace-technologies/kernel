@@ -60,14 +60,15 @@ export function isCarriedCurve(c: EdgeCurve): c is CarriedCurve {
 }
 
 /**
- * Give `copy`, the copy of corner `v`, the tolerance of `v` where a carried
- * curve among `edges` ends at `v`: the copy of the curve ends as far off
- * the copy as the curve does off `v` (ADR-126 D8).
+ * Give `copy`, the copy of corner `v`, the tolerance of `v` where a curve
+ * among `edges` ends at `v`, a carried one or an arc a Boolean cut short of
+ * its corner: the copy of the curve ends as far off the copy as the curve
+ * does off `v` (ADR-126 D8).
  * @internal
  */
 export function keepCornerBand(v: Vertex, copy: Vertex, edges: readonly HalfEdge[]): void {
     const band = vertexTolerance(v);
-    if (band > 0 && edges.some((h) => isCarriedCurve(h.curve) && (h.vertex === v || h.twin?.vertex === v))) copy.tol = Math.max(copy.tol ?? 0, band);
+    if (band > 0 && edges.some((h) => h.curve.type !== 'line' && (h.vertex === v || h.twin?.vertex === v))) copy.tol = Math.max(copy.tol ?? 0, band);
 }
 
 /**
