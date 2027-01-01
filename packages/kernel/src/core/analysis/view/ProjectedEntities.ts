@@ -136,6 +136,11 @@ export interface ProjectedEntity {
      * exact form ({@link ProjectedConic}); `points` sample it.
      */
     conic?: ProjectedConic;
+    /**
+     * An edge's or silhouette's run in world space, the points
+     * {@link points} project, when the projection was asked to keep them.
+     */
+    world?: Vector3[];
 }
 
 /**
@@ -218,6 +223,8 @@ export interface PolylineRun {
  * @param chord - The chord each edge is sampled at: the drawing's sheet
  *   chord, or by default each curve's
  *   own render deviation.
+ * @param keepWorld - Keep each edge and silhouette run's world points
+ *   on its record (`world`).
  * @returns The substrate records, deterministic order (edges, vertices,
  *   traces — each in mesh iteration order).
  * @internal
@@ -228,6 +235,7 @@ export function projectMeshesToPlane(
     cut: CutConvention,
     visibility: VisibilityTester | null = null,
     chord: ChordDeviation = OWN_SIZE_DEVIATION,
+    keepWorld = false,
 ): ProjectedEntity[] {
     const O = new Vector3(...frame.O);
     const u = new Vector3(...frame.u);
@@ -318,6 +326,7 @@ export function projectMeshesToPlane(
                 cutClass: run.cls,
                 exact,
                 points: run.points.map(toPlaneLocal),
+                ...(keepWorld ? { world: run.points } : {}),
             });
         });
     };

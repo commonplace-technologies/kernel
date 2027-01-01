@@ -8,6 +8,7 @@
 import * as fc from 'fast-check';
 import type { VerbStep } from './VerbFuzzer';
 import { JITTER } from './VerbFuzzer';
+import { arbMoreStep, arbSessionStep } from './moreSteps';
 
 const cell = fc.integer({ min: 0, max: 6 });
 const at = fc.tuple(cell, cell, cell);
@@ -101,14 +102,40 @@ const arbVerbStep: fc.Arbitrary<VerbStep> = fc.oneof(
 );
 
 /**
+ * A step of any verb: {@link arbVerbStep}, or about one time in six a verb
+ * `moreSteps.ts` runs (added after the testing audit of 1 January 2027).
+ */
+const arbAnyVerbStep: fc.Arbitrary<VerbStep> = fc.oneof(
+    { weight: 29, arbitrary: arbVerbStep },
+    { weight: 6, arbitrary: arbMoreStep },
+);
+
+/**
  * A verb sequence. It starts with two volumes, so the first Boolean or push
- * has operands.
+ * has operands. `more` mixes in the verbs of `moreSteps.ts` (the hunt's
+ * `verbs/random` does; the pull-request property and the nightly gate
+ * keep the verbs they began with, so a find there waits for its fix
+ * thread instead of turning them red).
  * @internal
  */
-export function arbVerbSequence(maxLength = 10): fc.Arbitrary<VerbStep[]> {
+export function arbVerbSequence(maxLength = 10, opts: { more?: boolean } = {}): fc.Arbitrary<VerbStep[]> {
     const solid = fc.oneof({ weight: 2, arbitrary: box }, { weight: 1, arbitrary: cylinder });
     return fc
-        .tuple(solid, solid, fc.array(arbVerbStep, { minLength: 1, maxLength }))
+        .tuple(solid, solid, fc.array(opts.more ? arbAnyVerbStep : arbVerbStep, { minLength: 1, maxLength }))
+        .map(([a, b, rest]) => [a, b, ...rest] as VerbStep[]);
+}
+
+/**
+ * A long session: two volumes, then `minLength` to `maxLength` steps of
+ * every verb, with undo, redo, save and reload mixed in (about one step in
+ * eight), as a person works on one model for an hour and saves as they go.
+ * @internal
+ */
+export function arbVerbSession(minLength = 100, maxLength = 300): fc.Arbitrary<VerbStep[]> {
+    const solid = fc.oneof({ weight: 2, arbitrary: box }, { weight: 1, arbitrary: cylinder });
+    const step = fc.oneof({ weight: 7, arbitrary: arbAnyVerbStep }, { weight: 1, arbitrary: arbSessionStep as fc.Arbitrary<VerbStep> });
+    return fc
+        .tuple(solid, solid, fc.array(step, { minLength, maxLength }))
         .map(([a, b, rest]) => [a, b, ...rest] as VerbStep[]);
 }
 

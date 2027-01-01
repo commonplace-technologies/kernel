@@ -72,7 +72,7 @@ const ON_CURVED_WALL = refusalsCovering<DevelopedTrimRejectionReason>()([
  * `draw.circle`: its placement, and on a curved wall the developed trim's reasons.
  * @internal
  */
-export const CIRCLE_CODES = ['radius-too-small', ...PLACEMENT, 'unsupported-host', ...ON_CURVED_WALL, ...NON_MANIFOLD] as const;
+export const CIRCLE_CODES = ['radius-too-small', ...PLACEMENT, 'start-off-circle', 'unsupported-host', ...ON_CURVED_WALL, ...NON_MANIFOLD] as const;
 
 /**
  * `draw.ellipse`.

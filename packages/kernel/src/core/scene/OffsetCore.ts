@@ -44,6 +44,8 @@ import { outsetFrameSide, outsetLeavesSurface } from '../half-edge/FrameOutset';
 import { isIntrinsicDiscFace } from '../half-edge/HostPatchCore';
 import { DegenerateFaceNormal } from '../half-edge/DegeneracyErrors';
 import { isMeshClosed } from '../half-edge/MeshValidator';
+import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
+import { onOpenSheet } from '../half-edge/ShellParts';
 import { curvedPushRefusal, offsetFaceNormal, planOffset } from '../half-edge/OffsetPlan';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FACE_PROBE_REL } from '../math/tolerances/scene';
@@ -234,7 +236,8 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
         );
         return { applied: false, executed: false };
     }
-    const expectClosed = isMeshClosed(mesh);
+    // A face of a sheet joined to a solid by an edge (ADR-110 D7): the sheet is open before the push and after it, joined or not.
+    const expectClosed = isMeshClosed(mesh) && !(meshStoresRadialRing(mesh) && onOpenSheet(mesh, face));
     const plan = planOffset(mesh, face, input.distance);
     const check = openEditCheck(mesh);
     let result: ReturnType<typeof executeOffsetPlan>;

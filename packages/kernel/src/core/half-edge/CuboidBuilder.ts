@@ -728,7 +728,7 @@ export function closeBottomFromNullFaceLoop(mesh: HalfEdgeMesh, start: HalfEdge,
         id: newEntityId(),
         outerLoop: loop[0],
         innerLoops: holeLoops.map((l) => l[0]),
-        surface: source && isTangentDevelopable(source) ? source : makeQuadRuledSurface(loop),
+        surface: source && isTangentDevelopable(source) ? source : baseSurface(loop, source),
     });
     mesh.faces.set(bottom.id, bottom);
     for (const he of loop) he.face = bottom;
@@ -742,6 +742,19 @@ export function closeBottomFromNullFaceLoop(mesh: HalfEdgeMesh, start: HalfEdge,
     // raycasting find it just like any other face created via the
     // kernel's `detectFace` / `makeCircleEdge` paths.
     mesh.reindexFace(bottom);
+}
+
+/**
+ * The surface of the base closed on `loop`: read off its edges
+ * (`makeQuadRuledSurface`), or, where a rail read off surfaces by value (a
+ * cut's edge) leaves those unread and would give a flat face, ruled between
+ * the other sides of the rails of `source`, the face it was raised from.
+ */
+function baseSurface(loop: HalfEdge[], source: FaceSurface | undefined): FaceSurface {
+    const read = makeQuadRuledSurface(loop);
+    if (read.kind !== 'planar' || loop.length !== 4 || source?.kind !== 'ruled') return read;
+    const railA = loop.find((h) => h.twin === source.railA), railB = loop.find((h) => h.twin === source.railB);
+    return railA && railB ? { kind: 'ruled', railA, railB } : read;
 }
 
 /**

@@ -15,6 +15,7 @@ import { isSurfaceTrim, type ArcCurve } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { centerRadiusArc, drawArc, drawCenterRadiusArc, drawTwoPointArc } from './arcVerb';
+import { drawCurve } from './curveVerb';
 import { toleranceContext } from '../ToleranceContext';
 import { activeMesh } from './VerbCore';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
@@ -197,5 +198,55 @@ describe('2-Point Arc — the zero chord follows the model\'s weld (plan 041 P3 
         const { ctx: ctx2 } = doc();
         const ok = await drawTwoPointArc(ctx2, { start: [k, k, 0], end: [k + 3e-6 * k, k, 0], bulge: [k + 1.5e-6 * k, k + 1e-6 * k, 0] });
         expect(ok.error?.code).not.toBe('zero-chord');
+    });
+});
+
+describe('ends that weld to one point', () => {
+    type Verbs = 'about a center' | 'three points' | 'two points' | 'curve';
+    const draw = (ctx: MeshHostContext, kind: Verbs, r: number, sweep: number) => {
+        const at = (t: number): [number, number, number] => [r * Math.cos(t), r * Math.sin(t), 0];
+        if (kind === 'about a center') {
+            return drawCenterRadiusArc(ctx, { center: [0, 0, 0], start: at(0), normal: [0, 0, 1], sweepDegrees: sweep * 180 / Math.PI });
+        }
+        if (kind === 'three points') return drawArc(ctx, { start: at(0), through: at(sweep / 2), end: at(sweep) });
+        if (kind === 'two points') return drawTwoPointArc(ctx, { start: at(0), bulge: at(sweep / 2), end: at(sweep) });
+        return drawCurve(ctx, { controls: [at(0), [r, r, 0], [-r, r, 0], at(sweep)] });
+    };
+
+    for (const kind of ['about a center', 'three points', 'two points', 'curve'] as const) {
+        it(`${kind}: refused and the model as it was, where it drew nothing and left a loose point`, async () => {
+            for (const r of [0.001, 1, 1000]) for (const way of [1, -1]) {
+                const { ctx, mesh } = doc();
+                const before = json(mesh);
+                const shut = await draw(ctx, kind, r, way * (2 * Math.PI - 1.5e-6));
+                expect(shut.error?.code).toBe(kind === 'about a center' ? 'full-turn' : 'zero-chord');
+                expect(json(mesh)).toBe(before);
+                expect(ctx.commandManager.canUndo()).toBe(false);
+                const open = await draw(ctx, kind, r, way * (2 * Math.PI - 0.01));
+                expect(open.value?.edgeIds).toHaveLength(1);
+                expect(mesh.vertices.size).toBe(2);
+            }
+        });
+    }
+
+    it('about a center: 359.9999 degrees is a whole turn, 359.99 an arc', async () => {
+        const { ctx, mesh } = doc();
+        const run = (sweepDegrees: number) => drawCenterRadiusArc(ctx, { center: [0, 0, 0], start: [1, 0, 0], normal: [0, 0, 1], sweepDegrees });
+        for (const s of [359.9999, 359.99999, -359.9999]) expect((await run(s)).error?.code).toBe('full-turn');
+        expect(mesh.vertices.size).toBe(0);
+        expect((await run(359.99)).ok).toBe(true);
+    });
+
+    it('on a curved wall: an arc that comes back to its start leaves no loose point', async () => {
+        const { ctx, mesh } = doc();
+        const { face: disk } = mesh.makeCircleEdge(new Vector3(), 2, new Vector3(0, 0, 1));
+        const bottom = disk.outerLoop!.twin!;
+        mesh.extrudeFace(disk, 4);
+        closeBottomFromNullFaceLoop(mesh, bottom);
+        const before = json(mesh);
+        const on = (t: number, z: number): [number, number, number] => [2 * Math.cos(t), 2 * Math.sin(t), z];
+        const r = await drawArc(ctx, { start: on(0.3, 1.5), through: on(0.9, 1.5), end: on(0.3 + 2e-6, 1.5) });
+        expect(r.ok).toBe(false);
+        expect(json(mesh)).toBe(before);
     });
 });
