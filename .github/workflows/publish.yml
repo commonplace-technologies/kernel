@@ -133,8 +133,11 @@ jobs:
         with:
           name: packages
           path: packed
-      # The STEP, IFC, FOLD, STL, DXF, civil and MCP packages name the kernel at its exact version, so the kernel goes first;
-      # the MCP package names the STEP package too, so it goes last.
+      # npm does not check at publish time that the versions a package names
+      # exist, so the order is free. Packages not yet on npm go first: their
+      # first version is published with NPM_TOKEN, not trusted publishing, and
+      # if npm refuses the token the run stops before any existing package
+      # goes out. A new run finishes the rest.
       # The tarball path starts with ./ : npm reads `dir/file.tgz` as a GitHub `user/repo`.
       - name: Publish
         env:
@@ -149,7 +152,7 @@ jobs:
             *-*) DIST_TAG=next ;;
             *) DIST_TAG=latest ;;
           esac
-          for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-obj kernel-civil kernel-cityjson kernel-mcp; do
+          for name in kernel-3dm kernel-3mf kernel-gltf kernel-obj kernel-cityjson kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-civil kernel-mcp; do
             if npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1; then
               echo "@commonplace-technologies/$name@$VERSION is already on npm: skipped"
               continue
