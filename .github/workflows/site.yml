@@ -20,7 +20,26 @@
 name: Site
 
 on:
+  # A pull request runs this only when it changes files the check reads
+  # (a change to the kernel's own tests does not), and not while it is a
+  # draft: main runs it after every merge either way.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'packages/**'
+      - 'docs/**'
+      - 'examples/kernel/**'
+      - 'config/typedoc*.json'
+      - 'config/vite.kernel-testbed.config.ts'
+      - 'scripts/api-site-assets.mjs'
+      - 'scripts/check-api-site.mjs'
+      - 'scripts/site-analytics.mjs'
+      - 'scripts/check-public-text.mjs'
+      - '.github/workflows/site.yml'
+      - '!packages/kernel/src/**/*.test.ts'
+      - '!packages/kernel/src/**/*.testutil.ts'
   push:
     branches: [main]
   # A maintainer can publish by hand from the Actions tab.
@@ -43,6 +62,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

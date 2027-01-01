@@ -24,6 +24,7 @@ on:
     # Daily at 06:00 UTC, before the shipped-settings run (08:00 UTC).
     - cron: '0 6 * * *'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/coverage.yml
       - scripts/coverage/**
@@ -39,6 +40,7 @@ concurrency:
 
 jobs:
   shard:
+    if: github.event.pull_request.draft != true
     name: coverage shard ${{ matrix.shard }}/8
     strategy:
       fail-fast: false
@@ -79,7 +81,7 @@ jobs:
 
   report:
     needs: shard
-    if: always()
+    if: github.event.pull_request.draft != true && (always())
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
