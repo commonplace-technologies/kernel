@@ -32,6 +32,7 @@ const SEVERITY: Record<VerbFailureKind, HuntFailure['severity']> = {
     'undo': 'wrong-result',
     'redo': 'wrong-result',
     'frame': 'wrong-result',
+    'judge': 'wrong-result',
 };
 
 /**
@@ -44,6 +45,7 @@ function huntFailureOfVerb(f: VerbFailure): HuntFailure {
     const out: HuntFailure = { kind: f.kind, step: f.index, op: f.step.op, errors: f.messages, severity: SEVERITY[f.kind] };
     if (f.kind === 'suspect-refusal') out.code = `${f.step.op}/${f.messages[0]?.split(':')[0] ?? ''}`;
     if (f.kind === 'frame') out.code = `${f.step.op}/frame:${f.messages[0]?.split(':')[0] ?? ''}`;
+    if (f.kind === 'judge') out.code = `${f.step.op}/judge:${f.messages[0]?.split(':')[0] ?? ''}`;
     if (f.kind === 'postcondition-refused') out.code = `${f.step.op}/postcondition-refused`;
     if (f.kind === 'invalid' || f.kind === 'postcondition-refused') {
         const rule = f.messages.join('\n').match(/\[rule\s*(\d+[a-z]?)\]|\brule\s+(\d+[a-z]?)/i);
@@ -61,8 +63,8 @@ async function setup(): Promise<void> {
     setMeshPostconditionRefusalHandler(() => {});
 }
 
-async function runSteps(steps: readonly VerbStep[], frames = false): Promise<HuntFailure | null> {
-    const { failure } = await runVerbSequence(steps, frames ? { frames } : { undoRedo: true });
+async function runSteps(steps: readonly VerbStep[], check: 'frames' | 'judge' | null = null): Promise<HuntFailure | null> {
+    const { failure } = await runVerbSequence(steps, check === 'frames' ? { frames: true } : check === 'judge' ? { judge: true } : { undoRedo: true });
     return failure ? huntFailureOfVerb(failure) : null;
 }
 
@@ -92,6 +94,18 @@ export const VERB_HUNT_TARGETS = [
         name: 'verbs/frame',
         setup,
         arbitrary: () => arbVerbSequence(10).map((steps) => ({ steps })),
-        run: (c) => runSteps(c.steps, true),
+        run: (c) => runSteps(c.steps, 'frames'),
+    } satisfies HuntTarget<VerbCase>,
+    {
+        // A second judge of every Boolean of a random sequence, beside the validator: random points classified
+        // against both operands and the result by winding number, and inclusion–exclusion between the volumes
+        // (`secondJudge.ts`). Only its own findings count: any other failure is the plain target's to find.
+        name: 'verbs/judge',
+        setup,
+        arbitrary: () => arbVerbSequence(10).map((steps) => ({ steps })),
+        run: async (c) => {
+            const f = await runSteps(c.steps, 'judge');
+            return f && f.kind === 'judge' ? f : null;
+        },
     } satisfies HuntTarget<VerbCase>,
 ];

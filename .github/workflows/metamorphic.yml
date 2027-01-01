@@ -1,0 +1,108 @@
+# The nightly metamorphic check (scripts/corpus/metamorphic.ts): the
+# occt-boolean suite's operand pairs, each run through all four Booleans,
+# swapped, and moved by one rigid motion, and held to relations a right
+# kernel keeps with no outside reference:
+#
+#   inclusion–exclusion  V(A∪B) + V(A∩B) = V(A) + V(B), V(A−B) = V(A) − V(A∩B), …
+#   order                A∪B = B∪A, A∩B = B∩A
+#   motion               the same outcomes and volumes after a rigid motion
+#
+# This is the second judge beside the OpenCASCADE check (occt.yml), which
+# compares with OpenCASCADE's answers: here the kernel is compared with
+# itself, so a case OpenCASCADE has no reference for is still judged.
+#
+# The relations already known to break are listed in
+# test-models/corpus/occt-boolean/metamorphic-known.json (each a finding
+# to fix). The run fails on a break not on that list, or a case that
+# threw; a known break that no longer breaks is reported as fixed, and
+# `node scripts/corpus/metamorphic-report.mjs occt-boolean <files> --write`
+# drops it. A new seed each night (the run number) draws a new motion.
+#
+# It also runs on a pull request that changes the check itself.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Metamorphic check (nightly)
+
+on:
+  schedule:
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/corpus/metamorphic.ts
+      - scripts/corpus/metamorphic-report.mjs
+      - test-models/corpus/occt-boolean/metamorphic-known.json
+      - .github/workflows/metamorphic.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metamorphic-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      # The operands occt.yml makes with OpenCASCADE, from the same cache key.
+      - name: Restore the operands
+        id: operands
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kernel-corpus/occt-boolean
+          key: corpus-models-occt-boolean-${{ hashFiles('test-models/corpus/occt-boolean/manifest.json', 'scripts/corpus/occt-build.py') }}
+
+      - if: steps.operands.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Make the operands with OpenCASCADE
+        if: steps.operands.outputs.cache-hit != 'true'
+        run: scripts/corpus/occt-operands.sh
+
+      - name: Run shard ${{ matrix.shard }} of 12
+        env:
+          MM_SHARD: ${{ matrix.shard }}/12
+          MM_SEED: ${{ github.event_name == 'pull_request' && '1' || github.run_number }}
+          MM_OUT: mm-${{ matrix.shard }}.jsonl
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run corpus:metamorphic -- occt-boolean > mm-${{ matrix.shard }}.log 2>&1 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metamorphic-${{ matrix.shard }}
+          path: |
+            mm-${{ matrix.shard }}.jsonl
+            mm-${{ matrix.shard }}.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  report:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: metamorphic-*
+          path: mm
+          merge-multiple: true
+      - name: Compare with the known breaks
+        run: node scripts/corpus/metamorphic-report.mjs occt-boolean mm/*.jsonl --summary "$GITHUB_STEP_SUMMARY"

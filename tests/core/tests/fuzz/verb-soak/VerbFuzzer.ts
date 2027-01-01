@@ -77,6 +77,8 @@ import { normalizeMessage as norm } from './signature';
 import { crossingsIn, loadCrossings, problemsOf } from './validatorProblems';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
+import { chordGap, MEASURE_REL } from './chordGap';
+import { judgeAfter, judgeBefore, type JudgeBefore } from './secondJudge';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { say, sentences } from '../../../../../packages/kernel/src/core/messages/say';
@@ -99,14 +101,6 @@ export const JITTER = [0, 1e-12, 1e-9, 1e-6, 1e-3] as const;
  * its tessellation, so a cut through it moves the measure by the sag.
  */
 const VOLUME_REL = 1e-3;
-
-/**
- * How far the kernel's volume of a solid may stray from its triangles'
- * (`measureDisagrees`): the soup is chorded at a hundredth of the render
- * sag (`FINE_SOUP`), well under this, so a larger gap is a wrong measure or a surface that is
- * not the face its edges bound.
- */
-const MEASURE_REL = 2e-3;
 
 /** The measures' absolute floor, relative to the cube of the solid's box diagonal. */
 const MEASURE_FLOOR_REL = 1e-6;
@@ -188,7 +182,8 @@ export type VerbFailureKind =
     | 'refusal-changed-model'
     | 'undo'
     | 'redo'
-    | 'frame';
+    | 'frame'
+    | 'judge';
 
 /**
  * A failed step.
@@ -299,22 +294,6 @@ function measureDisagrees(mesh: HalfEdgeMesh): string | null {
 }
 
 /**
- * What the soup at a tenth of the sag (`finer`) says of the gap between
- * the kernel's volume and the soup's at the coarser sag (`coarse`). The
- * gap must at least halve (a chord's error falls with its sag, about
- * tenfold here) or it is not the chords': a surface that is not the face
- * its edges bound converges to its own volume, not the kernel's
- * (`'diverges'`). Having halved, `'agrees'` when it is within
- * {@link MEASURE_REL} (or `floor`), else `'closing'`.
- * @internal
- */
-export function chordGap(kernel: number, coarse: number, finer: number, floor = 0): 'agrees' | 'closing' | 'diverges' {
-    const left = Math.abs(kernel - finer);
-    if (left > Math.abs(kernel - coarse) / 2) return 'diverges';
-    return left <= Math.max(floor, MEASURE_REL * Math.max(Math.abs(kernel), Math.abs(finer))) ? 'agrees' : 'closing';
-}
-
-/**
  * One document under the fuzzer: its meshes, their one history, and what
  * the steps need to find their operands. Exported for the history stress.
  *
@@ -342,6 +321,8 @@ export class FuzzDocument {
     frames = false;
     /** The seed of the next Boolean's motion. */
     frameSeed = 1;
+    /** Judge each Boolean a second way: point membership and inclusion–exclusion (`secondJudge.ts`). */
+    judge = false;
 
     /** Run once just before the next step's verb, after its operands are read (the history stress arms a fault here). */
     beforeVerb: (() => void) | null = null;
@@ -469,7 +450,7 @@ const TURNS = [0, Math.PI / 6, Math.PI / 4, 1e-7] as const;
  * The step's verb, run on `doc`. `null` when the step has no operands in this document (skipped).
  * @internal
  */
-export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[] } | null> {
+export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[]; judged?: JudgeBefore } | null> {
     switch (step.op) {
         case 'box': {
             const o = onGrid(step.at, step.jitter, step.nudge);
@@ -586,9 +567,10 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const vb = solidVolume(b);
             const verb = { unite: combineUnite, subtract: combineSubtract, intersect: combineIntersect }[step.kind];
             const frames = doc.frames && !doc.operandsCross ? await frameChecks(a.mesh, other, step.kind, doc.frameSeed++) : undefined;
+            const judged = doc.judge && !doc.operandsCross ? await judgeBefore(a.mesh, other, step.kind, doc.frameSeed++) : undefined;
             doc.markVerb();
             const result = await verb(doc.ctx(a.path), { other });
-            return { result, check: () => booleanBounds(doc, a.mesh, step.kind, va, vb), frames };
+            return { result, check: () => booleanBounds(doc, a.mesh, step.kind, va, vb), frames, judged };
         }
         case 'move': {
             // A mesh of its own, whole (or the root), turned about z and moved on the grid; a scale is refused.
@@ -846,6 +828,8 @@ export async function runVerbSequence(
         knownPaper?: (signature: string) => boolean;
         /** Check each Boolean against moved and swapped copies of its operands (`FuzzDocument.frames`). */
         frames?: boolean;
+        /** Judge each Boolean a second way (`FuzzDocument.judge`). */
+        judge?: boolean;
     } = {},
 ): Promise<VerbRun> {
     clearSoupMemo();
@@ -853,6 +837,7 @@ export async function runVerbSequence(
     await loadCrossings();
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
+    doc.judge = opts.judge ?? false;
     const outcomes = new Map<string, number>();
     const count = (key: string) => outcomes.set(key, (outcomes.get(key) ?? 0) + 1);
     // The paper standing of the document as last read, so a step that
@@ -929,6 +914,8 @@ export async function runVerbSequence(
             const breaks = frameBreaks('ok', made.faces.size ? computeSignedVolume(made) : 0, loose, ran.frames, size, (value?.faceted ?? 0) > 0);
             if (breaks.length) return fail(i, step, 'frame', breaks);
         }
+        const verdict = ran.judged && made && !doc.crossing.has(made) ? judgeAfter(ran.judged, made, result.value) : [];
+        if (verdict.length) return fail(i, step, 'judge', verdict);
         if (doc.lastMesh && !doc.crossing.has(doc.lastMesh)) {
             const measure = measureDisagrees(doc.lastMesh);
             if (measure) return fail(i, step, 'measure', [measure]);
@@ -975,7 +962,7 @@ export async function runVerbSequence(
 export async function minimizeVerbSequence(
     steps: readonly VerbStep[],
     signature: string,
-    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean; frames?: boolean } = {},
+    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean; frames?: boolean; judge?: boolean } = {},
 ): Promise<VerbStep[]> {
     let cur = [...steps];
     const failure = (await runVerbSequence(cur, opts)).failure;

@@ -15,7 +15,8 @@ import {
 } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { developabilityCertificate, isPaperCertificate } from '../../../../../packages/kernel/src/core/analysis/DevelopabilityCertificate';
 import type { HalfEdgeMesh } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
-import { chordGap, runVerbSequence, type VerbFailure, type VerbStep } from './VerbFuzzer';
+import { runVerbSequence, type VerbFailure, type VerbStep } from './VerbFuzzer';
+import { chordGap } from './chordGap';
 
 const OPTS = { undoRedo: true };
 const describeFailure = (f: VerbFailure | null) => f && `${f.signature} ${f.messages[0]}`;

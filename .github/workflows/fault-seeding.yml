@@ -1,0 +1,84 @@
+# Fault seeding (scripts/fault-seeding/run.mjs): each
+# deliberate fault of faults.json planted in the kernel, one at a time, and
+# the same fixed sample of fuzz cases run on it. The fraction the fuzzers
+# notice says how well they, and the judges behind them (the validator,
+# the volume checks, the frame checks, the second judge), would catch a
+# real fault of that kind. A missed fault is a finding about the tests,
+# not the kernel: a judge to add, or a fuzzer to widen.
+#
+# Weekly, and by hand. It also checks that every fault still applies (its
+# text is still in the code); a stale fault is listed, to be moved to where
+# its code went.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Fault seeding (weekly)
+
+on:
+  schedule:
+    - cron: '0 16 * * 0'
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Cases a target
+        default: '100'
+      targets:
+        description: Comma-separated fuzz-hunt targets
+        default: 'verbs/random,verbs/judge,verbs/frame'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fault-seeding
+  cancel-in-progress: false
+
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Plant and probe, shard ${{ matrix.shard }} of 10
+        run: >
+          node scripts/fault-seeding/run.mjs --shard ${{ matrix.shard }}/10
+          --cases ${{ inputs.cases || '100' }}
+          --targets ${{ inputs.targets || 'verbs/random,verbs/judge,verbs/frame' }}
+          --out fault-seeding-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fault-seeding-${{ matrix.shard }}
+          path: fault-seeding-${{ matrix.shard }}.json
+          retention-days: 90
+          if-no-files-found: ignore
+
+  report:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fault-seeding-*
+          path: fs
+          merge-multiple: true
+      - name: Stale faults
+        run: node scripts/fault-seeding/run.mjs --check | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Merge the shards
+        run: node scripts/fault-seeding/report.mjs fs/*.json --summary "$GITHUB_STEP_SUMMARY" --json fault-seeding.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fault-seeding
+          path: fault-seeding.json
+          retention-days: 90
