@@ -23,8 +23,8 @@ import type { MeshPostconditionRefusal } from './MeshPostconditionGate';
  * and {@link StateChangeCommand} (pre-captured before/after).
  *
  * @since 2025-Q4
- * @stability stable
- * @public
+ * @stability experimental
+ * @experimental
  */
 export interface Command {
     /** Apply (or re-apply) the operation. */

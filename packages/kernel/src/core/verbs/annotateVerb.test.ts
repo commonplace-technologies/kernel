@@ -1,7 +1,7 @@
 // `annotate`: a face's color and tags, one undo step, saved, and carried to
 // the pieces of a split.
 import { describe, expect, it } from 'vitest';
-import { Model, annotate, canRun, draw, loadKernel, loadModel, query, saveModel, undo } from '../../kernel/experimental';
+import { Model, annotate, canRun, draw, loadKernel, loadModel, query, saveModel, undo } from '../../kernel/core';
 
 type P = [number, number, number];
 const corners: P[] = [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]];

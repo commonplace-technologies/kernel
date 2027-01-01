@@ -42,8 +42,8 @@ export type Vec3 = Point3;
  * A symmetric 3 × 3 tensor, row by row.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type Tensor3 = readonly [Point3, Point3, Point3];
 
@@ -52,8 +52,8 @@ export type Tensor3 = readonly [Point3, Point3, Point3];
  * right-handed frame).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface PrincipalMoments {
     /** The principal moments, ascending. */
@@ -66,8 +66,8 @@ export interface PrincipalMoments {
  * Mass properties of one shell, or of several together.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface MassPropertiesRecord {
     /** The faces measured. */
@@ -106,8 +106,8 @@ export interface MassPropertiesResult extends MassPropertiesRecord {
  * Which faces mass properties measure.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface MassPropertiesOptions {
     /** The faces to measure (unknown ids are skipped); every face by default. */

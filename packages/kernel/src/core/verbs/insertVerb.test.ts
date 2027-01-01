@@ -1,7 +1,7 @@
 // `insert`: another model's solids, sheets, loose edges and points, moved
 // by a rotation and a translation, as one undo step.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, insert, loadKernel, loadModel, query, revolve, saveModel, sweep, undo, validate } from '../../kernel/experimental';
+import { Model, draw, insert, loadKernel, loadModel, query, revolve, saveModel, sweep, undo, validate } from '../../kernel/core';
 
 type P = [number, number, number];
 const square = (x: number, y = 0): P[] => [[x, y, 0], [x + 2, y, 0], [x + 2, y + 2, 0], [x, y + 2, 0]];

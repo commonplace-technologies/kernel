@@ -2,7 +2,7 @@
 // corner, with no end caps. The loop is run from the edge the profile
 // stands on.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, erase, loadKernel, query, sweep, undo, validate } from '../../kernel/experimental';
+import { Model, draw, erase, loadKernel, query, sweep, undo, validate } from '../../kernel/core';
 
 type P = [number, number, number];
 

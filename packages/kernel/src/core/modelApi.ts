@@ -26,8 +26,8 @@ import type { VerbBecame } from './verbs/VerbBecame';
  * any number of edits.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function query(model: Model): KernelQuery {
     return scopedToModel(meshOf(model), kernelQuery(model));
@@ -39,8 +39,8 @@ export function query(model: Model): KernelQuery {
  * changed.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function tessellate(model: Model): KernelTessellation {
     return scopedToModel(meshOf(model), kernelTessellation(model));
@@ -51,8 +51,8 @@ export function tessellate(model: Model): KernelTessellation {
  * `loadModel` reads back.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function saveModel(model: Model): ModelDocument {
     const mesh = meshOf(model);
@@ -75,11 +75,14 @@ export function saveModel(model: Model): ModelDocument {
  * `{ ok: false, error }` saying why it did not load.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function loadModel(document: unknown, options?: LoadOptions & {
-    /** The history the loaded model's verbs commit through, shared with other models; leave out for one of its own. */
+    /**
+     * The history the loaded model's verbs commit through, shared with other models; leave out for one of its own.
+     * @experimental
+     */
     readonly history?: MeshHistory;
 }): {
     /** The document loaded. */
@@ -127,7 +130,10 @@ export function extract(model: Model, operands: {
     /** Vertex, edge (either half) and face ids of `model`. At least one. */
     readonly entityIds: readonly string[];
 }, options: {
-    /** The history the new model's verbs commit through, shared with other models; leave out for one of its own. */
+    /**
+     * The history the new model's verbs commit through, shared with other models; leave out for one of its own.
+     * @experimental
+     */
     readonly history?: MeshHistory;
 } = {}): {
     /** The entities were extracted. */

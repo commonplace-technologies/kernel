@@ -1,8 +1,8 @@
 // A saved model's version and what became of its ids since the version it
 // was copied from (`since`), and the `diff` of two saves.
 import { describe, expect, it } from 'vitest';
-import { Model, diff, draw, loadKernel, loadModel, query, saveModel, undo } from '../kernel/experimental';
-import type { ModelDocument } from '../kernel/experimental';
+import { Model, diff, draw, loadKernel, loadModel, query, saveModel, undo } from '../kernel/core';
+import type { ModelDocument } from '../kernel/core';
 import { meshOf } from './half-edge/ModelTable';
 
 const base = { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] } as const;

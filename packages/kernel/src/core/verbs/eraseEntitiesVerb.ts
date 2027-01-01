@@ -46,8 +46,8 @@ export const eraseEntitiesParams = (() => {
  * The operands of the kernel's `erase`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface EraseParams {
     /** Vertex, edge (either half) and face ids of the mesh. At least one; each must name something in the mesh. */
@@ -59,8 +59,8 @@ export interface EraseParams {
  * result's `removed`; an erase makes nothing new, so `created` is empty.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type EraseValue = EraseCounts;
 

@@ -2,8 +2,8 @@
 // the cases the record merge cannot keep, and the oracle that, where it
 // can, both give the same model.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, loadModel, offset, query, redo, saveModel, undo } from '../../kernel/experimental';
-import type { ModelDocument } from '../../kernel/experimental';
+import { Model, draw, loadKernel, loadModel, offset, query, redo, saveModel, undo } from '../../kernel/core';
+import type { ModelDocument } from '../../kernel/core';
 import { meshOf } from '../half-edge/ModelTable';
 import { mergeSavedModels } from './ModelMerge';
 import { rerunSavedModels } from './ModelRerun';

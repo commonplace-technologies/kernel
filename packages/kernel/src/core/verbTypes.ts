@@ -25,8 +25,8 @@ import type { TransformParams } from './verbs/transformEntitiesVerb';
  * it. Consecutive points differ.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawLineParams {
     /** The vertices in order, at least two. */
@@ -44,8 +44,8 @@ export interface DrawLineParams {
  * What `draw.line` drew.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawLineValue {
     /** The polyline's vertex ids in order (a closed polyline's first is not repeated). */
@@ -59,8 +59,8 @@ export interface DrawLineValue {
  * square), or `origin`, `xAxis`, `normal`, `width` and `depth`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawRectangleParams {
     /** The four corners in order around the rectangle, in the mesh's local frame. */
@@ -82,8 +82,8 @@ export interface DrawRectangleParams {
  * even where a vertex already stands.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawPointsParams {
     /** Where to plot, in the mesh's local frame; at least one. */
@@ -94,8 +94,8 @@ export interface DrawPointsParams {
  * What `draw.points` made.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawPointsValue {
     /** The new point vertices' ids, in the order given. */
@@ -106,8 +106,8 @@ export interface DrawPointsValue {
  * The operands of `draw.circle`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawCircleParams {
     /** The center, in the mesh's local frame; on a curved wall, a point on the wall. */
@@ -124,8 +124,8 @@ export interface DrawCircleParams {
  * What `draw.circle` and `draw.ellipse` drew.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawCircleValue {
     /** What was drawn: an ellipse with equal semi-axes is a circle. */
@@ -140,8 +140,8 @@ export interface DrawCircleValue {
  * The operands of `draw.ellipse`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawEllipseParams {
     /** The center, in the mesh's local frame. */
@@ -160,8 +160,8 @@ export interface DrawEllipseParams {
  * What `draw.ellipse` drew.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type DrawEllipseValue = DrawCircleValue;
 
@@ -172,8 +172,8 @@ export type DrawEllipseValue = DrawCircleValue;
  * fields only.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawArcParams {
     /** Where the arc starts. About a center, its distance from `center` is the radius, and it lies in the plane square to `normal`. */
@@ -195,8 +195,8 @@ export interface DrawArcParams {
  * `draw.arcCenterRadius`).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawArcValue {
     /** The half-edges drawn, one per piece between crossings. */
@@ -245,8 +245,8 @@ export type DrawArcCenterRadiusParams = {
  * The operands of `draw.curve`: a cubic Bézier curve.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawCurveParams {
     /** Start, first handle, second handle, end. The ends weld to vertices or edges already there. */
@@ -257,8 +257,8 @@ export interface DrawCurveParams {
  * What `draw.curve` drew.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawCurveValue {
     /** The half-edges the curve made (more than one where it crossed an edge). */
@@ -269,8 +269,8 @@ export interface DrawCurveValue {
  * A rectangle base of `draw.cuboid`: four corners in order, the sides square.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface CuboidRectangleBase {
     /** Which base this is. */
@@ -283,8 +283,8 @@ export interface CuboidRectangleBase {
  * A sector base of `draw.cuboid`: a disc, or a part of one.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type CuboidSectorBase = {
     /** Which base this is. */
@@ -303,8 +303,8 @@ export type CuboidSectorBase = {
  * The operands of `draw.cuboid`: a prism raised from a base outline.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DrawCuboidParams {
     /** The outline the prism is raised from. */
@@ -319,8 +319,8 @@ export interface DrawCuboidParams {
  * The operands of `loft`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface LoftParams {
     /** The source profile face: no holes, at least three corners (one with a curved edge). It stays as the bottom cap. */
@@ -342,8 +342,8 @@ export interface LoftParams {
  * The profile `revolve` turns: one face, or an open chain of free wire edges.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type RevolveProfile =
     | {
@@ -363,8 +363,8 @@ export type RevolveProfile =
  * The operands of `revolve`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface RevolveParams {
     /** What to turn: a face, or a chain of wire edges. */
@@ -384,8 +384,8 @@ export interface RevolveParams {
  * The operands of `skin`: a ruled surface between two rails.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface SkinParams {
     /** A half-edge id of the first rail; its direction is the skin's. */
@@ -398,8 +398,8 @@ export interface SkinParams {
  * What `skin` made.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface SkinValue {
     /** The ruled face. */
@@ -410,8 +410,8 @@ export interface SkinValue {
  * The operands of `sweep`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface SweepParams {
     /** The profile face; it becomes the solid's start. */
@@ -424,8 +424,8 @@ export interface SweepParams {
  * The operands of `imprint`: two faces whose crossing is imprinted on both.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface ImprintParams {
     /** One of the two faces. */
@@ -438,8 +438,8 @@ export interface ImprintParams {
  * What `imprint` did.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface ImprintValue {
     /** Faces divided by the curve. */
@@ -464,8 +464,8 @@ export interface ImprintValue {
  * `entityIds` is dissolved.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface MergeParams {
     /** Face or edge ids; an edge id counts both its faces. */
@@ -476,8 +476,8 @@ export interface MergeParams {
  * What `merge` did.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface MergeValue {
     /** How many edges were dissolved. */
@@ -564,8 +564,8 @@ export type TransformEntitiesParams = TransformParams;
  * (`kernelApi.types.test.ts`), which stays internal (plan 132 W3).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface OffsetParams {
     /** What to offset, and how. */
@@ -595,8 +595,8 @@ export interface OffsetParams {
  * refuse rather than fall back to the faceted engine (`exactOnly`).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type CombineParams = CombineParamsImpl;
 
@@ -606,8 +606,8 @@ export type CombineParams = CombineParamsImpl;
  * of a curved wall.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type CombineValue = CombineValueImpl;
 
@@ -615,8 +615,8 @@ export type CombineValue = CombineValueImpl;
  * What `offset` made or moved.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface OffsetValue {
     /** The ids it made or moved: faces, or for `group` and `ladder` what the group or rung made. */
@@ -628,8 +628,8 @@ export interface OffsetValue {
  * rail and its ruling family make.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DevelopRailParams {
     /** Which form of `develop` this is. */
@@ -660,8 +660,8 @@ export interface DevelopRailParams {
  * `farDistance`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DevelopTangentParams {
     /** Which form of `develop` this is. */
@@ -678,8 +678,8 @@ export interface DevelopTangentParams {
  * The operands of `develop`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type DevelopParams = DevelopRailParams | DevelopTangentParams;
 
@@ -687,8 +687,8 @@ export type DevelopParams = DevelopRailParams | DevelopTangentParams;
  * What `develop` made.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface DevelopValue {
     /** The developable face. */

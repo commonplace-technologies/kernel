@@ -1,7 +1,7 @@
 // `extract`: a new model holding just some entities of a model, under their
 // ids; the model they came from is left as it was.
 import { describe, expect, it } from 'vitest';
-import { MeshHistory, Model, draw, extract, loadKernel, query, saveModel, undo, validate } from '../kernel/experimental';
+import { MeshHistory, Model, draw, extract, loadKernel, query, saveModel, undo, validate } from '../kernel/core';
 
 type P = [number, number, number];
 const square = (x: number, y = 0): P[] => [[x, y, 0], [x + 2, y, 0], [x + 2, y + 2, 0], [x, y + 2, 0]];

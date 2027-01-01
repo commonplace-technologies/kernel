@@ -252,8 +252,8 @@ export type SurfaceDef =
  * One place where two edges meet ({@link KernelQuery.intersectEdges}).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface EdgeCrossing {
     /** The point, on the first edge. */
@@ -271,8 +271,8 @@ export interface EdgeCrossing {
  * along the other.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface EdgeIntersection {
     /** Ordered along the first edge. */
@@ -330,8 +330,8 @@ export interface EdgeFaceIntersection {
  * ({@link KernelQuery.tangentPlane}).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface TangentPlane {
     /** The point of the (untrimmed) surface nearest the one asked about. */

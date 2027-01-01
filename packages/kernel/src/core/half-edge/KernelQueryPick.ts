@@ -44,8 +44,8 @@ export function canonical(h: HalfEdge): HalfEdge {
  * Where a ray first meets a face ({@link KernelQuery.pickFace}).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface FaceHit {
     /** The id of the face the ray meets. */
@@ -60,8 +60,8 @@ export interface FaceHit {
  * The edge nearest a ray ({@link KernelQuery.pickEdge}).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface EdgeHit {
     /** The edge's canonical id. */

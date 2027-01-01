@@ -1,7 +1,7 @@
 // Ids named after the writer a host gives (`loadKernel({ writer })`). In a
 // file of its own: the writer holds for the rest of the process.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, loadModel, query, saveModel } from '../../kernel/experimental';
+import { Model, draw, loadKernel, loadModel, query, saveModel } from '../../kernel/core';
 import { WRITER_PATTERN } from './EntityId';
 
 const base = { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] } as const;

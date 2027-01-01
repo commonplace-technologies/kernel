@@ -27,8 +27,8 @@ import { withModelTolerances } from '../ModelTolerances';
  * What a saved model's `format` says.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const MODEL_DOCUMENT_FORMAT = 'commonplace-kernel-mesh' as const;
 
@@ -37,8 +37,8 @@ export const MODEL_DOCUMENT_FORMAT = 'commonplace-kernel-mesh' as const;
  * document `formatVersion` (the app's own test keeps them equal).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const MODEL_FORMAT_VERSION = '2026-05-06' as const;
 
@@ -47,8 +47,8 @@ export const MODEL_FORMAT_VERSION = '2026-05-06' as const;
  * write a file.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface ModelDocument {
     /** Always {@link MODEL_DOCUMENT_FORMAT}: names the kind of file. */
@@ -59,6 +59,7 @@ export interface ModelDocument {
      * The tolerances the model was made under, which `loadMesh` puts
      * back. Absent in a document saved before 2026-12-16, which loads
      * under whatever tolerances are in force, as it always did.
+     * @experimental
      */
     readonly tolerances?: MeshTolerances;
     /**
@@ -71,12 +72,14 @@ export interface ModelDocument {
      * it was copied from ({@link MeshSince}). Absent when the model was
      * never saved before, or when an edit since that version kept no
      * record of it.
+     * @experimental
      */
     readonly since?: MeshSince;
     /**
      * How a merge made the model ({@link MeshMerged}): kept in every save
      * whose `since` reads from the merge's `mine`. Absent when no merge
      * made it.
+     * @experimental
      */
     readonly merged?: MeshMerged;
     /** `HalfEdgeMesh.toJSON()`: vertices, half-edges and faces by id. */
@@ -239,8 +242,8 @@ export interface MeshTolerances {
  * How `loadMesh` reads a document.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface LoadOptions {
     /**
@@ -249,6 +252,7 @@ export interface LoadOptions {
      * here wins over the document's, one setting at a time. `'keep'`
      * leaves every tolerance as it is, whatever the document says (a copy
      * or an undo inside one session).
+     * @experimental
      */
     readonly tolerances?: Partial<MeshTolerances> | 'keep';
 }
@@ -257,8 +261,8 @@ export interface LoadOptions {
  * Why a document did not load.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type LoadRefusal =
     /** Not a mesh document, nor a bare `toJSON()` payload. */

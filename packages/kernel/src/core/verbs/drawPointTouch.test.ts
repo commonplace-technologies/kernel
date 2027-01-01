@@ -2,7 +2,7 @@
 // lines (ADR-110 ruling 5); the draw verb says so with a `point-touch`
 // warning instead of returning `ok` with nothing to tell the host.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel } from '../../kernel/experimental';
+import { Model, draw, loadKernel } from '../../kernel/core';
 
 type P = [number, number, number];
 const rectangle = { corners: [[4, 4, 0], [6, 4, 0], [6, 6, 0], [4, 6, 0]] as P[] };

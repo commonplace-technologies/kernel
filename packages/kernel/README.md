@@ -19,8 +19,9 @@ displaying voids while you drag, and pushing a face of an imported
 triangle mesh that intersects itself, which the Boolean refuses. Without
 it, that push is refused with the Boolean's reason.
 
-Everything in 0.2 is experimental: names and signatures can change between
-releases.
+From 0.3.0 about a hundred names are stable, with the promise in
+[Stable and experimental names](../../docs/kernel/STABILITY.md);
+every other name is experimental and can change between releases.
 
 ## What it is
 

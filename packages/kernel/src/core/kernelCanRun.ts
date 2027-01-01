@@ -148,8 +148,8 @@ const VERB_CODES = {
  * bare verb (`offset`, `revolve`), or `draw.` and the shape (`draw.line`).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type KernelVerbName = keyof typeof VERB_CODES;
 
@@ -163,8 +163,8 @@ export type KernelVerbName = keyof typeof VERB_CODES;
  * any verb's. A code added to a verb is an observable change.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type RefusalCode<V extends KernelVerbName = KernelVerbName> = (typeof VERB_CODES)[V][number] | GeneralRefusalCode;
 
@@ -174,8 +174,8 @@ export type RefusalCode<V extends KernelVerbName = KernelVerbName> = (typeof VER
  * enablement rules, and for a test that a host handles each.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function refusalCodes<V extends KernelVerbName>(verb: V): readonly RefusalCode<V>[] {
     return [...VERB_CODES[verb], ...GENERAL_REFUSALS] as readonly RefusalCode<V>[];
@@ -273,8 +273,8 @@ export function runNamedVerb(ctx: MeshVerbContextImpl, verb: string, params: unk
  * before the user has chosen it.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type CanRunOperands<V extends KernelVerbName> =
     V extends 'revolve' ? Omit<RevolveParams, 'degrees'> & { readonly degrees?: number }
@@ -370,8 +370,8 @@ export interface VerbParamsMap {
  * verb would refuse with.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type CanRunResult<C extends string = string> = {
       /** The verb would accept the operands. */
@@ -398,8 +398,8 @@ export type CanRunResult<C extends string = string> = {
  * host may show it as it stands.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export async function canRun<V extends KernelVerbName>(
     model: Model | MeshVerbContextImpl,

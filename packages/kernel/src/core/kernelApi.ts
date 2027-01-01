@@ -100,8 +100,8 @@ export type { DryRunResult, DryRunValue, VerbOptions } from './kernelDryRun';
  * the model as it was.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const draw = {
     /** A polyline through points; closed, it makes a face where its loop is flat. */
@@ -130,8 +130,8 @@ export const draw = {
  * Loft a surface through profiles.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const loft = namedVerb<LoftParams, undefined, RefusalCode<'loft'>>('loft', loftImpl);
 
@@ -139,8 +139,8 @@ export const loft = namedVerb<LoftParams, undefined, RefusalCode<'loft'>>('loft'
  * Revolve a profile about an axis.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const revolve = namedVerb<RevolveParams, undefined, RefusalCode<'revolve'>>('revolve', (ctx, params, run) => revolveVerb(ctx, params, run));
 
@@ -148,8 +148,8 @@ export const revolve = namedVerb<RevolveParams, undefined, RefusalCode<'revolve'
  * Skin a ruled surface between two rails.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>('skin', skinImpl);
 
@@ -157,8 +157,8 @@ export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>('skin'
  * Sweep a profile along a path.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>, {
     /** `'follow'` (the default) turns the profile with the path; `'keep'` keeps its orientation. */ readonly orientation?: 'follow' | 'keep';
@@ -169,8 +169,8 @@ export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>, {
  * Imprint the curves where faces cross onto those faces.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const imprint = namedVerb<ImprintParams, ImprintValue, RefusalCode<'imprint'>>('imprint', imprintIntersections);
 
@@ -178,8 +178,8 @@ export const imprint = namedVerb<ImprintParams, ImprintValue, RefusalCode<'impri
  * Merge triangle pairs into quads where the pair is flat or ruled.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const merge = namedVerb<MergeParams, MergeValue, RefusalCode<'merge'>>('merge', mergeTriangles);
 
@@ -190,8 +190,8 @@ export const merge = namedVerb<MergeParams, MergeValue, RefusalCode<'merge'>>('m
  * face goes and leaves its edges. Ids: docs/kernel/ERASE.md.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const erase = publicVerb('erase', (ctx: MeshVerbContextImpl, params: EraseParams, run?: VerbRunOptions): Promise<VerbResultImpl<EraseValue, RefusalCode<'erase'>>> => {
     const parsed = eraseEntitiesParams.safeParse(params);
@@ -204,8 +204,8 @@ export type { EraseParams, EraseValue } from './verbs/eraseEntitiesVerb';
  * one undoable step, or the Boolean's reason as the error code.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'>, {
     /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
@@ -215,8 +215,8 @@ export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'
  * Replace the edited mesh, or only its bodies `bodyIds`, with itself less another solid or its own `cutterBodyIds`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'subtract'>, {
     /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
@@ -227,8 +227,8 @@ export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'sub
  * Replace the edited mesh, or only its bodies `bodyIds`, with what it shares with another solid or they share.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const intersect = publicVerb<CombineParams, CombineValue, RefusalCode<'intersect'>, {
     /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
@@ -354,8 +354,8 @@ export type TransformValue = TransformValueImpl;
  * `'straight'` sweeps the pushed face straight along the push.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const offset = publicVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>, {
     /** `push` only, beside a face that leans: `'follow'`, that face holds its plane; `'straight'`, the push goes straight. Left out, a whole face's sides follow, but beside a face that slopes from it by a degree or less they go straight, as a part's do. */ readonly sides?: 'straight' | 'follow';
@@ -370,8 +370,8 @@ export const offset = publicVerb<OffsetParams, OffsetValue, RefusalCode<'offset'
  * family make; with `directrix`, the tangent developable of that curve.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export const develop = namedVerb<DevelopParams, DevelopValue, RefusalCode<'develop'>>('develop', (ctx, params, run) => {
     return 'directrix' in params ? tangentDevelopable(ctx, params, run) : makeDevelopable(ctx, params, run);
@@ -739,8 +739,8 @@ export const patch = namedVerb<PatchParams, PatchValue, RefusalCode<'patch'>>('p
  * verb's own signature names them.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type VerbResult<T = undefined, C extends string = string> = VerbResultImpl<T, C>;
 
@@ -751,8 +751,8 @@ export type VerbResult<T = undefined, C extends string = string> = VerbResultImp
  * every amount the call can stop at (`stops`).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type VerbError<C extends string = string> = VerbErrorImpl<C>;
 
@@ -834,8 +834,8 @@ export type CommandRefusal = CommandRefusalImpl;
  * One thing the validator found.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface ValidationProblem {
     /** The entity the problem is on, when the validator names one. */
@@ -857,8 +857,8 @@ export interface ValidationProblem {
  * `'-1'` says it is a void (no `interior` face, wound inward).
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function validate(model: Model, options: {
     /** Also require every shell to be closed. */
@@ -921,8 +921,8 @@ export function computeMassProperties(model: Model, options?: Parameters<typeof 
  * What `computeMassProperties` returns.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type MassPropertiesResult = MassPropertiesResultImpl;
 
@@ -941,8 +941,8 @@ export const kernelTessellation = kernelTessellationImpl;
  * What `kernelTessellation` returns.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type KernelTessellation = KernelTessellationImpl;
 
@@ -950,8 +950,8 @@ export type KernelTessellation = KernelTessellationImpl;
  * Options for tessellating.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type TessellationOptions = TessellationOptionsImpl;
 

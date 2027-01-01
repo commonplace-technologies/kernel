@@ -228,8 +228,8 @@ export type UnkindedError = Omit<VerbError, 'kind'> & { readonly kind?: VerbErro
  * Kernel entity ids, by kind.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface VerbEntityIds {
     /** Vertex ids. */
@@ -263,7 +263,10 @@ export type VerbResult<T = undefined, C extends string = string> =
         readonly created: VerbEntityIds;
         /** The ids the change removed. */
         readonly removed: VerbEntityIds;
-        /** What became of each face the change cut, merged, made or removed. */
+        /**
+         * What became of each face the change cut, merged, made or removed.
+         * @experimental
+         */
         readonly became: VerbBecame;
     }
     | {
@@ -279,7 +282,10 @@ export type VerbResult<T = undefined, C extends string = string> =
         readonly created: VerbEntityIds;
         /** The ids the change removed. */
         readonly removed: VerbEntityIds;
-        /** What became of each face the change cut, merged, made or removed. */
+        /**
+         * What became of each face the change cut, merged, made or removed.
+         * @experimental
+         */
         readonly became: VerbBecame;
     };
 

@@ -104,15 +104,31 @@ try {
     for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies), ...Object.keys(threeDmManifest.dependencies), ...Object.keys(threeMfManifest.dependencies), ...Object.keys(gltfManifest.dependencies), ...Object.keys(objManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
-    // The entry, its lane-free twin, the math classes and the STEP package's, and no declaration
-    // claims a stable tier: everything is experimental in 0.1.
+    // The entry, its lane-free twin, the math classes and the STEP package's.
     const entries = Object.keys(manifest.exports).sort().join(', ');
     if (entries !== '., ./core, ./fabrication, ./internal, ./materials/*.json, ./math, ./step-support, ./three') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core, ./fabrication, ./materials/*.json, ./math, ./step-support (the earlier name of ./internal) and ./three`);
-    const stable = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory()
-        ? stable(join(dir, d.name))
-        : d.name.endsWith('.d.ts') && readFileSync(join(dir, d.name), 'utf8').includes('@stability stable') ? [join(dir, d.name)] : []);
-    const claims = stable(join(DIST, 'types'));
-    if (claims.length > 0) throw new Error(`kernel-package-smoke: declarations claim a stable tier: ${claims.slice(0, 5).join(', ')}`);
+    // The stable words (ADR-306 `@public`, docs/kernel/STABILITY.md) say so
+    // in the shipped declarations, and nothing else does: each
+    // `@stability stable` sits on the declaration of a public name, and
+    // every public name has one.
+    const surface = JSON.parse(readFileSync(join(ROOT, 'scripts/kernel/api-surface.json'), 'utf8')).surface;
+    const publicNames = new Set(Object.entries(surface).filter(([, v]) => v.startsWith('public ')).map(([k]) => k.split(' ')[1]));
+    const declarationFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory()
+        ? declarationFiles(join(dir, d.name))
+        : d.name.endsWith('.d.ts') ? [join(dir, d.name)] : []);
+    const claimed = new Set();
+    const strays = [];
+    for (const file of declarationFiles(join(DIST, 'types'))) {
+        const text = readFileSync(file, 'utf8');
+        for (const m of text.matchAll(/@stability stable\b[\s\S]*?\*\/\s*(?:export\s+)?(?:declare\s+)?(?:abstract\s+)?(?:const|function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g)) {
+            const name = m[1].replace(/\$\d+$/, '');
+            if (publicNames.has(name)) claimed.add(name);
+            else strays.push(`${name} (${file.slice(DIST.length + 1)})`);
+        }
+    }
+    const unclaimed = [...publicNames].filter((n) => !claimed.has(n));
+    if (strays.length > 0) throw new Error(`kernel-package-smoke: declarations claim a stable tier for names that are not public: ${strays.slice(0, 5).join(', ')}`);
+    if (unclaimed.length > 0) throw new Error(`kernel-package-smoke: public names whose declarations do not say \`@stability stable\`: ${unclaimed.slice(0, 5).join(', ')}`);
     writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'kernel-consumer', private: true, type: 'module' }));
 
     const consumer = `

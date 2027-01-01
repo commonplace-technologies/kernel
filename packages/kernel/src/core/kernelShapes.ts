@@ -41,8 +41,8 @@ export function placedMesh(placed: PlacedModel): HalfEdgeMesh {
  * A unit of length a file states or a writer writes in.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type LengthUnit = 'mm' | 'cm' | 'm' | 'in' | 'ft';
 
@@ -77,8 +77,8 @@ export const METERS_PER_LENGTH_UNIT: Readonly<Record<LengthUnit, number>> = {
  * these, under `error` in a result with `ok: false`.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export interface Refusal<C extends string = string> {
     /** The reason, as a stable code to branch on. */
@@ -110,8 +110,8 @@ export interface Refusal<C extends string = string> {
  *   meanwhile.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export type RefusalKind = 'operands' | 'reference' | 'geometry' | 'loading' | 'internal' | 'stopped';
 
@@ -135,8 +135,8 @@ const STOPPED_CODES: ReadonlySet<string> = new Set(['canceled', 'timed-out', 'mo
  * not named here lies in the geometry.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function refusalKind(code: string): RefusalKind {
     if (OPERAND_CODES.has(code)) return 'operands';

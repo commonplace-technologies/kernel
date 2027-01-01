@@ -55,8 +55,8 @@ export function verbHost(subject: MeshVerbContext | Model, cameraId?: string): M
  * history })`) takes back its newest step, whichever model that changed.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function undo(model: Model): boolean {
     const mesh = meshOf(model);
@@ -68,8 +68,8 @@ export function undo(model: Model): boolean {
  * nothing to redo; a new change clears what could be redone.
  *
  * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * @stability stable
+ * @public
  */
 export function redo(model: Model): boolean {
     const mesh = meshOf(model);
