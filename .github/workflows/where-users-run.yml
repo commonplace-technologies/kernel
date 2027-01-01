@@ -1,0 +1,277 @@
+# The kernel where its users run it. Every other workflow runs on Linux,
+# Node 20, one fresh process per test file, and the source rather than the
+# package. Users run Node 22, 24 and 26, on macOS and Windows too, in
+# browser tabs open for hours, on the built packages. Nightly:
+#
+#   suite         The whole test suite on Node 22, 24 and 26 on Linux, and
+#                 on Node 26 on macOS and Windows. On Linux, Node 24 and 26
+#                 run with V8's Maglev on-stack replacement ON, as a user's
+#                 program does (KERNEL_MAGLEV_OSR=1; vitest.config.ts turns
+#                 it off for every other run): the engine fault of
+#                 https://github.com/nodejs/node/issues/66457, which those
+#                 versions will not be fixed for, shows here if the
+#                 kernel's code meets it.
+#   package       The packages, built once on Linux and packed, then
+#                 installed from the tarballs on each system and Node, and
+#                 run in Node, Chromium, Firefox and WebKit, the user's
+#                 program (tests/where-users-run/userProgram.ts) with them
+#                 (scripts/kernel/clean-install.mjs).
+#   fingerprints  The user's program's answers from every runtime compared
+#                 (scripts/where-users-run/compare-fingerprints.mjs).
+#   long-session  Verb sequences in one process with nothing reset,
+#                 answers compared with a second run and with a fresh
+#                 process (scripts/where-users-run/long-session.mjs), and
+#                 the fuzz guard tests in one process per shard
+#                 (--no-isolate), not a fresh module graph per file.
+#
+# A failure is a finding, not a broken build: the night goes red and the
+# failed jobs and tests are added to the one open `where-users-run`
+# issue (opening one if there is none). A pull request that changes this
+# workflow or its scripts runs a slice of it (11 jobs, not 46), so a change
+# to it is tried before it merges. The night's jobs are capped at about
+# twenty at once, so pull requests keep runners.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Where users run (nightly)
+
+on:
+  schedule:
+    # Daily at 03:00 UTC, clear of the shipped-settings run (08:00) and the fuzz soak (12:00).
+    - cron: '0 3 * * *'
+  pull_request:
+    paths:
+      - .github/workflows/where-users-run.yml
+      - scripts/where-users-run/**
+      - scripts/kernel/clean-install.mjs
+      - tests/where-users-run/**
+      - tests/core/tests/fuzz/long-session/**
+      - vitest.config.ts
+  # A maintainer can start a run by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+
+concurrency:
+  group: where-users-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    name: suite ${{ matrix.os }} node ${{ matrix.node }}${{ matrix.maglev == '1' && ' maglev-osr on' || '' }} ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      # At most ten at once, so the night's pull requests keep runners.
+      max-parallel: 10
+      # A pull request runs a slice: one small shard on each system and Node
+      # version. The night runs all thirty shards.
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node":22,"maglev":"","shard":"1/24"},{"os":"ubuntu-latest","node":24,"maglev":"1","shard":"2/24"},{"os":"ubuntu-latest","node":26,"maglev":"1","shard":"3/24"},{"os":"macos-latest","node":26,"maglev":"","shard":"4/24"},{"os":"windows-latest","node":26,"maglev":"","shard":"5/24"}]' || '[{"os":"ubuntu-latest","node":22,"maglev":"","shard":"1/6"},{"os":"ubuntu-latest","node":22,"maglev":"","shard":"2/6"},{"os":"ubuntu-latest","node":22,"maglev":"","shard":"3/6"},{"os":"ubuntu-latest","node":22,"maglev":"","shard":"4/6"},{"os":"ubuntu-latest","node":22,"maglev":"","shard":"5/6"},{"os":"ubuntu-latest","node":22,"maglev":"","shard":"6/6"},{"os":"ubuntu-latest","node":24,"maglev":"1","shard":"1/6"},{"os":"ubuntu-latest","node":24,"maglev":"1","shard":"2/6"},{"os":"ubuntu-latest","node":24,"maglev":"1","shard":"3/6"},{"os":"ubuntu-latest","node":24,"maglev":"1","shard":"4/6"},{"os":"ubuntu-latest","node":24,"maglev":"1","shard":"5/6"},{"os":"ubuntu-latest","node":24,"maglev":"1","shard":"6/6"},{"os":"ubuntu-latest","node":26,"maglev":"1","shard":"1/6"},{"os":"ubuntu-latest","node":26,"maglev":"1","shard":"2/6"},{"os":"ubuntu-latest","node":26,"maglev":"1","shard":"3/6"},{"os":"ubuntu-latest","node":26,"maglev":"1","shard":"4/6"},{"os":"ubuntu-latest","node":26,"maglev":"1","shard":"5/6"},{"os":"ubuntu-latest","node":26,"maglev":"1","shard":"6/6"},{"os":"macos-latest","node":26,"maglev":"","shard":"1/6"},{"os":"macos-latest","node":26,"maglev":"","shard":"2/6"},{"os":"macos-latest","node":26,"maglev":"","shard":"3/6"},{"os":"macos-latest","node":26,"maglev":"","shard":"4/6"},{"os":"macos-latest","node":26,"maglev":"","shard":"5/6"},{"os":"macos-latest","node":26,"maglev":"","shard":"6/6"},{"os":"windows-latest","node":26,"maglev":"","shard":"1/6"},{"os":"windows-latest","node":26,"maglev":"","shard":"2/6"},{"os":"windows-latest","node":26,"maglev":"","shard":"3/6"},{"os":"windows-latest","node":26,"maglev":"","shard":"4/6"},{"os":"windows-latest","node":26,"maglev":"","shard":"5/6"},{"os":"windows-latest","node":26,"maglev":"","shard":"6/6"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Tests
+        run: |
+          npx vitest run --maxWorkers="$WORKERS" --shard="$SHARD" 2>&1 | tee "suite-$LOG.log"
+          exit "${PIPESTATUS[0]}"
+        env:
+          SHARD: ${{ matrix.shard }}
+          # A hosted macOS runner has three cores and 7 GB; Linux and Windows four and 16 GB.
+          WORKERS: ${{ matrix.os == 'macos-latest' && '2' || '4' }}
+          NODE_OPTIONS: ${{ matrix.os == 'macos-latest' && '--max-old-space-size=3072' || '--max-old-space-size=6144' }}
+          KERNEL_MAGLEV_OSR: ${{ matrix.maglev }}
+          LOG: ${{ matrix.os }}-node${{ matrix.node }}-${{ strategy.job-index }}
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: where-users-run-log-suite-${{ strategy.job-index }}
+          path: suite-*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The packages as the publish workflow builds them: on Linux, Node 24.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:kernel
+      - name: Pack
+        run: |
+          mkdir packed
+          for dist in dist-kernel dist-kernel-*/; do (cd "$dist" && npm pack --pack-destination ../packed --loglevel=error > /dev/null); done
+          ls packed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: where-users-run-packed
+          path: packed/*.tgz
+          retention-days: 7
+
+  package:
+    name: package ${{ matrix.os }} node ${{ matrix.node }}
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      # A pull request runs one Node version on each system; the night all nine.
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node":22},{"os":"macos-latest","node":24},{"os":"windows-latest","node":26}]' || '[{"os":"ubuntu-latest","node":22},{"os":"ubuntu-latest","node":24},{"os":"ubuntu-latest","node":26},{"os":"macos-latest","node":22},{"os":"macos-latest","node":24},{"os":"macos-latest","node":26},{"os":"windows-latest","node":22},{"os":"windows-latest","node":24},{"os":"windows-latest","node":26}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: where-users-run-packed
+          path: packed
+      # The three browser engines, at the playwright-core the script drives.
+      - name: Browsers
+        run: npx --yes playwright-core@1.63.0 install ${{ matrix.os == 'ubuntu-latest' && '--with-deps' || '' }} chromium firefox webkit
+      - name: Install from the tarballs and run
+        run: |
+          node scripts/kernel/clean-install.mjs --packed packed 2>&1 | tee "package-$LOG.log"
+          exit "${PIPESTATUS[0]}"
+        env:
+          CLEAN_INSTALL_BROWSERS: chromium,firefox,webkit
+          CLEAN_INSTALL_FINGERPRINTS: fingerprints
+          LOG: ${{ matrix.os }}-node${{ matrix.node }}
+      - name: Upload the answers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: where-users-run-fingerprints-${{ matrix.os }}-node${{ matrix.node }}
+          path: fingerprints/*.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: where-users-run-log-package-${{ matrix.os }}-node${{ matrix.node }}
+          path: package-*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  fingerprints:
+    needs: package
+    if: ${{ !cancelled() && needs.package.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: where-users-run-fingerprints-*
+          path: fingerprints
+      - name: Compare every runtime's answers
+        run: node scripts/where-users-run/compare-fingerprints.mjs fingerprints 2>&1 | tee fingerprints-compare.log; exit "${PIPESTATUS[0]}"
+        shell: bash
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: where-users-run-log-fingerprints
+          path: fingerprints-compare.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  long-session:
+    name: long session ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      # A pull request runs a short session only; the night all three parts.
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '["sequences"]' || '["sequences","guards 1/2","guards 2/2"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Run
+        shell: bash
+        run: |
+          if [ "$PART" = sequences ]; then
+            node scripts/where-users-run/long-session.mjs --sequences "$SEQUENCES" --fresh "$FRESH" --out long-session-out 2>&1 | tee long-session-sequences.log
+          else
+            # One process, one module graph, every fuzz guard test file after another.
+            shard="${PART#guards }"
+            npx vitest run --no-isolate --maxWorkers=1 --no-file-parallelism --shard="$shard" tests/core/tests/fuzz 2>&1 | tee "long-session-guards-${shard%/*}.log"
+          fi
+          exit "${PIPESTATUS[0]}"
+        env:
+          PART: ${{ matrix.part }}
+          SEQUENCES: ${{ github.event_name == 'pull_request' && '20' || '300' }}
+          FRESH: ${{ github.event_name == 'pull_request' && '3' || '20' }}
+          NODE_OPTIONS: --max-old-space-size=12288
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: where-users-run-log-long-session-${{ strategy.job-index }}
+          path: long-session-*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report:
+    needs: [suite, package, fingerprints, long-session]
+    if: always() && github.event_name != 'pull_request' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: where-users-run-log-*
+          merge-multiple: true
+      - name: File the failures on the where-users-run issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="Where-users-run run: $RUN_URL (commit ${GITHUB_SHA:0:7}). The logs are the run's where-users-run-log artifacts."
+          for log in *.log; do
+            failed=$(grep -hE '^ *(FAIL|×)|clean-install: .*(wrong|threw|refused|failed)|answers disagree|answers differ|Error:' "$log" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-300 | sort -u | head -30)
+            [ -n "$failed" ] && body+=$'\n\n'"**${log%.log}**"$'\n```\n'"$failed"$'\n```'
+          done
+          gh label create where-users-run --repo "$GITHUB_REPOSITORY" --color 5319E7 \
+            --description "A test fails on a Node version, system, browser or long session users have" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label where-users-run --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label where-users-run \
+              --title "Where users run (nightly): tests fail" --body "$body"
+          fi
+      - name: Fail the run
+        run: exit 1

@@ -78,9 +78,17 @@ export function closedSoup(mesh: HalfEdgeMesh): Soup {
     if (mesh.faces.size === 0) return new Float64Array(0);
     const split = findSolidShells(mesh);
     if (split.solids.length === 0) return new Float64Array(0);
-    const part = split.hasSketch ? solidPartOf(mesh, split.solids) : mesh;
+    return faceSoup(split.hasSketch ? solidPartOf(mesh, split.solids) : mesh);
+}
+
+/**
+ * `mesh`'s faces as float64 triangles at the fine sag, or only the faces
+ * in `only`.
+ * @internal
+ */
+export function faceSoup(part: HalfEdgeMesh, only?: ReadonlySet<string>): Soup {
     const report: MeshGLGridReport = { gridFaceIds: new Set() };
-    const g = halfEdgeToMeshGL(part, 0, undefined, undefined, report, FINE_SOUP);
+    const g = halfEdgeToMeshGL(part, 0, only, undefined, report, FINE_SOUP);
     const P = report.positions ?? Array.from(g.vertProperties);
     const n = report.positions ? 3 : g.numProp;
     const T = g.triVerts;
@@ -263,8 +271,11 @@ export function membershipBreaks(kind: JudgedBoolean, a: Soup, b: Soup, r: Soup,
 /** The codes of a Boolean that found nothing to make: the partner then made nothing, of volume 0. */
 const MADE_NOTHING = new Set(['empty-result', 'disjoint']);
 
-/** The kernel's volume of `mesh`'s closed shells. */
-function kernelVolume(mesh: HalfEdgeMesh): number {
+/**
+ * The kernel's volume of `mesh`'s closed shells.
+ * @internal
+ */
+export function kernelVolume(mesh: HalfEdgeMesh): number {
     if (mesh.faces.size === 0) return 0;
     const split = findSolidShells(mesh);
     if (split.solids.length === 0) return 0;

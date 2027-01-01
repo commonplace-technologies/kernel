@@ -392,8 +392,13 @@ function recordProblem(payload: ModelDocument['mesh']): string | null {
             ids[kind].add(id);
         }
     }
+    // A reference is an id, or absent or `null` for none: anything else (a
+    // number, an object) names no record, and reading it as none would let
+    // a half-edge lose its twin unseen.
     const check = (owner: readonly [keyof typeof tables, string], key: string, ref: unknown, kind: keyof typeof tables): string | null =>
-        typeof ref === 'string' && !ids[kind].has(ref) ? sentences(say('unreadable#missing-record', { kind: owner[0], owner: owner[1], field: key, ref: JSON.stringify(ref) })) : null;
+        ref !== undefined && ref !== null && !(typeof ref === 'string' && ids[kind].has(ref))
+            ? sentences(say('unreadable#missing-record', { kind: owner[0], owner: owner[1], field: key, ref: typeof ref === 'number' ? String(ref) : safeJSON(ref) }))
+            : null;
     for (const v of payload.vertices as Array<Record<string, unknown>>) {
         const p = check(['vertex', String(v.id)], 'halfEdge', v.halfEdge, 'half-edge');
         if (p) return p;
@@ -473,7 +478,14 @@ export function loadMesh(doc: unknown, options: LoadOptions = {}): MeshLoadResul
     // (binding curves to their faces) can take without end.
     for (const v of payload.vertices as Array<Record<string, unknown>>) {
         const at = v.position as Record<string, unknown> | unknown[] | undefined;
-        const [x, y, z] = (Array.isArray(at) ? at : [at?.x, at?.y, at?.z]).map(Number);
+        // Numbers only: turning a list into a number writes it as text
+        // first, and a list nested deep enough overflows the stack there.
+        const [x, y, z] = (Array.isArray(at) ? at.slice(0, 3) : [at?.x, at?.y, at?.z]).map((c) => (typeof c === 'number' ? c : NaN));
+        if (![x, y, z].every(Number.isFinite)) {
+            const shown = (c: unknown) => (typeof c === 'number' ? String(c) : c === undefined ? 'undefined' : Array.isArray(c) ? 'a list' : safeJSON(c));
+            const [sx, sy, sz] = (Array.isArray(at) ? [at[0], at[1], at[2]] : [at?.x, at?.y, at?.z]).map(shown);
+            return refuse('unreadable', sentences(say('unreadable#not-finite', { vertex: String(v.id), x: sx, y: sy, z: sz })));
+        }
         if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > MAX_COORDINATE) {
             return refuse('unreadable', sentences(say('unreadable#too-far', { vertex: String(v.id), x, y, z, limit: MAX_COORDINATE })));
         }
