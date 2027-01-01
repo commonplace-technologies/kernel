@@ -33,6 +33,7 @@
  * holds the two equal.
  * @internal
  */
+import { isClosedBandSeam } from './ClosedBandSeamEdge';
 import { FaceLoopCorruption } from './DegeneracyErrors';
 import { kernelPart } from '../kernelPart';
 import { Vector3 } from '../math/linear';
@@ -62,6 +63,7 @@ import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { OWN_SIZE_DEVIATION, displayDeviationRule, quantizedLinear, type ChordDeviation } from './RenderDeviation';
 import { forgetKeptDrawings } from './SamplerTape';
+export { isClosedBandSeam } from './ClosedBandSeamEdge';
 
 /**
  * What a frame is drawn with.
@@ -519,7 +521,7 @@ class HalfEdgeTessellation implements KernelTessellation {
             id: edge.id,
             startId: startV.id,
             endId: endV.id,
-            soft: !!edge.isSoft,
+            soft: !!edge.isSoft || isClosedBandSeam(edge),
             ...(edge.crease ? { crease: edge.crease.kind } : {}),
             curved: samples !== null,
             points: toF64(samples ?? [startV.position, endV.position]),
