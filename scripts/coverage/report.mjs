@@ -127,6 +127,13 @@ for (const [file, cov] of [...merged].sort(([a], [b]) => a.localeCompare(b))) {
     files.push(row);
 }
 
+// Shard reports with no source file in them are a broken run (the include
+// pattern, the paths), not a suite that runs everything.
+if (files.length === 0 || files.every((r) => r.statements === 0)) {
+    console.error(`the ${reports.length} shard reports under ${inDir} hold no statement of packages/*/src: nothing to report`);
+    process.exit(2);
+}
+
 const KEYS = ['statements', 'statementsRun', 'functions', 'functionsRun', 'branches', 'branchesRun', 'throws', 'throwsRun'];
 const sum = (rows) => {
     const t = Object.fromEntries(KEYS.map((k) => [k, 0]));
