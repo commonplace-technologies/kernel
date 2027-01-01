@@ -77,3 +77,46 @@ export function addHelicalStrip(mesh: HalfEdgeMesh, spec: HelicalStripSpec): Fac
     if (isBrepShellRefusal(built)) throw new Error(built.detail);
     return [...mesh.faces.values()].find((f) => !before.has(f.id))!;
 }
+
+/**
+ * A closed coil in `mesh`: a bar of section `r0`..`r1` by `height`, wound round the `z` axis, its four long sides
+ * bicubic strips and its two ends flat. Returns its top side, the one facing its own next turn.
+ * @internal
+ */
+export function addHelicalCoil(mesh: HalfEdgeMesh, spec: { turns: number; pitch: number; r0: number; r1: number; height: number }): Face {
+    const { turns, pitch, r0, r1, height } = spec;
+    const pieces = Math.round(turns * PER_TURN), dt = (2 * Math.PI) / PER_TURN;
+    const corners = [[r0, 0], [r1, 0], [r1, height], [r0, height]];
+    const point = (k: number, [r, z]: number[]) => new Vector3(r * Math.cos(k * dt), r * Math.sin(k * dt), z + (pitch * k) / PER_TURN);
+    const speed = (k: number, [r]: number[]) => new Vector3(-r * Math.sin(k * dt), r * Math.cos(k * dt), pitch / (2 * Math.PI));
+    const piece = (k: number, c: number[]): [Vector3, Vector3, Vector3, Vector3] => [
+        point(k, c), point(k, c).addScaledVector(speed(k, c), dt / 3), point(k + 1, c).addScaledVector(speed(k + 1, c), -dt / 3), point(k + 1, c),
+    ];
+    const vertices = corners.flatMap((c) => Array.from({ length: pieces + 1 }, (_, k) => point(k, c)));
+    const at = (c: number, k: number) => c * (pieces + 1) + k;
+    const edges: BrepShellSpec['edges'][number][] = corners.flatMap((c, i) => Array.from({ length: pieces }, (_, k) => (
+        { from: at(i, k), to: at(i, k + 1), curve: { type: 'bezier-cubic' as const, controls: piece(k, c) } })));
+    for (let i = 0; i < 4; i++) edges.push({ from: at(i, 0), to: at((i + 1) % 4, 0) }, { from: at(i, pieces), to: at((i + 1) % 4, pieces) });
+    const start = (i: number) => 4 * pieces + 2 * i, end = (i: number) => start(i) + 1;
+    const countU = 3 * pieces + 1, ks = Array.from({ length: pieces }, (_, k) => k);
+    const knotsU = [0, 0, 0, 0, ...ks.slice(1).flatMap((k) => [k, k, k]), pieces, pieces, pieces, pieces];
+    const use = (edge: number, reversed: boolean): BrepEdgeUse => ({ edge, reversed });
+    const faces: BrepShellSpec['faces'][number][] = corners.map((c, i) => {
+        const j = (i + 1) % 4, controls: Vector3[] = [];
+        for (let m = 0; m < countU; m++) {
+            const k = Math.min(pieces - 1, Math.floor(m / 3)), a = piece(k, c)[m - 3 * k], b = piece(k, corners[j])[m - 3 * k];
+            for (const w of [0, 1, 2, 3]) controls.push(a.clone().lerp(b, w / 3));
+        }
+        const surface: NurbsSurfaceBicubic = { degreeU: 3, degreeV: 3, uCount: countU, vCount: 4, controls, weights: controls.map(() => 1), knotsU, knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+        return {
+            surface: { kind: 'trimmed-patch', patch: { kind: 'nurbs-surface-bicubic', surface }, reversed: false },
+            loops: [[...ks.map((k) => use(i * pieces + k, false)), use(end(i), false), ...[...ks].reverse().map((k) => use(j * pieces + k, true)), use(start(i), true)]],
+        };
+    });
+    faces.push({ surface: { kind: 'planar' }, loops: [[0, 1, 2, 3].map((i) => use(start(i), false))] });
+    faces.push({ surface: { kind: 'planar' }, loops: [[3, 2, 1, 0].map((i) => use(end(i), true))] });
+    const before = new Set(mesh.faces.keys());
+    const built = buildBrepShell(mesh, { vertices, edges, faces });
+    if (isBrepShellRefusal(built)) throw new Error(built.detail);
+    return [...mesh.faces.values()].filter((f) => !before.has(f.id))[2];
+}

@@ -11,7 +11,10 @@ import { beforeAll, expect, it } from 'vitest';
 import { draw, meshVerbContext, revolve } from '../kernelApi';
 import { loadKernel } from '../kernelLoad';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { findVertexAt } from './MeshEdgeSplit';
 import { validateMesh } from './MeshValidator';
+import { Vector3 } from '../math/linear';
+import { activeWeldTolerance } from './Cutter';
 
 beforeAll(() => loadKernel(), 120_000);
 
@@ -26,10 +29,9 @@ it('a sheet through the corner of four curved faces gets no face of no area', as
     });
     expect(ring.ok).toBe(true);
     // Across the widest circle (radius 1 about the axis) at 30 degrees, where two of its arcs join.
-    const corner = { x: 1 + Math.sqrt(0.75), y: 1.5, z: 0.25 };
-    expect([...mesh.vertices.values()].some((v) => Math.hypot(v.position.x - corner.x, v.position.y - corner.y, v.position.z - corner.z) < 1e-9)).toBe(true);
+    expect(findVertexAt(mesh, new Vector3(1 + Math.sqrt(0.75), 1.5, 0.25))).not.toBeNull();
     const sheet = await draw.rectangle(ctx, { corners: [[1.5, 1.5, 0], [3, 1.5, 0], [3, 1.5, 1.5], [1.5, 1.5, 1.5]] });
     expect(sheet.ok).toBe(true);
-    for (const h of mesh.halfEdges.values()) expect(h.vertex.position.distanceTo(h.twin!.vertex.position)).toBeGreaterThan(1e-6);
+    for (const h of mesh.halfEdges.values()) expect(h.vertex.position.distanceTo(h.twin!.vertex.position)).toBeGreaterThan(activeWeldTolerance());
     expect(validateMesh(mesh)).toEqual([]);
 });

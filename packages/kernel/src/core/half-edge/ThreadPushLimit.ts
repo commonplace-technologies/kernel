@@ -15,13 +15,15 @@ import type { Vector3 } from '../math/linear';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { faceModel, intersectCurveFace } from '../math/CurveSurfaceIntersection';
 import { holdingFaceModels } from '../math/FaceModelHold';
-import { piecePoint, regionContains } from '../math/FaceTrimRegion';
+import { pieceBox, piecePoint, regionContains } from '../math/FaceTrimRegion';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { shiftDirection } from './FreeformShift';
 
 /** Points tried across the side's `(u, v)` box, each way: the long way round the screw, and across it. */
 const TRIED_ALONG = 16, TRIED_ACROSS = 4;
+/** Points read along a piece of the side's outline that has no bounds of its own. */
+const PIECE_POINTS = 8;
 /** Rays that must lie between two turns. */
 const BETWEEN = 3;
 /** Halvings that find the side's edge from a point inside it. */
@@ -48,8 +50,10 @@ export function threadPushLimit(mesh: HalfEdgeMesh, face: Face, facing: Vector3,
         const { surf, region } = m, near = TOLERANCES.solidClassifyRel * surf.scale;
         let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
         for (const piece of region.outer!.kind === 'path' ? region.outer!.pieces : []) {
-            const [u, v] = piecePoint(piece, 0);
-            u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+            // A piece with no bounds (a march's) is read at points along it.
+            const box = pieceBox(piece);
+            const at = box ? [[box.x0, box.y0], [box.x1, box.y1]] : Array.from({ length: PIECE_POINTS }, (_, k) => piecePoint(piece, k / PIECE_POINTS));
+            for (const [u, v] of at) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
         }
         /** Where the ray from `(u, v)` first meets `on`, or `null` where it does not, or cannot be read. */
         const meets = (u: number, v: number, on: Face, within: number): number | null => {
