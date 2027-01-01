@@ -15,7 +15,7 @@ import { meshVerbContext } from '@commonplace-technologies/kernel/internal';
 import { fold } from '../../kernel/src/core/verbs/foldVerb';
 import { placeStep, storedFoldSteps } from '@commonplace-technologies/kernel/internal';
 import { largestPanel } from '@commonplace-technologies/kernel/internal';
-import { readFold, writeFold } from './foldApi';
+import { readFold, writeFold } from './index';
 import type { FoldDocument } from './FoldFile';
 import { anglesFromCoords, developFaces, keepsFaceShapes, splitCrossings } from './foldStates';
 import '../../kernel/src/core/arrangement/ArrangementFaceSync';

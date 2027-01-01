@@ -17,7 +17,7 @@ import { exactRevolutionWalls, revolveStations } from '../../kernel/src/core/hal
 import { Vector3 } from '@commonplace-technologies/kernel/internal';
 import { loadKernel } from '@commonplace-technologies/kernel/internal';
 import { draw, meshVerbContext, offset, paperModel, validate } from '../../kernel/src/core/kernelApi';
-import { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from './dxfApi';
+import { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from './index';
 import { viewDrawing } from '../../kernel/src/core/viewApi';
 import { bulgeArc } from './dxfRead';
 import { bezierPieces, drawableCubics } from './dxfDraw';

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { meshOf } from '@commonplace-technologies/kernel/internal';
-import { readStl } from './stlApi';
+import { readStl } from './index';
 import { indexStl } from './stlMesh';
 
 type P = readonly [number, number, number];

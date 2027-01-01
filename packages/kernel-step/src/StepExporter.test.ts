@@ -31,7 +31,7 @@ import { pointOnArc } from '../../kernel/src/core/math/ArcMath';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { StepTree, place, placed } from './StepExporter.testutil';
 import { readStepFile } from '@commonplace-technologies/kernel/internal';
-import { readStep } from './stepApi';
+import { readStep } from './index';
 import { revolve, revolveSweepOfDegrees } from '../../kernel/src/core/half-edge/RevolveCompose';
 import { stepReal, stepString } from '@commonplace-technologies/kernel/internal';
 import { compatibleRails, conicNurbs, curveNurbs, evalNurbs, fitCurve } from '../../kernel/src/core/io/brep/StepNurbs';
