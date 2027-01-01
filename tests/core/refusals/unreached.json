@@ -41,5 +41,6 @@
     "layers-joined": "guard: a panel that stays sharing a corner on the moving side with one that moves; the creases at that corner carry the move to every panel round it"
   },
   "foldUpNet": { "corrupt-ring": "guard: as fold" },
-  "foldCurvedCrease": { "no-fit": "open: no cone or cylinder fits the crease" }
+  "foldCurvedCrease": { "no-fit": "open: no cone or cylinder fits the crease" },
+  "fillet": { "end-face-not-square": "guard: ellipse rails are in every build, so an edge whose end face is not square to it is rounded (the trapezoid prism limitation test), not refused" }
 }
