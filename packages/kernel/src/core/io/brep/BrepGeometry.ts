@@ -17,7 +17,7 @@
 import { chainPoint, ruledChainRails } from '../../half-edge/RuledChain';
 import { Matrix3, Matrix4, Vector3 } from '../../math/linear/index';
 import { matrix4Determinant } from '../../math/PinnedThreeMath';
-import type { Face, HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../../half-edge/HalfEdgeMesh';
 import type { ArcCurve, SurfaceTrim } from '../../half-edge/EdgeCurve';
 import { arcHalfEdgeWalksForward } from '../../half-edge/DevelopedArcHost';
 // The writer reads the developed-arc chunk directly (it is not lazy here),
@@ -42,6 +42,14 @@ import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IO_LENGTH_FLOOR, NURBS_DIFFERENCE_STEP } from '../../math/tolerances/io';
 import { hypot3 } from '../../math/hypot';
 import { libm } from '../../math/libm';
+
+/**
+ * Where `he` starts: its twin's end, or, on an open face's edge saved with
+ * no twin, where the half-edge before it in the loop ends.
+ */
+function startVertex(he: HalfEdge): Vertex {
+    return he.twin?.vertex ?? he.prev?.vertex ?? he.vertex;
+}
 
 /**
  * A tensor-product NURBS surface: `rows[i][j]`, `i` along u, `j` along v,
@@ -193,11 +201,11 @@ export class BrepGeometry {
     walksForward(he: HalfEdge, at: (t: number) => Vector3): boolean {
         const c = he.curve;
         if (c.type === 'arc' || c.type === 'ellipse') {
-            if (he.twin!.vertex === he.vertex) return selfLoopArcForward(he);
+            if (startVertex(he) === he.vertex) return selfLoopArcForward(he);
             if (c.type === 'arc') return arcHalfEdgeWalksForward(he);
         }
         const p0 = at(0);
-        return p0.distanceToSquared(he.twin!.vertex.position) <= p0.distanceToSquared(he.vertex.position);
+        return p0.distanceToSquared(startVertex(he).position) <= p0.distanceToSquared(he.vertex.position);
     }
 
     /**
@@ -207,7 +215,7 @@ export class BrepGeometry {
      * through its samples as `he` walks it.
      */
     edge(he: HalfEdge): EdgeGeom {
-        const origin = he.twin!.vertex;
+        const origin = startVertex(he);
         const dest = he.vertex;
         const c = he.curve;
         if (c.type === 'line') {
@@ -308,7 +316,7 @@ export class BrepGeometry {
         const forward = this.walksForward(he, (t) => evalNurbs(nurbs, t));
         const tol = RESOLUTION_REL * this.extent(host!);
         const kernel = sampleHalfEdgeAtParameters(he, [0.25, 0.5, 0.75]);
-        const ends = [he.twin!.vertex.position, he.vertex.position];
+        const ends = [startVertex(he).position, he.vertex.position];
         const a = evalNurbs(nurbs, forward ? 0 : 1), b = evalNurbs(nurbs, forward ? 1 : 0);
         if (a.distanceTo(ends[0]) > this.localTolerance || b.distanceTo(ends[1]) > this.localTolerance) return null;
         for (const p of kernel) if (this.distanceToCurve(nurbs, p) > Math.max(tol, this.localTolerance / 1000)) return null;
@@ -410,7 +418,7 @@ export class BrepGeometry {
 
     /** A rail half-edge's curve as NURBS in the half-edge's own walk. */
     private railNurbs(he: HalfEdge): Nurbs | null {
-        const n = curveNurbs(he.curve, [he.twin!.vertex.position, he.vertex.position]);
+        const n = curveNurbs(he.curve, [startVertex(he).position, he.vertex.position]);
         if (!n) return null;
         return this.walksForward(he, (t) => evalNurbs(n, t)) || he.curve.type === 'line' ? n : reverseNurbs(n);
     }
