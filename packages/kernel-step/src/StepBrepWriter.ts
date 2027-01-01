@@ -193,8 +193,10 @@ class BrepWriter {
     private edge(he: HalfEdge): { id: string; forward: boolean } {
         const hit = this.edgeIds.get(he);
         if (hit) return hit;
-        const twin = he.twin!;
-        const origin = twin.vertex;
+        // An edge of an open face may have no twin (a save that wrote
+        // none): it starts where the half-edge before it in the loop ends.
+        const twin = he.twin;
+        const origin = twin?.vertex ?? he.prev?.vertex ?? he.vertex;
         const dest = he.vertex;
         const c = he.curve;
         let geom: string;
@@ -242,8 +244,8 @@ class BrepWriter {
         const end = forward ? dest : origin;
         // Every use of the edge (ADR-110) is one EDGE_CURVE.
         let halves: HalfEdge[];
-        try { halves = halfEdgesOfEdge(he); } catch { halves = [he, twin]; }
-        if (!halves.includes(twin)) halves.push(twin);
+        try { halves = halfEdgesOfEdge(he); } catch { halves = twin ? [he, twin] : [he]; }
+        if (twin && !halves.includes(twin)) halves.push(twin);
         const along = new Map<HalfEdge, boolean>();
         for (const x of halves) {
             if (this.edgeIds.has(x)) continue;
