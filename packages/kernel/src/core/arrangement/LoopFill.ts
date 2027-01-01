@@ -489,7 +489,9 @@ function coveredAcross(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: Pla
  * each other.
  */
 function arcSideTaken(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame): boolean {
-    if (!loop.some((h) => h.curve.type === 'arc')) return false;
+    // (Not round a whole circle, one vertex at both ends: neither the walk
+    // nor the ends tell its way round there.)
+    if (!loop.some((h) => h.curve.type === 'arc') || loop.some((h) => h.vertex === h.twin!.vertex)) return false;
     const poly = loopPolygon(loop);
     let area = 0;
     for (let i = 0; i < poly.length; i++) area += poly[i].clone().cross(poly[(i + 1) % poly.length]).dot(frame.normal);
