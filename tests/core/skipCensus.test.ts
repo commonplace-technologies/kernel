@@ -1,5 +1,5 @@
 /**
- * No test skips silently (testing audit 2027-01-01, lane F). A test that
+ * No test skips silently. A test that
  * runs only under a condition (`describe.skipIf`, `it.runIf`, …) is listed
  * in `skips.json` with where it does run, and a workflow named there must
  * exist and set the condition's variable; an unconditional `.skip`, `.only`

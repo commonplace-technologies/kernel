@@ -1,5 +1,4 @@
-# The checks that exist and that no other workflow runs (testing audit
-# 2027-01-01, lane F): each needs something the pull-request run does not
+# The checks that exist and that no other workflow runs: each needs something the pull-request run does not
 # have, so it skipped or sat unused.
 #
 #   bsi      The buildingSMART Alignment-atomic-testset: the IFC reader's
