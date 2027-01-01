@@ -1,8 +1,7 @@
 /**
  * Rule 34 reads a face bounded by one or two straight edges: two lines
  * between the same two corners lie on each other, so the face has no
- * area. No verb draws one; a saved file can hold one, and so can a file read
- * back from STEP whose only face is one.
+ * area. No verb draws one; a saved file can hold one.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../kernel';
