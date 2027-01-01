@@ -3,8 +3,9 @@
  * `applyPlan`).
  * @internal
  */
-import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
+import { faceHoldingWire } from './FaceRegion';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 
 /**
@@ -92,6 +93,18 @@ export function wireOnlyVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
     } catch {
         return false;
     }
+}
+
+/**
+ * Whether the wire `h`, which passes through a point of one of `pieces`,
+ * lies in it. A wire with both ends free is in no face's ring, so none is
+ * named as holding it: in the pieces' plane it lies there.
+ * @internal
+ */
+export function wireLiesIn(mesh: HalfEdgeMesh, h: HalfEdge, pieces: readonly Face[], plane: { n: Vector3; d: number } | null | undefined, tol: number): boolean {
+    const holder = faceHoldingWire(mesh, h);
+    if (holder) return pieces.includes(holder);
+    return !!plane && [h.vertex, h.twin!.vertex].every((v) => wireOnlyVertex(mesh, v) && Math.abs(plane.d - plane.n.dot(v.position)) <= tol);
 }
 
 /**
