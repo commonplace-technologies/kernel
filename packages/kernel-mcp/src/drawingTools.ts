@@ -102,7 +102,10 @@ export function buildDrawingTools(scene: Scene): ToolDefinition[] {
                 ...(l.kind === 'edge' ? { edgeId: l.edgeId } : { faceId: l.faceId }),
                 kind: l.kind, hidden: l.hidden, points: pts(l.points), depth: roundV(l.depth),
             }));
-            const faces = v.faces.map((f) => ({ model: chosen[f.body].name, faceId: f.faceId, area: round(f.area), at: roundV(f.at) }));
+            const faces = v.faces.map((f) => ({
+                    model: chosen[f.body].name, faceId: f.faceId, area: round(f.area),
+                    outline: pts(f.outline), holes: f.holes.map(pts), at: roundV(f.at), clearance: round(f.clearance),
+                }));
             const section = v.section ? {
                 regions: v.section.regions.map((r) => ({ model: chosen[r.body].name, area: round(r.area), outline: pts(r.outline.points) })),
                 traces: v.section.traces.length,

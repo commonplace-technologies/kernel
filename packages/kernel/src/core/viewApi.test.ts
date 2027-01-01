@@ -111,6 +111,13 @@ describe('view', () => {
         expect(top.faces.reduce((s, f) => s + f.area, 0)).toBeCloseTo(4 * Math.PI, 1);
     });
 
+    it('a small box far from the origin keeps its lines: the tolerance follows the view\'s extent, not its distance', async () => {
+        const model = await box(0, 0, 0.5, 0.5, 0.5);
+        const v = view([{ model, matrix: at(1e9) }], { direction: [0, 1, 0] });
+        expect(v.lines).toHaveLength(8);
+        expect(v.faces).toHaveLength(1);
+    });
+
     it('refuses what is not a view: a zero or missing direction, a cut across the view, beyond without a cut, a bad strip', async () => {
         const model = await box(0, 0, 1, 1, 1);
         expect(() => view(model, { direction: [0, 0, 0] })).toThrow(TypeError);

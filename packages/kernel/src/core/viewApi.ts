@@ -374,9 +374,15 @@ export function view(scene: Model | readonly PlacedModel[], options: ViewOptions
     const records = projectMeshesToPlane(items, frame, convention, tester, OWN_SIZE_DEVIATION, true);
 
     // A line shorter than this in the view is an edge seen end-on: a point, left out.
-    let size = 0;
-    for (const r of records) for (const p of r.points) size = Math.max(size, Math.abs(p.x), Math.abs(p.y));
-    const tiny = RESOLUTION_REL * size;
+    // The view's extent, not its distance from the origin: a model far from the origin keeps its tolerance.
+    let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+    for (const r of records) {
+        for (const p of r.points) {
+            lo = [Math.min(lo[0], p.x), Math.min(lo[1], p.y)];
+            hi = [Math.max(hi[0], p.x), Math.max(hi[1], p.y)];
+        }
+    }
+    const tiny = RESOLUTION_REL * Math.max(hi[0] - lo[0], hi[1] - lo[1], 0);
     const lines: ViewLine[] = [];
     for (const r of records) {
         if ((r.kind !== 'edge' && r.kind !== 'silhouette') || !r.world || !r.placedId) continue;

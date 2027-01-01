@@ -154,8 +154,8 @@ function ringsDistance(p: PagePoint, rings: readonly (readonly PagePoint[])[]): 
     return inside ? best : -best;
 }
 
-/** The most cells the pole search starts from. */
-const START_CELLS = 256;
+/** The most cells the pole search starts from along a region's longer side. */
+const START_SIDE = 16;
 
 /**
  * The pole of inaccessibility of a region (outer ring and holes, even-odd):
@@ -173,10 +173,10 @@ export function poleOfInaccessibility(rings: readonly (readonly PagePoint[])[], 
         }
     }
     const w = maxX - minX, h = maxY - minY;
-    // Square cells the region's shorter side across, but no more than START_CELLS of them: a
-    // sliver would otherwise start from millions. Any cell size bounds correctly (the distance
-    // is 1-Lipschitz), so this only changes where the search starts.
-    const first = Math.max(Math.min(w, h), Math.sqrt((w * h) / START_CELLS));
+    // Square cells the region's shorter side across, but no more than START_SIDE of them along
+    // its longer side: a sliver would otherwise start from millions. Any cell size bounds
+    // correctly (the distance is 1-Lipschitz), so this only changes where the search starts.
+    const first = Math.max(Math.min(w, h), Math.max(w, h) / START_SIDE);
     type Probe = { x: number; y: number; half: number; d: number; max: number };
     const probe = (x: number, y: number, half: number): Probe => {
         const d = ringsDistance([x, y], rings);
