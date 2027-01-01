@@ -19,7 +19,7 @@ try {
     run('npm', ['pack', '--silent', `@commonplace-technologies/kernel@${version}`], scratch);
     const tgz = readdirSync(scratch).find((f) => f.endsWith('.tgz'));
     run('tar', ['xzf', tgz], scratch);
-    const pkg = JSON.parse(readFileSync(join(scratch, 'package/package.json'), 'utf8'));
+    const pkg = JSON.parse(readFileSync(join(scratch, 'package', 'package.json'), 'utf8'));
     const three = JSON.parse(readFileSync(join(root, 'node_modules/three/package.json'), 'utf8')).version;
     writeFileSync(join(scratch, 'package.json'), '{"private":true}\n');
     const deps = Object.entries(pkg.dependencies ?? {}).map(([n, v]) => `${n}@${v}`);
