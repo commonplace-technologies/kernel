@@ -79,6 +79,7 @@ import { normalizeMessage as norm } from './signature';
 import { crossingsIn, loadCrossings, problemsOf } from './validatorProblems';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
+import { judgeAfter, judgeBefore, type JudgeBefore } from './secondJudge';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { READ_ONLY_OPS, runMoreStep, statedLosses, type MoreStep } from './moreSteps';
@@ -172,7 +173,8 @@ export type VerbFailureKind =
     | 'refusal-changed-model'
     | 'undo'
     | 'redo'
-    | 'frame';
+    | 'frame'
+    | 'judge';
 
 /**
  * A failed step.
@@ -186,6 +188,12 @@ export interface VerbFailure {
     signature: string;
     messages: string[];
 }
+
+/**
+ * Each step's answer (face count, volume) and each Boolean's engine in the last run, while `on` (the fault-seeding probe).
+ * @internal
+ */
+export const stepTrace = { on: false, answers: [] as string[], engines: [] as string[] };
 
 /**
  * What a sequence did.
@@ -237,6 +245,8 @@ export class FuzzDocument {
     frames = false;
     /** The seed of the next Boolean's motion. */
     frameSeed = 1;
+    /** Judge each Boolean a second way: point membership and inclusion–exclusion (`secondJudge.ts`). */
+    judge = false;
 
     /** Run once just before the next step's verb, after its operands are read (the history stress arms a fault here). */
     beforeVerb: (() => void) | null = null;
@@ -369,7 +379,7 @@ const TURNS = [0, Math.PI / 6, Math.PI / 4, 1e-7] as const;
  * The step's verb, run on `doc`. `null` when the step has no operands in this document (skipped).
  * @internal
  */
-export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[] } | null> {
+export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[]; judged?: JudgeBefore } | null> {
     switch (step.op) {
         case 'box': {
             const o = onGrid(step.at, step.jitter, step.nudge);
@@ -486,9 +496,10 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const vb = solidVolume(b);
             const verb = { unite: combineUnite, subtract: combineSubtract, intersect: combineIntersect }[step.kind];
             const frames = doc.frames && !doc.operandsCross ? await frameChecks(a.mesh, other, step.kind, doc.frameSeed++) : undefined;
+            const judged = doc.judge && !doc.operandsCross ? await judgeBefore(a.mesh, other, step.kind, doc.frameSeed++) : undefined;
             doc.markVerb();
             const result = await verb(doc.ctx(a.path), { other });
-            return { result, check: () => booleanBounds(doc, a.mesh, step.kind, va, vb), frames };
+            return { result, check: () => booleanBounds(doc, a.mesh, step.kind, va, vb), frames, judged };
         }
         case 'move': {
             // A mesh of its own, whole (or the root), turned about z and moved on the grid; a scale is refused.
@@ -747,6 +758,8 @@ export async function runVerbSequence(
         knownPaper?: (signature: string) => boolean;
         /** Check each Boolean against moved and swapped copies of its operands (`FuzzDocument.frames`). */
         frames?: boolean;
+        /** Judge each Boolean a second way (`FuzzDocument.judge`). */
+        judge?: boolean;
     } = {},
 ): Promise<VerbRun> {
     clearSoupMemo();
@@ -754,6 +767,7 @@ export async function runVerbSequence(
     await loadCrossings();
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
+    doc.judge = opts.judge ?? false;
     const outcomes = new Map<string, number>();
     const count = (key: string) => outcomes.set(key, (outcomes.get(key) ?? 0) + 1);
     // The paper standing of the document as last read, so a step that
@@ -763,6 +777,7 @@ export async function runVerbSequence(
         if (paper?.saved !== saved) paper = { saved, faces: paperByFace(doc.meshes()) };
         return paper.faces;
     };
+    stepTrace.answers.length = stepTrace.engines.length = 0;
     // What a step drew before its verb (a profile, or a solid the verb works on) is not the verb's loss.
     doc.readPaper = () => paperOf(doc.saved());
     const fail = (index: number, step: VerbStep, kind: VerbFailureKind, messages: string[]): VerbRun => ({
@@ -803,6 +818,7 @@ export async function runVerbSequence(
                 if (breaks.length) return fail(i, step, 'frame', breaks);
             }
             count(`${step.op}/${code}`);
+            if (stepTrace.on) stepTrace.answers.push(`${step.op}/${code}`);
             opts.onRefusal?.(i, code, result.error?.message ?? '');
             // A refusal leaves the document as the verb found it. A profile a
             // step drew before its verb is its own undo step, and stays; a
@@ -813,6 +829,11 @@ export async function runVerbSequence(
             continue;
         }
         count(`${step.op}/ok`);
+        if (stepTrace.on) {
+            const m = doc.lastMesh as HalfEdgeMesh | null;
+            stepTrace.answers.push(`${step.op}/ok ${m ? `${m.faces.size} ${computeSignedVolume(m).toPrecision(6)}` : ''}`);
+            if (step.op === 'combine') stepTrace.engines.push(String((result.value as { engine?: string } | undefined)?.engine));
+        }
         for (const n of result.notices) if (n.level === 'warning') count(`${step.op}/warning:${n.code}`);
         if (doc.lastMesh && result.notices.some((n) => n.code.startsWith('selfCrossing'))) doc.crossing.add(doc.lastMesh);
         const problems: string[] = [];
@@ -833,6 +854,8 @@ export async function runVerbSequence(
             const breaks = frameBreaks('ok', made.faces.size ? computeSignedVolume(made) : 0, loose, ran.frames, size, (value?.faceted ?? 0) > 0);
             if (breaks.length) return fail(i, step, 'frame', breaks);
         }
+        const verdict = ran.judged && made && !doc.crossing.has(made) ? judgeAfter(ran.judged, made, result.value) : [];
+        if (verdict.length) return fail(i, step, 'judge', verdict);
         if (doc.lastMesh && !doc.crossing.has(doc.lastMesh)) {
             const measure = measureDisagrees(doc.lastMesh);
             if (measure) return fail(i, step, 'measure', [measure]);
@@ -879,7 +902,7 @@ export async function runVerbSequence(
 export async function minimizeVerbSequence(
     steps: readonly VerbStep[],
     signature: string,
-    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean; frames?: boolean } = {},
+    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean; frames?: boolean; judge?: boolean } = {},
 ): Promise<VerbStep[]> {
     let cur = [...steps];
     const failure = (await runVerbSequence(cur, opts)).failure;

@@ -19,6 +19,9 @@
  *     operands moved by a rigid motion and swapped (`frameChecks.ts`, as
  *     the hunt's `verbs/frame` target) and reports only the `frame`
  *     classes; other classes are the plain soak's and the hunt's.
+ *   - `FUZZ_VERB_JUDGE=1` with the soak judges every Boolean a second way,
+ *     by point membership and inclusion–exclusion (`secondJudge.ts`, as the
+ *     hunt's `verbs/judge` target), and reports only the `judge` classes.
  *
  * A class found by the soak is pinned in `knownVerbBugs.ts` with its
  * minimal sequence, as an `it.fails` below, until its fix lands; then the
@@ -41,6 +44,9 @@ const SEED = process.env.FUZZ_VERB_SEED ? Number.parseInt(process.env.FUZZ_VERB_
 const SOAK_RUNS = process.env.FUZZ_VERB_SOAK ? Math.max(0, Number.parseInt(process.env.FUZZ_VERB_SOAK, 10)) : 0;
 const OPTS = { undoRedo: true };
 const FRAMES = process.env.FUZZ_VERB_FRAMES === '1';
+const JUDGE = process.env.FUZZ_VERB_JUDGE === '1';
+/** The one failure kind a checking soak reports, and the fuzzer name its log lines carry. */
+const ONLY = FRAMES ? 'frame' : JUDGE ? 'judge' : null;
 
 const known = (f: VerbFailure) => KNOWN_VERB_BUGS.some((b) => f.signature.startsWith(b.signature));
 
@@ -200,15 +206,15 @@ describe.runIf(KNOWN_VERB_BUGS.length > 0)('verb fuzzer — known bugs (each fai
 });
 
 describe.runIf(SOAK_RUNS > 0)('verb fuzzer — soak', () => {
-    const SOAK_OPTS = FRAMES ? { frames: true } : OPTS;
-    it(`reports every ${FRAMES ? 'frame ' : ''}failure class over ${SOAK_RUNS} sequences`, async () => {
+    const SOAK_OPTS = FRAMES ? { frames: true } : JUDGE ? { judge: true } : OPTS;
+    it(`reports every ${ONLY ? `${ONLY} ` : ''}failure class over ${SOAK_RUNS} sequences`, async () => {
         const seqs = fc.sample(arbVerbSequence(10), { numRuns: SOAK_RUNS, seed: SEED });
         const classes = new Map<string, { count: number; first: VerbFailure; steps: typeof seqs[number] }>();
         const outcomes = new Map<string, number>();
         for (const steps of seqs) {
             const r = await runVerbSequence(steps, SOAK_OPTS);
             for (const [k, v] of r.outcomes) outcomes.set(k, (outcomes.get(k) ?? 0) + v);
-            if (!r.failure || (FRAMES && r.failure.kind !== 'frame')) continue;
+            if (!r.failure || (ONLY && r.failure.kind !== ONLY)) continue;
             const c = classes.get(r.failure.signature);
             if (c) c.count++;
             else classes.set(r.failure.signature, { count: 1, first: r.failure, steps });
@@ -219,7 +225,7 @@ describe.runIf(SOAK_RUNS > 0)('verb fuzzer — soak', () => {
             const minimal = await minimizeVerbSequence(c.steps, sig, SOAK_OPTS);
             fresh.push(`${c.count}× ${describeFailure(c.first)}\n  minimal: ${JSON.stringify(minimal)}`);
             // One line a class, for tools that read the log.
-            console.log(`FUZZ_CLASS ${JSON.stringify({ fuzzer: FRAMES ? 'verbs/frame' : 'verbs', seed: SEED, signature: sig, kind: c.first.kind, count: c.count, steps: minimal })}`);
+            console.log(`FUZZ_CLASS ${JSON.stringify({ fuzzer: ONLY ? `verbs/${ONLY}` : 'verbs', seed: SEED, signature: sig, kind: c.first.kind, count: c.count, steps: minimal })}`);
         }
         if (process.env.FUZZ_PRINT_TELEMETRY) {
             console.log(`verb soak: ${SOAK_RUNS} sequences, ${classes.size} failure classes`);

@@ -1,0 +1,4 @@
+{
+ "about": "Metamorphic relations known to break on this suite (scripts/corpus/metamorphic.ts). Each is a finding to fix; the nightly run fails on any break not listed here. First recorded 2027-01-01 from the check's first run (1,269 cases, every relation kept).",
+ "breaks": []
+}
