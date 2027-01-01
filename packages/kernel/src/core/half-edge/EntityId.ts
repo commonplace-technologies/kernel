@@ -81,6 +81,16 @@ let OWN_PREFIX = `${TAG}_`;
 let count = 0;
 
 /**
+ * Where each writer's counter stood when the process last drew under
+ * another tag, or the highest counter a load read under that writer, plus
+ * one: so a return to a writer named before, or a writer whose ids a
+ * load read while another was writing, goes on past every id it drew and
+ * never issues one again (kernel issue 1796). Only writers' names are
+ * kept ({@link WRITER_PATTERN}): a drawn tag is never returned to.
+ */
+const writerCounts = new Map<string, number>();
+
+/**
  * A writer's name, as a host gives it ({@link setEntityWriter}): a
  * lowercase letter other than `z`, then up to 23 lowercase letters and
  * digits. A drawn tag always begins with `z` and is eight characters, so
@@ -102,9 +112,10 @@ export const WRITER_PATTERN = /^[a-y][0-9a-z]{0,23}$/;
 export function setEntityWriter(writer: string): boolean {
     if (!WRITER_PATTERN.test(writer)) return false;
     if (TAG === writer) return true;
+    if (WRITER_PATTERN.test(TAG)) writerCounts.set(TAG, count);
     TAG = writer;
     OWN_PREFIX = `${TAG}_`;
-    count = 0;
+    count = writerCounts.get(writer) ?? 0;
     return true;
 }
 
@@ -120,12 +131,17 @@ export function newEntityId(): string {
  * Reserve the ids a load read: an id this process's tag drew (in an
  * earlier session that drew the same tag) moves the counter past it, so
  * {@link newEntityId} never draws an id the loaded mesh holds. Other ids
- * (other tags, UUIDs) cannot meet one this process draws. O(ids).
+ * (other tags, UUIDs) cannot meet one this process draws, unless the
+ * host names their writer later: a writer's id moves that writer's
+ * counter too, for when it is named ({@link setEntityWriter}). O(ids).
  * @internal
  */
 export function reserveEntityIds(ids: Iterable<string>): void {
     for (const id of ids) {
-        if (!id.startsWith(OWN_PREFIX)) continue;
+        if (!id.startsWith(OWN_PREFIX)) {
+            reserveOtherWriter(id);
+            continue;
+        }
         const digits = id.slice(OWN_PREFIX.length);
         // Only an id this tag's counter could draw: its own digits, short
         // enough to count exactly (36^10 < 2^53). Any other id with this
@@ -135,6 +151,13 @@ export function reserveEntityIds(ids: Iterable<string>): void {
         const n = parseInt(counted, 36);
         if (n >= count) count = n + 1;
     }
+}
+
+/** Move the stored counter of the writer that drew `id`, if a writer did, past it. */
+function reserveOtherWriter(id: string): void {
+    const parts = entityIdParts(id);
+    if (parts === null || !WRITER_PATTERN.test(parts.tag)) return;
+    if (parts.counter >= (writerCounts.get(parts.tag) ?? 0)) writerCounts.set(parts.tag, parts.counter + 1);
 }
 
 const COUNTER_DIGITS = /^(?:0|[1-9a-z][0-9a-z]*)$/;
