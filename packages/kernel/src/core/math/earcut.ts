@@ -44,13 +44,17 @@ interface EarNode {
 /**
  * Steps a triangulation of `n` points may take before it gives up. Ear
  * clipping costs more than linear on legitimate rings: a smooth ring
- * takes about 40 steps a point, and one of 200,000 points with 40 shallow
- * lobes about 1,300 (`n^1.5` grows past both, about 3x over the lobes at
- * 200,000). Earcut's last resort on a ring that crosses itself
+ * takes about 40 steps a point, one of 200,000 points with 40 shallow
+ * lobes about 1,300, and a 485-point face a push leaves in a hunt model
+ * takes earcut's split pass, 11.2 million steps (23,000 a point). The
+ * floor of 100 million keeps that case 9 times under its budget; at about
+ * 30 million steps a second it also stops a tangled ring in a few
+ * seconds. The `n^1.5` term keeps the 200,000-point lobed ring about 6
+ * times under. Earcut's last resort on a ring that crosses itself
  * everywhere takes a higher power of `n`, and stops here.
  */
 function stepBudget(n: number): number {
-    return 10_000_000 + Math.ceil(8 * n * Math.sqrt(n));
+    return 100_000_000 + Math.ceil(16 * n * Math.sqrt(n));
 }
 
 let left = 0;
