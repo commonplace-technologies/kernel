@@ -44,7 +44,7 @@ function sweep(f: Frame, profile: V[], path: V[]): HalfEdgeMesh {
         edges.push(r.edge);
         v = r.vertex;
     }
-    sweepProfileAlongPath(mesh, face, edges, { tightPath: 'keep' });
+    sweepProfileAlongPath(mesh, face, edges, { tightPath: 'one-shell' });
     return mesh;
 }
 
