@@ -30,7 +30,9 @@ import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/Dev
 import { loadExactBooleanEngine, meshDifference, meshUnion, sheetBooleanExactly } from './MeshBoolean';
 import { emptyRefitReport } from './RefitReportStart';
 import { carrySheetsOntoResult, cutSheets } from './SheetImprint';
-import { findDisjointFaceShells } from '../half-edge/DisjointShells';
+import { findDisjointFaceShells, findSolidShells, solidPartOf, solidShellsOverlap } from '../half-edge/DisjointShells';
+import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
+import { putSolidsBack, shellBox } from '../half-edge/PushJoinsSolids';
 import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
 import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
@@ -76,7 +78,43 @@ export function carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh, she
  * @internal
  */
 export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null {
-    return booleanExactly(mesh, tool, meshUnion);
+    const met = overlappingSolidsMet(mesh, tool);
+    const start = met && mesh.toJSON();
+    const refusal = booleanExactly(mesh, tool, meshUnion);
+    if (!start || refusal || !facesMeetImplOrNull()?.checkFacesMeet(mesh).length) return refusal;
+    mesh.fromJSON(start);
+    return fuseOneByOne(mesh, tool);
+}
+
+/** Whether `tool` may meet two or more closed solids of `mesh` that may overlap each other (read off their boxes). */
+function overlappingSolidsMet(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): boolean {
+    const { solids } = findSolidShells(mesh);
+    return solids.length > 1 && solidShellsOverlap(mesh, solidsNear(mesh, solids, tool));
+}
+
+/** The shells of `solids` whose box meets `tool`'s. */
+function solidsNear(mesh: HalfEdgeMesh, solids: readonly Set<string>[], tool: HalfEdgeMesh): Set<string>[] {
+    const box = shellBox(tool, new Set(tool.faces.keys()));
+    return solids.filter((s) => shellBox(mesh, s).intersectsBox(box));
+}
+
+/**
+ * `tool` united with the solids of `mesh` it meets, one at a time. Solids
+ * that already overlap bound the space they share twice, which one Boolean
+ * of them all with `tool` cannot read: `tool` made one shell of the two
+ * with the faces of each still running through the other (fuzz hunt
+ * f773a63789, a ring's end pulled past a box that stood in the ring).
+ * A refusal leaves `mesh` as it was.
+ */
+function fuseOneByOne(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null {
+    const split = findSolidShells(mesh), near = solidsNear(mesh, split.solids, tool);
+    const solid = solidPartOf(mesh, [near[0]]);
+    for (const next of [tool, ...near.slice(1).map((s) => solidPartOf(mesh, [s]))]) {
+        const refusal = booleanExactly(solid, next, meshUnion);
+        if (refusal) return refusal;
+    }
+    putSolidsBack(mesh, split, split.solids.filter((s) => !near.includes(s)), solid);
+    return null;
 }
 
 /** Whether `mesh` is one open sheet and nothing else: no closed solid, no wire, no second sheet. */
