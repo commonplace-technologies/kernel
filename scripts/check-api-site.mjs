@@ -57,8 +57,21 @@ const withoutScripts = (html) => {
         i = end;
     }
 };
+/** `html` without its tags: everything from a `<` to the next `>` (or the end) dropped. */
+const withoutTags = (html) => {
+    let out = '';
+    let i = 0;
+    for (;;) {
+        const start = html.indexOf('<', i);
+        if (start < 0) return out + html.slice(i);
+        const end = html.indexOf('>', start);
+        out += html.slice(i, start);
+        if (end < 0) return out;
+        i = end + 1;
+    }
+};
 /** A page's words: markup removed, entities decoded, line breaks kept. */
-const textOf = (html) => decode(withoutScripts(html).replace(/<[^>]*>/g, ''));
+const textOf = (html) => decode(withoutTags(withoutScripts(html)));
 /** The same, without code: signatures and code blocks dropped, inline code a placeholder word. */
 const proseOf = (html) => textOf(html
     .replace(/<pre[\s\S]*?<\/pre>/g, blank)
