@@ -16,7 +16,8 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { traceRegionCycle } from './FaceRegion';
-import { collectVertexRing, isDetachedWire } from './VertexRing';
+import { isDetachedWire } from './VertexRing';
+import { collectVertexFans } from './RadialRingCore';
 
 /**
  * One tree of wires hanging off corner `at` of the face's outline, as the
@@ -87,7 +88,7 @@ export function collectFaceWires(mesh: HalfEdgeMesh, face: Face): FaceWireScan {
                 // corner off its curves (fuzz hunt bucket 813890a046, a line
                 // across a box's bottom to a developable strip's corner).
                 if (!vertices.has(h.vertex)
-                    && collectVertexRing(h.vertex, mesh.loopWalkBound(), 'collectFaceWires').some((x) => !onRun.has(x))) {
+                    && collectVertexFans(h.vertex, mesh.loopWalkBound(), 'collectFaceWires').flat().some((x) => !onRun.has(x))) {
                     return { kind: 'unsupported', reason: /* internal */ 'a wire reaches a vertex other edges leave' };
                 }
                 vertices.add(h.vertex);
