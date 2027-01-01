@@ -13,8 +13,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   # The merge queue checks the files of the commit main would become, as a
-  # push to main does; the title, description and commits were checked on
-  # the pull request.
+  # push to main does, and the squash commits it would land; the title,
+  # description and the pull request's own commits were checked on the pull
+  # request.
   merge_group:
   push:
     branches: [main]
@@ -39,8 +40,14 @@ jobs:
         with:
           node-version: 20
       - name: Files
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
         run: node scripts/check-public-text.mjs
+      # The squash commit the queue would land, message included: the
+      # description is checked on the pull request, but the message is built
+      # from it at merge time and wrapped differently.
+      - name: Files and the merge queue's commits
+        if: github.event_name == 'merge_group'
+        run: node scripts/check-public-text.mjs --commits ${{ github.event.merge_group.base_sha }}
       - name: Files, pull request title, description and commits
         if: github.event_name == 'pull_request'
         env:

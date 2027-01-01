@@ -4,7 +4,8 @@
 // request, its title, its description and its commit messages.
 //
 //   node scripts/check-public-text.mjs                 # the tracked files
-//   node scripts/check-public-text.mjs --pr <base-sha> # also PR_TITLE, PR_BODY, PR_BRANCH and the commits since <base-sha>
+//   node scripts/check-public-text.mjs --pr <base-sha> # also PR_TITLE, PR_BODY, PR_BRANCH and the commits the pull request adds
+//   node scripts/check-public-text.mjs --commits <base-sha> # also the commits since <base-sha> (the merge queue's squash commits)
 //   node scripts/check-public-text.mjs --terms <file>  # add a maintainer's private term list
 //
 // The terms are in scripts/public-text-terms.json. A line a term hits but
@@ -162,17 +163,40 @@ for (const file of tracked) {
     else scan(file, buf.toString('utf8'), file);
 }
 
+/** Checks the author, committer and message of each commit. */
+function scanCommits(shas) {
+    for (const sha of shas) {
+        scan(`commit ${sha.slice(0, 8)} identity`, git('log', '-1', '--format=%an <%ae>%n%cn <%ce>', sha), undefined, { namesOnly: true });
+        scan(`commit ${sha.slice(0, 8)}`, git('log', '-1', '--format=%B', sha));
+    }
+}
+const revList = (...args) => git('rev-list', ...args).split('\n').filter(Boolean);
+const exists = (ref) => {
+    try { git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`); return true; } catch { return false; }
+};
+
 const pr = process.argv.indexOf('--pr');
 if (pr !== -1) {
     const base = process.argv[pr + 1];
     scan('pull request title', process.env.PR_TITLE ?? '');
     scan('pull request description', process.env.PR_BODY ?? '');
     scan('pull request branch', process.env.PR_BRANCH ?? '');
-    for (const sha of git('rev-list', `${base}..HEAD`).split('\n').filter(Boolean)) {
-        scan(`commit ${sha.slice(0, 8)} identity`, git('log', '-1', '--format=%an <%ae>%n%cn <%ce>', sha), undefined, { namesOnly: true });
-        scan(`commit ${sha.slice(0, 8)}`, git('log', '-1', '--format=%B', sha));
-    }
+    // Only the commits the pull request adds. A pull request's base sha can
+    // be older than the main its test merge is built on, so commits already
+    // on main (the merge's first parent, and origin/main when it is fetched)
+    // are left out: they were checked when they landed, and a pull request
+    // cannot change them.
+    const landed = [base];
+    if (exists('HEAD^2')) landed.push('HEAD^1');
+    for (const ref of ['refs/remotes/origin/main', 'refs/heads/main']) if (exists(ref)) landed.push(ref);
+    scanCommits(revList('HEAD', '--not', ...landed));
 }
+
+// The merge queue's commits: the squash commit that will land, whose
+// message GitHub builds from the title and description at merge time, is
+// checked here before it reaches main.
+const commits = process.argv.indexOf('--commits');
+if (commits !== -1) scanCommits(revList(`${process.argv[commits + 1]}..HEAD`));
 
 if (findings.length > 0) {
     console.error(`Public text check: ${findings.length} finding(s). Reword these; see scripts/public-text-terms.json.`);
