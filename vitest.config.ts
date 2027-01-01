@@ -14,8 +14,13 @@ process.env.CPT_KERNEL_SELF_CHECK ??= '1';
 
 // V8 in Node 24 and later has an intermittent Maglev on-stack-replacement
 // miscompile that can make objects returned from a hot loop share their
-// double fields (https://github.com/nodejs/node/issues/66457).
+// double fields (https://github.com/nodejs/node/issues/66457). The fix is
+// in V8 15.2, which Node 24 and 26 will not take. The workers of Node 24
+// and later run without Maglev OSR, unless KERNEL_MAGLEV_OSR=1: the
+// nightly where-users-run workflow runs the suite as a user's program
+// runs, with the optimizer on.
 const nodeMajor = Number(process.versions.node.split('.')[0]);
+const maglevOsrOff = nodeMajor >= 24 && process.env.KERNEL_MAGLEV_OSR !== '1';
 
 export default defineConfig({
     resolve: {
@@ -47,7 +52,7 @@ export default defineConfig({
         // CI shards split by recorded run time, longest files first
         // (config/vitestSequencer.ts).
         sequence: { sequencer: DurationSequencer },
-        execArgv: nodeMajor >= 24 ? ['--no-maglev-osr'] : [],
+        execArgv: maglevOsrOff ? ['--no-maglev-osr'] : [],
         // Each setup file loads a part of the kernel every test expects
         // loaded, in a fresh module graph per test file.
         setupFiles: [
