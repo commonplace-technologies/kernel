@@ -731,9 +731,9 @@ function sheetOnLoopOnce(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: Sh
     const freeSides = readOneFaced ? [] : loop.filter(isFreeSide);
     // (Drawn before the loose lines come: an arc of the loop may join the same two corners.)
     const again = new Map<HalfEdge, HalfEdge>();
-    // (Round a digon island the loop comes back round, its straight side
-    // first, then its arc beside it as a wire, not a digon face of its own.)
-    const pinched = new Set(verts).size < loop.length, all = [...shared, ...freeSides, ...oneFaced];
+    // (Round a digon island the loop comes back round, or a digon loop of a line and an arc: its straight
+    // side first, else drawn after the arc it would be the arc; then the arc beside it as a wire.)
+    const pinched = new Set(verts).size < loop.length || (loop.length === 2 && loop.some((h) => h.curve.type === 'line')), all = [...shared, ...freeSides, ...oneFaced];
     for (const e of pinched ? [...all.filter((h) => h.curve.type === 'line'), ...all.filter((h) => h.curve.type !== 'line')] : all) {
         const from = copies.get(origin(e))!, to = copies.get(e.vertex)!;
         const beside = pinched && e.curve.type === 'arc' && mesh.findHalfEdge(from, to);
