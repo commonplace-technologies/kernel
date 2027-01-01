@@ -16,7 +16,7 @@ def placement2(p):
 
 def measure(m):
     t = m.is_a()
-    return {"parameter": m.wrappedValue} if t == "IfcParameterValue" else {"length": m.wrappedValue}
+    return {"kind": "parameter", "parameter": m.wrappedValue} if t == "IfcParameterValue" else {"kind": "length", "length": m.wrappedValue}
 
 def parent(c):
     t = c.is_a()

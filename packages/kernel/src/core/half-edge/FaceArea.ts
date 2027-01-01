@@ -91,6 +91,7 @@ import {
 import { isIntersection } from './CurveCarrier';
 import { hypot3 } from '../math/hypot';
 import { sharedRimAlong } from './SharedRimPoint';
+import { sampleLocal } from './RailSampleLocal';
 
 // ─── Quadrature ──────────────────────────────────────────────────────
 
@@ -534,14 +535,13 @@ export function sampleWithDerivative(he: HalfEdge, params: readonly number[], pe
             q.push(t, t - h, t - 2 * h);
         }
     }
-    const s = sampleHalfEdgeAtParameters(he, q);
-    const p: Vector3[] = [];
-    const d: Vector3[] = [];
+    const o = he.twin?.vertex.position ?? he.vertex.position, s = sampleLocal(he, q, o, sampleHalfEdgeAtParameters); // differenced near the edge
+    const p: Vector3[] = [], d: Vector3[] = [];
     let at = 0;
     for (let i = 0; i < params.length; i++) {
         const t = clamp(params[i]);
         const f0 = s[at];
-        p.push(f0);
+        p.push(f0.clone().add(o));
         if (inside(t)) {
             const [m1, p1, m2, p2] = [s[at + 1], s[at + 2], s[at + 3], s[at + 4]];
             d.push(p1.clone().sub(m1).multiplyScalar(8).sub(p2.clone().sub(m2)).divideScalar(12 * h));

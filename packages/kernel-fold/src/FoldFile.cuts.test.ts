@@ -13,7 +13,7 @@ import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { validateMesh } from '@commonplace-technologies/kernel/internal';
 import { cutApart, stripSpikes, type FoldDocument } from './FoldFile';
 import { buildFold, foldTextFor } from './foldIO';
-import { readFold } from './foldApi';
+import { readFold } from './index';
 
 const built = (doc: FoldDocument) => {
     const r = buildFold(JSON.stringify(doc), 'sheet');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitSurface, largestSurfaceDistance, type SurfaceFitPatch } from './surfaceFitApi';
+import { fitSurface, largestSurfaceDistance, type SurfaceFitPatch } from './index';
 
 type P = { x: number; y: number; z: number };
 

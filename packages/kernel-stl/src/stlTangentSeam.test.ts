@@ -4,7 +4,7 @@
  * cylinder meeting along a circle neither crosses the other at.
  */
 import { describe, expect, it } from 'vitest';
-import { readStl } from './stlApi';
+import { readStl } from './index';
 import { binaryStl } from './stlShapes.testutil';
 
 type P = [number, number, number];

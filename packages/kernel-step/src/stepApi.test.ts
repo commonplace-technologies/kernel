@@ -4,7 +4,7 @@ import '../../kernel/src/core/kernel';
 import { addCuboidShell } from '../../kernel/src/core/half-edge/CuboidBuilder';
 import { HalfEdgeMesh } from '@commonplace-technologies/kernel/internal';
 import { computeMassProperties } from '../../kernel/src/core/half-edge/MassProperties';
-import { readStep, writeStep } from './stepApi';
+import { readStep, writeStep } from './index';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 import { modelOf } from '../../kernel/src/core/Model';
 

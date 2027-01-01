@@ -1,0 +1,231 @@
+# The checks that exist and that no other workflow runs: each needs something the pull-request run does not
+# have, so it skipped or sat unused.
+#
+#   bsi      The buildingSMART Alignment-atomic-testset: the IFC reader's
+#            alignment curves against their design parameters
+#            (packages/kernel-ifc/src/ifcAlignmentAtomic.test.ts), and the
+#            civil module against the testset and IfcOpenShell 0.9
+#            (packages/kernel/src/core/civil/bsiAtomic.test.ts,
+#            bsiVertical.test.ts). The testset has no license, so it is
+#            fetched here at a pinned commit and never committed or kept.
+#            The suites skip when their files are missing, so this job
+#            fails unless every test in them ran.
+#   3mf      The 3MF files kernel-3mf writes, read back by lib3mf, the 3MF
+#            Consortium's reference implementation (scripts/3mf/check.py).
+#   selftest The fuzz hunt end to end on a target that fails on purpose:
+#            it must find exactly the two planted faults, triage them and
+#            write a guard for each (npm run fuzz:hunt:selftest).
+#
+# A failure is a finding: the night goes red and the job's failures are
+# added to the one open `dormant-tests` issue (opening one if there is
+# none).
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Dormant tests (nightly)
+
+on:
+  schedule:
+    # Daily at 07:00 UTC, before the shipped-settings run (08:00 UTC).
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/dormant-tests.yml
+      - scripts/civil/**
+      - scripts/3mf/**
+      - scripts/fuzz-hunt/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dormant-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # buildingSMART/IFC4.x-IF, the commit the fixtures were last checked against.
+  BSI_REPO: https://github.com/buildingSMART/IFC4.x-IF.git
+  BSI_COMMIT: 663ea1e9bc234c32b500237a07b820855384ee2b
+
+jobs:
+  bsi:
+    name: bSI alignment testset
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: pip install ifcopenshell==0.9.0.post1 numpy
+      - name: Fetch the testset
+        run: |
+          git init -q "$RUNNER_TEMP/bsi"
+          cd "$RUNNER_TEMP/bsi"
+          git remote add origin "$BSI_REPO"
+          git sparse-checkout set IFC-files/Alignment-atomic-testset
+          git fetch -q --depth 1 --filter=blob:none origin "$BSI_COMMIT"
+          git checkout -q FETCH_HEAD
+      - name: Make the fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/civil"
+          python scripts/civil/oracle-horizontal.py "$TESTSET" "$RUNNER_TEMP/civil"
+          python scripts/civil/oracle-vertical.py "$TESTSET" "$RUNNER_TEMP/civil"
+        env:
+          TESTSET: ${{ runner.temp }}/bsi/IFC-files/Alignment-atomic-testset/IFC-files-WithGeneratedGeometry
+      - name: The suites, none skipped
+        run: |
+          npx vitest run --reporter=default --reporter=json --outputFile=bsi.json \
+            packages/kernel-ifc/src/ifcAlignmentAtomic.test.ts \
+            packages/kernel/src/core/civil/bsiAtomic.test.ts \
+            packages/kernel/src/core/civil/bsiVertical.test.ts 2>&1 | tee dormant-bsi.log
+          status="${PIPESTATUS[0]}"
+          node -e '
+            const r = require("./bsi.json");
+            console.log(`${r.numTotalTests} tests, ${r.numPassedTests} passed, ${r.numPendingTests} skipped`);
+            if (r.numTotalTests !== 89 || r.numPendingTests > 0) { console.log("FAIL the testset suites did not all run"); process.exit(1); }
+          ' 2>&1 | tee -a dormant-bsi.log
+          exit $(( status || PIPESTATUS[0] ))
+        env:
+          IFC_ALIGNMENT_TESTSET: ${{ runner.temp }}/bsi/IFC-files/Alignment-atomic-testset/IFC-files-WithGeneratedGeometry
+          CIVIL_FIXTURES: ${{ runner.temp }}/civil
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dormant-log-bsi
+          path: dormant-*.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  three-mf:
+    name: 3MF files read by lib3mf
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: pip install lib3mf==2.5.0
+      - name: Write the files, then read them with lib3mf
+        run: |
+          mkdir -p "$THREE_MF_CHECK_DIR"
+          npx vitest run packages/kernel-3mf/src/threeMfApi.test.ts 2>&1 | tee dormant-3mf.log
+          status="${PIPESTATUS[0]}"
+          python scripts/3mf/check.py "$THREE_MF_CHECK_DIR" 2>&1 | tee -a dormant-3mf.log
+          exit $(( status || PIPESTATUS[0] ))
+        env:
+          THREE_MF_CHECK_DIR: ${{ runner.temp }}/3mf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dormant-log-3mf
+          path: dormant-*.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  hunt-selftest:
+    name: fuzz hunt self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: The hunt finds, triages and guards the two planted faults
+        run: |
+          npm run -s fuzz:hunt:selftest 2>&1 | tee dormant-selftest.log
+          status="${PIPESTATUS[0]}"
+          node -e '
+            const fs = require("fs");
+            const dir = "hunt-out/selftest-triage";
+            const b = JSON.parse(fs.readFileSync(`${dir}/buckets.json`, "utf8"));
+            const kinds = Object.values(b.record.kind).sort().join(",");
+            const guards = fs.readdirSync(`${dir}/guards`).filter((f) => f.endsWith(".test.ts")).length;
+            console.log(`buckets: ${kinds}; guards: ${guards}`);
+            if (kinds !== "apply-threw,invariant-violation" || guards !== 2) { console.log("FAIL the hunt did not find exactly the two planted faults"); process.exit(1); }
+          ' 2>&1 | tee -a dormant-selftest.log
+          exit $(( status || PIPESTATUS[0] ))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dormant-log-selftest
+          path: dormant-*.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  soak:
+    # The three soaks each test file documents as nightly; before this job none ran anywhere.
+    # Each sets its own variable through its npm script: FUZZ_FOLD_SOAK, FUZZ_REVOLVE_PUSH_SOAK, FUZZ_STRADDLE_SOAK.
+    name: soak ${{ matrix.soak }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        soak: [fold, revolve-push, straddle]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: npm run fuzz:${{ matrix.soak }}
+        run: |
+          npm run -s fuzz:${{ matrix.soak }} 2>&1 | tee dormant-soak-${{ matrix.soak }}.log
+          exit "${PIPESTATUS[0]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dormant-log-soak-${{ matrix.soak }}
+          path: dormant-*.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  report:
+    needs: [bsi, three-mf, hunt-selftest, soak]
+    if: always() && github.event_name != 'pull_request' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dormant-log-*
+          merge-multiple: true
+      - name: File the failures on the dormant-tests issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(grep -hE '^ *(FAIL|×)' dormant-*.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-300 | sort -u | head -80)
+          body="Dormant-tests run: $RUN_URL (commit ${GITHUB_SHA:0:7}). The logs are the run's dormant-log artifacts."
+          body+=$'\n\n```\n'"$failed"$'\n```'
+          gh label create dormant-tests --repo "$GITHUB_REPOSITORY" --color D93F0B \
+            --description "A check no pull-request run covers fails (dormant-tests.yml)" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label dormant-tests --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label dormant-tests \
+              --title "Dormant tests (nightly): checks fail" --body "$body"
+          fi
+      - name: Fail the run
+        run: exit 1

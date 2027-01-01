@@ -15,7 +15,22 @@
 name: OpenCASCADE Boolean check
 
 on:
+  # A pull request runs this only when it changes files the check reads
+  # (a change to the kernel's own tests does not), and not while it is a
+  # draft: main runs it after every merge either way.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'packages/kernel/src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'config/tsconfig*.json'
+      - 'packages/kernel-step/**'
+      - 'scripts/corpus/**'
+      - 'test-models/corpus/occt-boolean/**'
+      - '.github/workflows/occt.yml'
+      - '!packages/kernel/src/**/*.test.ts'
+      - '!packages/kernel/src/**/*.testutil.ts'
   push:
     branches: [main]
   schedule:
@@ -33,6 +48,7 @@ concurrency:
 
 jobs:
   occt:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
