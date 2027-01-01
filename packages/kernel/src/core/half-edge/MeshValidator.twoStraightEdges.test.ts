@@ -50,7 +50,9 @@ describe('rule 34: a face of two straight edges', () => {
             ],
             faces: [{ id: 'f', outerLoop: 'h0', innerLoops: [], surface: { kind: 'planar' } }],
         });
-        if (!loaded.ok) return; // Refused at load is as good: no face of no area gets through.
+        // The load checks that the records join up; the geometry is validate's to judge.
+        expect(loaded.ok).toBe(true);
+        if (!loaded.ok) return;
         const result = validate(loaded.model);
         expect(result.ok).toBe(false);
         expect(result.problems.map((p) => p.message).join('\n')).toMatch(/zero-area face/);
