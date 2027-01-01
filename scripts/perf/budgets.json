@@ -1,0 +1,414 @@
+{
+    "about": "Budgets for scripts/perf/budgets.ts: each job's time in calibration units and in ms, and how much it raised peak memory, as last recorded with --write. growth is for reading only; knownGrowth lists the growth jobs allowed past the limit, each with the issue that owns it, and only shrinks.",
+    "machine": "linux, Intel(R) Xeon(R) Processor @ 2.10GHz, Node v22.24.0",
+    "jobs": {
+        "draw.cuboid: a box": {
+            "units": 0.014,
+            "ms": 1.7,
+            "addedMB": 2
+        },
+        "draw.cuboid: a cylinder": {
+            "units": 0.035,
+            "ms": 4.1,
+            "addedMB": 1
+        },
+        "draw.line: a rectangle on a box face": {
+            "units": 0.125,
+            "ms": 13.7,
+            "addedMB": 1
+        },
+        "draw.line: 100 points on a closed zigzag": {
+            "units": 2.005,
+            "ms": 233.3,
+            "addedMB": 3
+        },
+        "draw.rectangle: on a box face": {
+            "units": 0.076,
+            "ms": 8.7,
+            "addedMB": 3
+        },
+        "draw.circle: on a box face": {
+            "units": 0.062,
+            "ms": 6.7,
+            "addedMB": 2
+        },
+        "draw.arc: through three points": {
+            "units": 0.024,
+            "ms": 2.5,
+            "addedMB": 0
+        },
+        "draw.ellipse: free-standing": {
+            "units": 0.026,
+            "ms": 2.8,
+            "addedMB": 0
+        },
+        "draw.curve: a cubic Bézier": {
+            "units": 0.031,
+            "ms": 3.7,
+            "addedMB": 1
+        },
+        "draw.points: 100 points": {
+            "units": 0.015,
+            "ms": 1.9,
+            "addedMB": 0
+        },
+        "offset: push a pocket into a box": {
+            "units": 0.156,
+            "ms": 19.4,
+            "addedMB": 2
+        },
+        "offset: push a circle through a box": {
+            "units": 0.47,
+            "ms": 56.9,
+            "addedMB": 1
+        },
+        "subtract: a box from a box": {
+            "units": 0.256,
+            "ms": 27.5,
+            "addedMB": 4
+        },
+        "subtract: a cylinder from a box": {
+            "units": 0.365,
+            "ms": 42.1,
+            "addedMB": 14
+        },
+        "unite: two overlapping boxes": {
+            "units": 0.245,
+            "ms": 30.9,
+            "addedMB": 4
+        },
+        "intersect: two overlapping boxes": {
+            "units": 0.285,
+            "ms": 33.3,
+            "addedMB": 2
+        },
+        "develop: a cylindrical sheet on a rail": {
+            "units": 0.036,
+            "ms": 3.7,
+            "addedMB": 1
+        },
+        "sweep: a square along a line and an arc": {
+            "units": 6.401,
+            "ms": 696.4,
+            "addedMB": 6
+        },
+        "revolve: a rectangle a whole turn": {
+            "units": 0.097,
+            "ms": 12.9,
+            "addedMB": 2
+        },
+        "loft: a square to a smaller square above it": {
+            "units": 0.031,
+            "ms": 3.4,
+            "addedMB": 0
+        },
+        "skin: between two lines": {
+            "units": 0.037,
+            "ms": 4.2,
+            "addedMB": 1
+        },
+        "imprint: two crossing twisted sheets": {
+            "units": 0.846,
+            "ms": 98.2,
+            "addedMB": 6
+        },
+        "merge: two triangles into a quad": {
+            "units": 0.033,
+            "ms": 4.3,
+            "addedMB": 1
+        },
+        "erase: a line": {
+            "units": 0.007,
+            "ms": 0.9,
+            "addedMB": 0
+        },
+        "mirror: a copy of a drilled box": {
+            "units": 0.083,
+            "ms": 9,
+            "addedMB": 2
+        },
+        "insert: a drilled box into a model": {
+            "units": 0.061,
+            "ms": 7.3,
+            "addedMB": 0
+        },
+        "annotate: color and tag a face": {
+            "units": 0.012,
+            "ms": 1.2,
+            "addedMB": 0
+        },
+        "undo: a push": {
+            "units": 0.02,
+            "ms": 2.2,
+            "addedMB": 0
+        },
+        "redo: a push": {
+            "units": 0.022,
+            "ms": 2.4,
+            "addedMB": 0
+        },
+        "validate: a 2k-face façade": {
+            "units": 0.925,
+            "ms": 112.7,
+            "addedMB": 30
+        },
+        "tessellate: a 2k-face façade": {
+            "units": 1.439,
+            "ms": 151.5,
+            "addedMB": 12
+        },
+        "tessellate: a drilled box": {
+            "units": 0.047,
+            "ms": 5.2,
+            "addedMB": 1
+        },
+        "query: every face record of a 2k-face façade": {
+            "units": 0.063,
+            "ms": 8.6,
+            "addedMB": 1
+        },
+        "query: mass properties of a drilled box": {
+            "units": 0.007,
+            "ms": 0.8,
+            "addedMB": 0
+        },
+        "query: 100 rays picked against a 2k-face façade": {
+            "units": 0.791,
+            "ms": 95.8,
+            "addedMB": 3
+        },
+        "section: a 2k-face façade across its middle": {
+            "units": 0.942,
+            "ms": 99.9,
+            "addedMB": 12
+        },
+        "saveModel: a 2k-face façade": {
+            "units": 0.129,
+            "ms": 15.3,
+            "addedMB": 5
+        },
+        "loadModel: a 2k-face façade": {
+            "units": 0.966,
+            "ms": 123.1,
+            "addedMB": 4
+        },
+        "writeStep: a drilled box": {
+            "units": 0.05,
+            "ms": 6.9,
+            "addedMB": 0
+        },
+        "readStep: a drilled box": {
+            "units": 0.151,
+            "ms": 16.3,
+            "addedMB": 3
+        },
+        "readStep: a 41-part assembly (as1_pe_203)": {
+            "units": 1.363,
+            "ms": 159.8,
+            "addedMB": 5
+        },
+        "writeStl: a drilled box": {
+            "units": 0.035,
+            "ms": 3.8,
+            "addedMB": 0
+        },
+        "readStl: a drilled box": {
+            "units": 0.316,
+            "ms": 46.7,
+            "addedMB": 5
+        },
+        "readDxf: 200 lines": {
+            "units": 0.018,
+            "ms": 2,
+            "addedMB": 0
+        },
+        "drawDxf: 200 lines into a model": {
+            "units": 3.23,
+            "ms": 362.7,
+            "addedMB": 25
+        },
+        "readFold: a box net": {
+            "units": 0.103,
+            "ms": 11.6,
+            "addedMB": 3
+        },
+        "writeFold: a developed sheet": {
+            "units": 0.004,
+            "ms": 0.6,
+            "addedMB": 0
+        },
+        "read3dm: a sphere": {
+            "units": 1.967,
+            "ms": 252.7,
+            "addedMB": 16
+        },
+        "write3dm: a drilled box": {
+            "units": 0.638,
+            "ms": 70.3,
+            "addedMB": 3
+        },
+        "write3mf: a drilled box": {
+            "units": 0.039,
+            "ms": 4.4,
+            "addedMB": 1
+        },
+        "writeGltf: a drilled box": {
+            "units": 0.047,
+            "ms": 5,
+            "addedMB": 0
+        },
+        "writeObj: a drilled box": {
+            "units": 0.04,
+            "ms": 4.9,
+            "addedMB": 0
+        },
+        "readIfc: a wall with an opening and a column": {
+            "units": 0.589,
+            "ms": 62.8,
+            "addedMB": 2
+        },
+        "readCityJson: two cubes": {
+            "units": 0.024,
+            "ms": 2.7,
+            "addedMB": 0
+        },
+        "readLandXml: an alignment test file (cplx_test)": {
+            "units": 0.151,
+            "ms": 17.6,
+            "addedMB": 3
+        }
+    },
+    "growth": {
+        "draw.line: a closed zigzag of n points": {
+            "ratio": 3.28,
+            "memoryRatio": 1,
+            "ms": [
+                890,
+                2919
+            ]
+        },
+        "draw.line: n separate lines, one call each": {
+            "ratio": 2.25,
+            "memoryRatio": 1,
+            "ms": [
+                98,
+                220
+            ]
+        },
+        "draw.cuboid: n separate boxes, one call each": {
+            "ratio": 2.96,
+            "memoryRatio": 1,
+            "ms": [
+                194,
+                575
+            ]
+        },
+        "draw.line: a rectangle on one panel of a n-face façade": {
+            "ratio": 0.61,
+            "memoryRatio": 1,
+            "ms": [
+                867,
+                533
+            ]
+        },
+        "subtract: a box from n separate boxes": {
+            "ratio": 1.68,
+            "memoryRatio": 1,
+            "ms": [
+                66,
+                111
+            ]
+        },
+        "unite: a box with n separate boxes": {
+            "ratio": 1.54,
+            "memoryRatio": 1,
+            "ms": [
+                66,
+                102
+            ]
+        },
+        "validate: a n-face façade": {
+            "ratio": 2.14,
+            "memoryRatio": 1,
+            "ms": [
+                214,
+                458
+            ]
+        },
+        "tessellate: a n-face façade": {
+            "ratio": 1.85,
+            "memoryRatio": 1,
+            "ms": [
+                290,
+                537
+            ]
+        },
+        "saveModel: a n-face façade": {
+            "ratio": 2.22,
+            "memoryRatio": 2,
+            "ms": [
+                135,
+                299
+            ]
+        },
+        "loadModel: a n-face façade": {
+            "ratio": 2.21,
+            "memoryRatio": 1,
+            "ms": [
+                173,
+                383
+            ]
+        },
+        "writeStep: a n-face façade": {
+            "ratio": 1.99,
+            "memoryRatio": 1,
+            "ms": [
+                171,
+                340
+            ]
+        },
+        "readStep: n boxes": {
+            "ratio": 2.02,
+            "memoryRatio": 1,
+            "ms": [
+                105,
+                212
+            ]
+        },
+        "readStl: a n-face façade": {
+            "ratio": 1.83,
+            "memoryRatio": 1,
+            "ms": [
+                1074,
+                1965
+            ]
+        },
+        "writeObj: a n-face façade": {
+            "ratio": 2.02,
+            "memoryRatio": 1,
+            "ms": [
+                260,
+                525
+            ]
+        },
+        "readDxf: n lines": {
+            "ratio": 2.29,
+            "memoryRatio": 1,
+            "ms": [
+                19,
+                43
+            ]
+        },
+        "readCityJson: n copies of two cubes": {
+            "ratio": 1.69,
+            "memoryRatio": 1,
+            "ms": [
+                42,
+                71
+            ]
+        }
+    },
+    "knownGrowth": {
+        "draw.line: a closed zigzag of n points": "https://github.com/commonplace-technologies/kernel/issues/1750"
+    }
+}
