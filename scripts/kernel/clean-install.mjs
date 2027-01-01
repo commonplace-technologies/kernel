@@ -37,7 +37,7 @@
 // found at CLEAN_INSTALL_CHROME, else wherever playwright-core finds it;
 // `--no-browser` skips step 5 and says so.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
@@ -82,7 +82,9 @@ const TOOLS = [
     'es-module-lexer@1.7.0',
 ];
 
-const work = mkdtempSync(join(tmpdir(), 'kernel-clean-install-'));
+// The temp folder by its long name: a Windows runner's is C:\Users\RUNNER~1\…,
+// and Vite then reaches the kernel by both names and bundles it twice.
+const work = mkdtempSync(join(realpathSync.native(tmpdir()), 'kernel-clean-install-'));
 const project = join(work, 'project');
 mkdirSync(project);
 // On Windows npm and the commands in node_modules/.bin are .cmd files, which
