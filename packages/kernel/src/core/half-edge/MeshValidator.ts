@@ -267,10 +267,11 @@ export function validateMesh(
          */
         lentVertexTubes?: ReadonlyMap<Vertex, number>;
         onNotChecked?: (rule: 32 | 36) => void; // Hears each lazy rule asked for but not loaded yet, so not read.
+        reportAnyStop?: boolean; // The public `validate`: a rule that throws on the model's data is a problem (`validationStopped`).
     }
 ): string[] {
     const errors: string[] = [];
-    try { validateMeshInto(errors, mesh, componentSign, opts); } catch (e) { errors.push(validationStopped(e)); }
+    try { validateMeshInto(errors, mesh, componentSign, opts); } catch (e) { errors.push(validationStopped(e, opts?.reportAnyStop)); }
     // Curve-sense plan: under vitest, a mesh that validates clean is settled; its stored senses are compared.
     return errors;
 }
