@@ -53,10 +53,11 @@ describe('a face between two straight edges that are one', () => {
         });
     }
 
-    it('is kept where the body has no other face (Thingi10K 388569)', async () => {
+    it('is left out, and counted lost, where the body has no other face: it has no area (Thingi10K 388569)', async () => {
         const text = parted(false).replace(/(CLOSED_SHELL\s*\(\s*'[^']*'\s*,\s*\(\s*#\d+)[^)]*\)/, '$1)');
         const r = await readStepBodies(new TextEncoder().encode(text));
         if (!r.ok) throw new Error(r.error.message);
-        expect(r.bodies.map((b) => [meshOf(b.model).faces.size, b.open])).toEqual([[1, true]]);
+        expect(r.bodies).toEqual([]);
+        expect(r.ledger.filter((e) => e.effect === 'lost').map((e) => [e.subject, e.count])).toEqual([['parts', 1], ['faces', 1]]);
     });
 });

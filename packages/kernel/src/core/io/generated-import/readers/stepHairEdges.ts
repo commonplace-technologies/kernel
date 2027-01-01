@@ -60,7 +60,9 @@ export function hairsOf(g: StepGeometry, faces: readonly StepValue[]): StepHairs
 /**
  * {@link hairsOf} for all of a shell's or body's faces, read together. One
  * of nothing but faces of no area keeps them (a splinter triangle of an STL
- * file, Thingi10K 388569): left out, it would be a body of no faces.
+ * file, Thingi10K 388569), for the body's checks to judge: rule 34 reports
+ * such a face, so the body is not built and its face is counted lost (an
+ * STL fit then keeps the splinter's own triangles).
  * @internal
  */
 export function hairsOfAll(g: StepGeometry, faces: readonly StepValue[]): StepHairs {
