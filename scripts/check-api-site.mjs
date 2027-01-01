@@ -43,16 +43,22 @@ const decode = (s) => s
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&(\w+);/g, (m, n) => ENTITIES[n] ?? m);
 const blank = (m) => m.replace(/[^\n]/g, '');
-/** `html` without its scripts, removed until none is left (a removal can join the halves of another). */
+/** `html` with each script's text blanked (line breaks kept), found by name in any case. */
 const withoutScripts = (html) => {
-    for (let before = ''; before !== html;) {
-        before = html;
-        html = html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, blank);
+    const lower = html.replace(/[A-Z]/g, (c) => c.toLowerCase()); // ASCII only, so indexes match `html`
+    let out = '';
+    let i = 0;
+    for (;;) {
+        const start = lower.indexOf('<script', i);
+        if (start < 0) return out + html.slice(i);
+        const close = lower.indexOf('</script', start);
+        const end = close < 0 ? html.length : (lower.indexOf('>', close) + 1 || html.length);
+        out += html.slice(i, start) + blank(html.slice(start, end));
+        i = end;
     }
-    return html;
 };
-/** A page's words: markup and any stray `<` removed, entities decoded, line breaks kept. */
-const textOf = (html) => decode(withoutScripts(html).replace(/<[^>]*>/g, '').replace(/</g, ''));
+/** A page's words: markup removed, entities decoded, line breaks kept. */
+const textOf = (html) => decode(withoutScripts(html).replace(/<[^>]*>/g, ''));
 /** The same, without code: signatures and code blocks dropped, inline code a placeholder word. */
 const proseOf = (html) => textOf(html
     .replace(/<pre[\s\S]*?<\/pre>/g, blank)
