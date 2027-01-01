@@ -71,7 +71,8 @@ function volumeBreak(what: string, want: number, got: number, rel = SIZE_REL): s
  * @internal
  */
 export function madeVolumeBreaks(what: string, mesh: HalfEdgeMesh | null, want: number): string[] {
-    if (!mesh || mesh.faces.size === 0) return [];
+    if (!mesh) return [];
+    if (mesh.faces.size === 0) return [`${what} size: the step succeeded and left no faces`];
     return volumeBreak(`${what} size`, want, kernelVolume(mesh));
 }
 
@@ -89,10 +90,10 @@ export function revolveVolume(x0: number, x1: number, h: number, degrees: number
 }
 
 /**
- * What a mirror needs from before it: the box of the solid it reflects.
+ * What a mirror needs from before it: the box of the solid it reflects and its corners.
  * @internal
  */
-export interface MirrorBefore { box: { lo: P3; hi: P3 }; origin: P3; normal: P3; copy: boolean }
+export interface MirrorBefore { box: { lo: P3; hi: P3 }; corners: P3[]; origin: P3; normal: P3; copy: boolean }
 
 /**
  * The box of `mesh`'s solids and the plane it is about to be reflected in.
@@ -102,21 +103,48 @@ export function mirrorBefore(mesh: HalfEdgeMesh, origin: P3, normal: P3, copy: b
     const box = boxOfSoup(closedSoup(mesh));
     if (!box) return null;
     const n = len(normal);
-    return { box, origin, normal: [normal[0] / n, normal[1] / n, normal[2] / n], copy };
+    const corners = [...mesh.vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z] as P3);
+    return { box, corners, origin, normal: [normal[0] / n, normal[1] / n, normal[2] / n], copy };
 }
 
 /**
- * The box after a mirror against the reflection of the box before.
+ * The solid after a mirror against the reflection of the solid before: its
+ * box against the reflected box, and every corner after against the
+ * reflected corners (and, for a copy, the corners it kept). A corner before
+ * that is off the plane must have its reflection after; one on the plane
+ * may be merged away where the copy joins the original.
  * @internal
  */
 export function mirrorBreaks(before: MirrorBefore, mesh: HalfEdgeMesh): string[] {
     const after = boxOfSoup(closedSoup(mesh));
-    if (!after) return [];
+    if (!after) return [`mirror ${before.copy ? 'copy' : 'in place'}: the step succeeded and left no solid`];
+    return [...mirrorBoxBreaks(before, after), ...mirrorCornerBreaks(before, mesh)].slice(0, 1);
+}
+
+function reflect(q: P3, origin: P3, n: P3): P3 {
+    const d = dot(sub(q, origin), n);
+    return [q[0] - 2 * d * n[0], q[1] - 2 * d * n[1], q[2] - 2 * d * n[2]];
+}
+
+function mirrorCornerBreaks(before: MirrorBefore, mesh: HalfEdgeMesh): string[] {
+    const { corners, origin, normal: n, box } = before;
+    const tol = APPROXIMATION_REL * Math.max(1, diagonalOf(box));
+    const reflected = corners.map((q) => reflect(q, origin, n));
+    const allowed = before.copy ? [...reflected, ...corners] : reflected;
+    const after = [...mesh.vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z] as P3);
+    const near = (q: P3, set: P3[]) => set.some((r) => len(sub(q, r)) <= tol);
+    const stray = after.find((q) => !near(q, allowed));
+    if (stray) return [`mirror ${before.copy ? 'copy' : 'in place'}: a corner at [${stray.map((v) => v.toPrecision(6))}] is no reflection of a corner before`];
+    const lost = reflected.find((r, i) => Math.abs(dot(sub(corners[i], origin), n)) > tol && !near(r, after));
+    if (lost) return [`mirror ${before.copy ? 'copy' : 'in place'}: no corner at [${lost.map((v) => v.toPrecision(6))}], where a corner before reflects to`];
+    return [];
+}
+
+function mirrorBoxBreaks(before: MirrorBefore, after: { lo: P3; hi: P3 }): string[] {
     const { box, origin, normal: n } = before;
     const lo: P3 = [Infinity, Infinity, Infinity], hi: P3 = [-Infinity, -Infinity, -Infinity];
     for (const x of [box.lo[0], box.hi[0]]) for (const y of [box.lo[1], box.hi[1]]) for (const z of [box.lo[2], box.hi[2]]) {
-        const d = dot(sub([x, y, z], origin), n);
-        const q: P3 = [x - 2 * d * n[0], y - 2 * d * n[1], z - 2 * d * n[2]];
+        const q = reflect([x, y, z], origin, n);
         for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); }
     }
     // A reflection in a diagonal plane turns the box: its corners' box is what the reflected solid's box lies within.
