@@ -240,13 +240,18 @@ export function membershipBreaks(kind: JudgedBoolean, a: Soup, b: Soup, r: Soup,
         const want = truth(kind, ina, inb);
         const w = windingNumber(r, p);
         const has = w > 0.5;
-        if (has === want) continue;
         const where = `${ina ? 'in' : 'out of'} A, ${inb ? 'in' : 'out of'} B`;
+        // A shell wound inward reads as outside, so a point in it is judged by its sign: no Boolean makes one.
+        if (w < -0.5) out.push(`${kind} membership: a point ${where} is in a shell of the result turned inside out at (${p.map((x) => x.toPrecision(6)).join(', ')}), winding ${w.toFixed(3)}`);
+        else if (has === want) continue;
         out.push(`${kind} membership: a point ${where} is ${has ? 'in' : 'missing from'} the result at (${p.map((x) => x.toPrecision(6)).join(', ')}), winding ${w.toFixed(3)}`);
         if (out.length >= 3) break;
     }
     return out;
 }
+
+/** The codes of a Boolean that found nothing to make: the partner then made nothing, of volume 0. */
+const MADE_NOTHING = new Set(['empty-result', 'disjoint']);
 
 /** The kernel's volume of `mesh`'s closed shells. */
 function kernelVolume(mesh: HalfEdgeMesh): number {
@@ -288,9 +293,12 @@ export async function judgeBefore(edited: HalfEdgeMesh, other: HalfEdgeMesh, kin
     const x = edited.clone();
     const r = await VERBS[partnerKind](meshVerbContext(x), { other: other.clone() });
     const v = r.value as { engine?: string; faceted?: number } | undefined;
+    const code = r.ok ? 'ok' : r.error?.code ?? 'unknown';
     const partner = r.ok
-        ? { kind: partnerKind, code: 'ok', volume: kernelVolume(x), soup: closedSoup(x), loose: v?.engine === 'bsp' || v?.engine === 'refitted' || (v?.faceted ?? 0) > 0 }
-        : { kind: partnerKind, code: r.error?.code ?? 'unknown' };
+        ? { kind: partnerKind, code, volume: kernelVolume(x), soup: closedSoup(x), loose: v?.engine === 'bsp' || v?.engine === 'refitted' || (v?.faceted ?? 0) > 0 }
+        : MADE_NOTHING.has(code)
+          ? { kind: partnerKind, code: 'ok', volume: 0, soup: new Float64Array(0), loose: false }
+          : { kind: partnerKind, code };
     const box = boxOf([a, b]);
     let area = 0;
     for (const m of [edited, other]) for (const f of m.faces.values()) area += computeFaceSurfaceArea(m, f);

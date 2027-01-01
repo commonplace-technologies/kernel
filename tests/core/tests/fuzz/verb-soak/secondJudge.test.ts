@@ -81,6 +81,15 @@ describe('the judge passes right Booleans', () => {
             expect(judgeAfter(before, a, r.value)).toEqual([]);
         });
     }
+    it('two boxes apart, subtract (the partner intersection makes nothing)', async () => {
+        const a = await box([0, 0, 0], [1, 1, 1]);
+        const b = await box([3, 0, 0], [1, 1, 1]);
+        const before = await judgeBefore(a, b, 'subtract', 13);
+        expect(before.partner).toMatchObject({ code: 'ok', volume: 0 });
+        const r = await subtract(meshVerbContext(a), { other: b });
+        if (r.ok) expect(judgeAfter(before, a, r.value)).toEqual([]);
+        else expect(judgeAfter(before, a, undefined)).toEqual([]);
+    });
 });
 
 describe('the judge catches wrong results the volume bounds let through', () => {
@@ -120,6 +129,26 @@ describe('the judge catches wrong results the volume bounds let through', () => 
         const right = closedSoup(u);
         expect(membershipBreaks('unite', a, b, right)).toEqual([]);
         expect(membershipBreaks('unite', a, b, inverted(right)).length).toBeGreaterThan(0);
+    });
+
+    it('a subtraction of a solid apart that keeps the cutter, inside out, beside the result', async () => {
+        // The volume reads V(A) − V(B), inside the bounds; the inside-out shell is the tell.
+        const a = closedSoup(await box([0, 0, 0], [1, 1, 1]));
+        const b = closedSoup(await box([3, 0, 0], [1, 1, 1]));
+        const wrong = new Float64Array(a.length + b.length);
+        wrong.set(a); wrong.set(inverted(b), a.length);
+        expect(membershipBreaks('subtract', a, b, a)).toEqual([]);
+        expect(membershipBreaks('subtract', a, b, wrong).some((m) => m.includes('inside out'))).toBe(true);
+    });
+
+    it('a subtraction of a solid apart that adds it instead (inclusion–exclusion with an empty partner)', async () => {
+        const a = await box([0, 0, 0], [1, 1, 1]);
+        const b = await box([3, 0, 0], [1, 1, 1]);
+        const before = await judgeBefore(a, b, 'subtract', 17);
+        const wrong = await box([0, 0, 0], [1, 1, 1]);
+        const r = await unite(meshVerbContext(wrong), { other: await box([3, 0, 0], [1, 1, 1]) });
+        expect(r.ok).toBe(true);
+        expect(judgeAfter(before, wrong, r.value).some((m) => m.startsWith('subtract inclusion–exclusion'))).toBe(true);
     });
 
     it('a union a little too large that still lies between its bounds', async () => {
