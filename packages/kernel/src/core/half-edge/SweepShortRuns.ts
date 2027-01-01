@@ -245,9 +245,9 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     for (let k = 1; k < n; k++) {
         const { arc: c, turn } = legs[k];
         if (!c || turn === null) { finalCap = extrude(mesh, placed[k], t[k].clone().multiplyScalar(len[k])); continue; }
-        // An arc: the profile revolved about its axis.
+        // An arc: the profile revolved about its axis, through its own turn (not clamped to a tool's least).
         const direction = c.normal.clone().normalize().multiplyScalar(Math.sign(turn));
-        revolve(mesh, { kind: 'face', face: placed[k] }, { origin: c.center.clone(), direction }, revolveSweepOfDegrees((Math.abs(turn) * 180) / Math.PI));
+        revolve(mesh, { kind: 'face', face: placed[k] }, { origin: c.center.clone(), direction }, { ...revolveSweepOfDegrees((Math.abs(turn) * 180) / Math.PI), radians: Math.abs(turn) });
         finalCap = null;
     }
 
