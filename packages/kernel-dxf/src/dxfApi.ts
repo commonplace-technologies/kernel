@@ -244,7 +244,8 @@ export async function readDxf(file: string | Uint8Array, options: {
 /** A file's bytes as text: UTF-8 from AutoCAD 2007 (`AC1021`) on, Windows-1252 before. */
 function decode(bytes: Uint8Array): string {
     const utf8 = new TextDecoder('utf-8').decode(bytes);
-    const version = /\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d{4})/.exec(utf8)?.[1];
+    // Spaces and tabs only within a line: `\s*` beside `\r?\n` backtracks on runs of blank lines.
+    const version = /\$ACADVER[ \t]*\r?\n[ \t]*1[ \t]*\r?\n[ \t]*(AC\d{4})/.exec(utf8)?.[1];
     if (version !== undefined && version >= 'AC1021') return utf8;
     return new TextDecoder('windows-1252').decode(bytes);
 }
