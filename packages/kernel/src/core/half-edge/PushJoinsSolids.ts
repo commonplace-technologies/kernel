@@ -28,8 +28,9 @@ import { Box3, Vector3 } from '../math/linear';
 import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from './DisjointShells';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { meshStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
-import type { CarverOrLoading } from './ExactCarve';
+import type { CarverOrLoading, ExactCarver } from './ExactCarve';
 import { activeWeldTolerance } from './Cutter';
+import { computeSignedVolume } from './MeshValidator';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { computeFaceBoundingSphere, MAX_BOUNDARY_WALK_STEPS, paddedCurveBox, type FaceBoundingSphere } from './FaceBounds';
 
@@ -183,6 +184,7 @@ export function joinSolidsThePushMet(
     faceId: string,
     carver: () => CarverOrLoading,
     startBox?: Box3,
+    atStart?: () => HalfEdgeMesh,
 ): PushJoin {
     const none: PushJoin = { joined: 0, declined: 0 };
     if (!mesh.faces.has(faceId)) return none;
@@ -214,12 +216,14 @@ export function joinSolidsThePushMet(
     if (!drill) return { ...none, declined: met.length };
 
     const solid = solidPartOf(mesh, [pushed]);
+    let start: HalfEdgeMesh | undefined;
     let joined = 0;
     let declined = 0;
     const kept: Set<string>[] = [];
     for (const other of met) {
         const tool = solidPartOf(mesh, [other]);
         const trial = solid.toJSON();
+        const apart = computeSignedVolume(solid) + computeSignedVolume(tool);
         const refusal = drill.fuseSolidExactly(solid, tool);
         if (refusal) {
             // The Boolean declines: the two stay apart, as before.
@@ -235,12 +239,34 @@ export function joinSolidsThePushMet(
             kept.push(other);
             continue;
         }
+        // Solids that only touch stay apart (decision 2026-12-19): a union that bounds as much as the two apart, of
+        // solids that touched before the push, met nothing the push swept in. Joined, the weld dragged the other
+        // solid's corners by the push and twisted its walls (fuzz hunt bucket 8365c9b4ee: a 1.5e-6 pull of a side
+        // beside a solid resting on top).
+        if (atStart && !(apart - computeSignedVolume(solid) > pad ** 3) && touchedAtStart(start ??= atStart(), faceId, other, drill)) {
+            solid.fromJSON(trial);
+            kept.push(other);
+            continue;
+        }
         joined++;
     }
     if (joined === 0) return { ...none, declined };
     const rest = split.solids.filter((s) => s !== pushed && (!met.includes(s) || kept.includes(s)));
     putSolidsBack(mesh, split, rest, solid);
     return { joined, declined };
+}
+
+/**
+ * Did the solid holding `faceId` and the solid `other` (by its face ids)
+ * already join into one when fused in `start`, the mesh before the push?
+ */
+function touchedAtStart(start: HalfEdgeMesh, faceId: string, other: ReadonlySet<string>, drill: ExactCarver): boolean {
+    const split = findSolidShells(start);
+    const pushed = split.solids.find((s) => s.has(faceId));
+    const was = split.solids.find((s) => s !== pushed && [...other].some((id) => s.has(id)));
+    if (!pushed || !was) return false;
+    const solid = solidPartOf(start, [pushed]);
+    return !drill.fuseSolidExactly(solid, solidPartOf(start, [was])) && findSolidShells(solid).solids.length === 1;
 }
 
 /**
