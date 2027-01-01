@@ -266,7 +266,7 @@ export function validateMesh(
          */
         lentVertexTubes?: ReadonlyMap<Vertex, number>;
         onNotChecked?: (rule: 32 | 36) => void; // Hears each lazy rule asked for but not loaded yet, so not read.
-        reportAnyStop?: boolean; checkShortLoops?: boolean; // The public `validate` only: a rule that throws on the model's data is a problem (`validationStopped`); rule 34 reads one- and two-edge straight loops too.
+        reportAnyStop?: boolean; checkShortLoops?: boolean; checkHolePlanes?: boolean; // The public `validate` only: a rule that throws on the model's data is a problem (`validationStopped`); rule 34 reads one- and two-edge straight loops too; rule 8d reads a hole against its flat face's plane.
     }
 ): string[] {
     const errors: string[] = [];
@@ -1709,7 +1709,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                     ?? innerLoopEdges[lj].map((e) => e.vertex.position);
                 return (ringTests[lj] = other.length < 3 ? null : { ring: other, inside: planarPolygonTest(other, planeNormal) });
             };
-            for (const li of holesOffFlatFace(face.surface.kind, outerEdges, !!outerCurvedRing, innerLoopEdges, shortInnerRings, developedLoop, (pts) => isLoopPlanar([...polyPoints.map((position) => ({ position })), ...pts], planeNormal.clone().normalize()))) errors.push(`Face ${faceId}: innerLoops[${li}] lies off the face's plane (inner loop must be contained in the face)`);
+            if (opts?.checkHolePlanes) for (const li of holesOffFlatFace(mesh, face.surface.kind, outerEdges, !!outerCurvedRing, innerLoopEdges, shortInnerRings, developedLoop, planeNormal, (pts) => isLoopPlanar([...polyPoints.map((position) => ({ position })), ...pts], planeNormal.clone().normalize()))) errors.push(`Face ${faceId}: innerLoops[${li}] lies off the face's plane (inner loop must be contained in the face)`);
             for (let li = 0; li < innerLoopEdges.length; li++) {
                 if (developedLoop[li]) continue; // rule 15(f)
                 const ring = shortInnerRings[li];

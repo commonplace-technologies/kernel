@@ -9,10 +9,12 @@ import { loadKernel } from '../kernelLoad';
 import { Model } from '../Model';
 import { loadModel, saveModel } from '../modelApi';
 import { draw, validate } from '../kernelApi';
+import { validateMesh } from './MeshValidator';
+import { meshOf } from './ModelTable';
 
 beforeAll(async () => { await loadKernel(); });
 
-type Doc = { mesh: { vertices: { id: string; position: number[] }[]; halfEdges: { id: string; vertex: string; curve?: { type: string; center?: number[] } }[]; faces: { innerLoops?: unknown[]; surface?: { kind?: string } }[] } };
+type Doc = { mesh: { vertices: { id: string; position: number[] }[]; halfEdges: { id: string; vertex: string; tol?: number; curve?: { type: string; center?: number[] } }[]; faces: { innerLoops?: unknown[]; surface?: { kind?: string } }[] } };
 
 /** A 10 × 10 plate with a hole drawn at (3, 3), `round` or square, saved. */
 async function plate(round: boolean): Promise<Doc> {
@@ -72,5 +74,21 @@ describe('rule 8d: a hole lifted off its flat face', () => {
         const d = await disc();
         expect(problemsOf(d)).toBe('');
         expect(problemsOf(liftHole(await disc(), 0.5))).toMatch(/innerLoops\[0\].* off the face's plane/);
+    });
+    // An imported part (NIST FTC 11: lettering 3.75 microns off its plate) is placed to within its edges' tolerances.
+    it('is not reported within the tolerance the model\'s edges carry, and is past it', async () => {
+        const tolerant = async (dz: number) => {
+            const doc = liftHole(await plate(false), dz);
+            doc.mesh.halfEdges.slice(0, 1).forEach((h) => { h.tol = 2e-4; });
+            return doc;
+        };
+        expect(problemsOf(liftHole(await plate(false), 1e-4))).toMatch(/off the face's plane/);
+        expect(problemsOf(await tolerant(1e-4))).not.toMatch(/off the face's plane/);
+        expect(problemsOf(await tolerant(4e-4))).toMatch(/off the face's plane/);
+    });
+    it('is left out of the checks a verb or a reader runs on its own work', async () => {
+        const loaded = loadModel(liftHole(await plate(false), 0.5) as never);
+        if (!loaded.ok) throw new Error('not loaded');
+        expect(validateMesh(meshOf(loaded.model)).join()).not.toMatch(/off the face's plane/);
     });
 });

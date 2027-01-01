@@ -17,7 +17,8 @@
  */
 
 import { Vector3 } from '../math/linear';
-import type { HalfEdge } from './HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { loopTolerance } from './TouchBand';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { OWN_SIZE_DEVIATION, type ChordDeviation } from './RenderDeviation';
@@ -162,24 +163,35 @@ export function curvedHolesInPlane(
  * coplanar, a patch) gives none. A developed loop (`skip`) is read by rule
  * 15 instead; a short loop is read through its ring (`rings`), a longer
  * curved one through its dense boundary, a straight one by its corners.
+ *
+ * An imported part is placed only to within the tolerances its file's edges
+ * and corners were given: a hole no farther off the plane (`normal`) than
+ * the widest of them lies on it (NIST FTC 11: lettering cut 3.75 microns
+ * off its plate, in a file that misses by up to 21).
  * @internal
  */
 export function holesOffFlatFace(
+    mesh: HalfEdgeMesh,
     kind: string,
     outerEdges: readonly HalfEdge[],
     outerCurvedFlat: boolean,
     innerLoops: readonly (readonly HalfEdge[])[],
     rings: readonly (Vector3[] | undefined)[],
     skip: readonly boolean[],
+    normal: Vector3,
     inPlane: (points: { position: Vector3 }[]) => boolean,
 ): number[] {
     const straight = outerEdges.every((e) => !e.curve || e.curve.type === 'line');
     if (kind !== 'planar' && !(kind === 'ruled' && (straight || outerCurvedFlat))) return [];
     const off: number[] = [];
+    let placed: number | undefined; // the widest tolerance in the mesh, read once a hole is off
+    const at = outerEdges[0].vertex.position, n = normal.clone().normalize();
     innerLoops.forEach((edges, li) => {
         if (skip[li]) return;
         const points = rings[li] ?? curvedLoopRing(edges) ?? edges.map((e) => e.vertex.position);
-        if (points.length > 0 && !inPlane(points.map((position) => ({ position })))) off.push(li);
+        if (points.length === 0 || inPlane(points.map((position) => ({ position })))) return;
+        const within = placed ??= loopTolerance(mesh.halfEdges.values());
+        if (!points.every((p) => Math.abs(n.dot(p) - n.dot(at)) <= within)) off.push(li);
     });
     return off;
 }
