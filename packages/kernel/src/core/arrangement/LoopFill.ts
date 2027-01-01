@@ -481,6 +481,27 @@ function coveredAcross(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: Pla
     }));
 }
 
+/**
+ * Whether a flat face of `frame`'s plane on an arc of `loop` (any use of it)
+ * lies on the loop's side of the arc: the cell is that face's already. The
+ * side is read from the windings, not a point, which reads as in either face
+ * between an arc and its chord; faces of the plane can be wound against
+ * each other.
+ */
+function arcSideTaken(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame): boolean {
+    if (!loop.some((h) => h.curve.type === 'arc')) return false;
+    const poly = loopPolygon(loop);
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) area += poly[i].clone().cross(poly[(i + 1) % poly.length]).dot(frame.normal);
+    if (area === 0) return false;
+    return loop.some((h) => h.curve.type === 'arc' && halfEdgesOfEdge(h).some((u) => {
+        const n = u.face && flatFaceNormal(mesh, u.face);
+        if (!n || Math.abs(n.dot(frame.normal)) < -AGAINST_IN_PLANE_COS) return false;
+        const along = u.vertex.position.distanceToSquared(h.vertex.position) < u.twin!.vertex.position.distanceToSquared(h.vertex.position);
+        return (n.dot(frame.normal) > 0) === along === (area > 0);
+    }));
+}
+
 /** Whether two faces of different planes meet at `h`'s edge. */
 function isFold(mesh: HalfEdgeMesh, h: HalfEdge): boolean {
     if (!h.face || !h.twin!.face) return false;
@@ -563,7 +584,7 @@ function fillCellBeside(
     if (!loop.includes(free) || loop.length < 1) return null;
     // (Not a cell that a face of the plane on one of its edges already
     // covers, lying over a foot it does not hold: a second face there.)
-    if (coveredAcross(mesh, loop, frame, interiorPoint(rec.cell))) return null;
+    if (coveredAcross(mesh, loop, frame, interiorPoint(rec.cell)) || arcSideTaken(mesh, loop, frame)) return null;
     // (Corners of its own: along an edge with faces the new one is another use.)
     if (!held?.apart && loop.some((h) => h.face !== null)) return null;
     // (Nor against a face of the plane across one of its edges: that face lies
