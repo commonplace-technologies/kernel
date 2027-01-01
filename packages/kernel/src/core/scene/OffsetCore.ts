@@ -51,7 +51,7 @@ import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import { faceHoleOutlines } from '../half-edge/FrameInsetHoles';
 import { drawClosedFrame, frameInsetCloseAt, frameInsetClosingDistance } from './FrameInsetClose';
 import { type FaceOffsetPolicy, executeOffsetPlan } from './OffsetPlanExecution';
-import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, refuseSaid, type OffsetStepEnv } from './OffsetStepEnv';
+import { type OffsetNoticeEnv, meshAtStart, restoreStart, offsetMinDistance, refuse, refuseSaid, type OffsetStepEnv } from './OffsetStepEnv';
 import { stateThicknessLoss } from './OffsetFaceSet';
 import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
@@ -359,7 +359,7 @@ function faceOffsetStepOnce(
     // into a solid only shrinks it, so it runs into nothing: a solid that already touched it stays apart (decision
     // 2026-12-19). A sheet's face grows a solid whichever way it goes.
     const grows = input.distance > 0 || input.shear.lengthSq() > 0 || !onSolid;
-    if (through.kind === 'loading' || (applied.executed && grows && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
+    if (through.kind === 'loading' || (applied.executed && grows && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before, () => meshAtStart(input.startState)).refused)) {
         restoreStart(mesh, input.startState);
         refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
         return { ...applied, applied: false, committed: false };
