@@ -24,7 +24,7 @@ export class WorkTooLarge extends Error {
     readonly limit: number;
     constructor(limit: number) {
         // Internal text only: the caller writes the refusal's sentence from the catalog.
-        super(`work past a budget of ${limit}`);
+        super(/* internal */ `work past a budget of ${limit}`);
         this.name = 'WorkTooLarge';
         this.limit = limit;
     }
