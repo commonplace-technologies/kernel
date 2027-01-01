@@ -187,8 +187,24 @@ function bounds(mesh: HalfEdgeMesh): { min: Vec; max: Vec } {
     return { min, max };
 }
 
-const volumeOf = (mesh: HalfEdgeMesh) => computeMassProperties(mesh).volume;
-const problemsOf = (mesh: HalfEdgeMesh, closed: boolean) => new Set(validate(mesh, { expectClosed: closed }).problems.map((p) => p.message.split(':')[0]));
+/**
+ * Time spent judging an edit's result (the validator, volumes, rule 45, a
+ * Boolean asked whether a box missed), not making it. runCase leaves it out
+ * of the operation's time and reports it as `<op> checks`, so a new check
+ * does not read as a slower kernel (scripts/quality/measure.mjs, perf.yml).
+ */
+let checkingMs = 0;
+function checking<T>(f: () => T): T {
+    const t = performance.now();
+    try { return f(); } finally { checkingMs += performance.now() - t; }
+}
+async function checkingAsync<T>(f: () => Promise<T>): Promise<T> {
+    const t = performance.now();
+    try { return await f(); } finally { checkingMs += performance.now() - t; }
+}
+
+const volumeOf = (mesh: HalfEdgeMesh) => checking(() => computeMassProperties(mesh).volume);
+const problemsOf = (mesh: HalfEdgeMesh, closed: boolean) => checking(() => new Set(validate(mesh, { expectClosed: closed }).problems.map((p) => p.message.split(':')[0])));
 
 /** What a step is recorded as when its edit left two faces passing through each other. */
 const CROSSES = 'validator: faces that share no edge pass through each other (rule 45)';
@@ -199,7 +215,7 @@ const CROSSES = 'validator: faces that share no edge pass through each other (ru
  * which the public `validate` does not run). A file's own crossings, far
  * from the edit, are not the edit's.
  */
-const crossesAnew = (mesh: HalfEdgeMesh, start: HalfEdgeMesh): boolean => facesMeetImplOrNull()?.crossesAnew(mesh, () => start) ?? false;
+const crossesAnew = (mesh: HalfEdgeMesh, start: HalfEdgeMesh): boolean => checking(() => facesMeetImplOrNull()?.crossesAnew(mesh, () => start) ?? false);
 
 /** The import step: the read model's measures against OpenCASCADE's measures of the same file. */
 function importStep(entry: Entry, model: Model): StepOutcome {
@@ -263,7 +279,7 @@ async function subtractBoxStep(model: Model, size: number): Promise<Record<strin
         else if (!(after !== null && after > 0 && after < before)) {
             // The volume did not go down: right only where the box missed the material (it fell in a gap, or
             // inside a hole), which the kernel's own intersection of the two says.
-            const missed = after !== null && Math.abs(after - before) <= 1e-6 * Math.abs(before) && !(await intersect(meshVerbContext(solid.clone()), { other: cutter })).ok;
+            const missed = after !== null && Math.abs(after - before) <= 1e-6 * Math.abs(before) && !(await checkingAsync(() => intersect(meshVerbContext(solid.clone()), { other: cutter }))).ok;
             out[key] = missed ? { status: 'ok', detail: 'the box missed the material', engine, faceted } : { status: 'wrong', detail: `volume ${after} from ${before}`, engine, faceted };
         }
         else out[key] = { status: 'ok', engine, faceted };
@@ -348,17 +364,17 @@ async function booleanStep(model: Model, step: Extract<Suite['steps'][number], {
     if (model.solids.length !== 2) return { status: 'read-failed', detail: `${model.solids.length} closed solids read, 2 expected` };
     const [object, tool] = step.kind === 'tuc' ? [model.solids[1], model.solids[0]] : model.solids;
     // A tool that runs through itself as read hands its crossing to the result: only a clean tool is held to rule 45.
-    const start = (facesMeetImplOrNull()?.checkFacesMeet(tool).length ?? 1) === 0 ? object.clone() : null;
+    const start = checking(() => ((facesMeetImplOrNull()?.checkFacesMeet(tool).length ?? 1) === 0 ? object.clone() : null));
     const r = await BOOLEANS[step.kind](meshVerbContext(object), { other: tool });
     const empty = !r.ok || object.faces.size === 0;
     if (step.expectEmpty) return empty ? { status: 'ok' } : { status: 'wrong', detail: 'a result where OpenCASCADE has none' };
     if (!r.ok) return { status: 'refused', detail: r.error?.code ?? 'unknown' };
     const engine = r.value?.engine, faceted = r.value?.faceted ?? 0;
-    const problems = validate(object, { expectClosed: true }).problems;
+    const problems = checking(() => validate(object, { expectClosed: true }).problems);
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0].message}`, engine, faceted };
     if (start && crossesAnew(object, start)) return { status: 'wrong', detail: CROSSES, engine, faceted };
     if (!step.reference) return { status: 'ok', engine, faceted };
-    const { status, misses } = compareReference(computeMassProperties(object), step.reference);
+    const { status, misses } = checking(() => compareReference(computeMassProperties(object), step.reference));
     return misses.length ? { status, detail: misses.join(', '), engine, faceted } : { status, engine, faceted };
 }
 
@@ -442,6 +458,7 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
     if (!('solids' in model)) return { id: entry.id, steps: { read: model }, ms: Math.round(performance.now() - start), times };
     for (const step of entry.steps ?? manifest.steps) {
         const stepStart = performance.now();
+        checkingMs = 0;
         // A step that throws is that step's outcome; the steps after it still run.
         try {
             if (step.op === 'boolean') steps.boolean = await booleanStep(model, step);
@@ -459,7 +476,8 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
         } catch (error) {
             steps[step.op] = { status: 'threw', detail: String(error instanceof Error ? error.message : error).split('\n')[0] };
         }
-        times[step.op] = (times[step.op] ?? 0) + Math.round(performance.now() - stepStart);
+        times[step.op] = (times[step.op] ?? 0) + Math.round(performance.now() - stepStart - checkingMs);
+        if (checkingMs >= 1) times[`${step.op} checks`] = (times[`${step.op} checks`] ?? 0) + Math.round(checkingMs);
     }
     return { id: entry.id, steps, ms: Math.round(performance.now() - start), times };
 }
