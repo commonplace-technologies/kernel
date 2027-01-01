@@ -64,7 +64,7 @@ function project(items: ProjectableMeshItem[], frame = SOUTH): ProjectedEntity[]
 }
 
 /** Golden-section maximum of a unimodal function on [a, b]. */
-function maximise(g: (t: number) => number, a: number, b: number): number {
+function maximize(g: (t: number) => number, a: number, b: number): number {
     const r = (Math.sqrt(5) - 1) / 2;
     let x1 = b - r * (b - a), x2 = a + r * (b - a);
     let f1 = g(x1), f2 = g(x2);
@@ -87,7 +87,7 @@ describe('hidden-line removal — grid kinds', () => {
         expect(hidden.length).toBe(2);
         // Independently: seen from the south the dome covers (x, zc) iff
         // max over y of f exceeds zc. Bisect x for the profile's crossing.
-        const profile = (x: number) => maximise((v) => f(x / 3, v), 0, 1);
+        const profile = (x: number) => maximize((v) => f(x / 3, v), 0, 1);
         const crossing = (lo: number, hi: number) => {
             const up = profile(hi) > zc;
             for (let k = 0; k < 80; k++) {
@@ -157,9 +157,9 @@ describe('hidden-line removal — grid kinds', () => {
         const t0 = 0.43;
         const binormal = ddc(t0).cross(dc(t0));
         const view = binormal.clone().cross(dc(t0)).normalize().add(dc(t0).normalize().multiplyScalar(0.3)).normalize();
-        const centre = c(t0);
-        const eye = centre.clone().addScaledVector(view, -30);
-        const frame = projectionPlaneFrame({ position: eye.toArray() as [number, number, number], lookAt: centre.toArray() as [number, number, number], up: [0, 0, 1] });
+        const center = c(t0);
+        const eye = center.clone().addScaledVector(view, -30);
+        const frame = projectionPlaneFrame({ position: eye.toArray() as [number, number, number], lookAt: center.toArray() as [number, number, number], up: [0, 0, 1] });
         const items = [item(mesh)];
         const sil = buildVisibilityTester(items, frame, HALFSPACE, [], []).silhouettes(items[0]);
         expect(sil.length).toBeGreaterThan(0);
@@ -177,7 +177,7 @@ describe('hidden-line removal — grid kinds', () => {
             };
             let best = 0, bestOff = Infinity;
             for (let i = 0; i <= 2000; i++) { const o = off(i / 2000); if (o < bestOff) { bestOff = o; best = i / 2000; } }
-            const t = -maximise((x) => -off(x), Math.max(0, best - 1e-3), Math.min(1, best + 1e-3));
+            const t = -maximize((x) => -off(x), Math.max(0, best - 1e-3), Math.min(1, best + 1e-3));
             expect(t).toBeLessThan(1e-8);
         }
     });
