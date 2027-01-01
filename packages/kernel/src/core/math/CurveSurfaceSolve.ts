@@ -90,14 +90,8 @@ const FD_STEP = libm.cbrt(FLOAT64_EPSILON);
 const ROOT_BUDGET = 20000;
 /** First Levenberg–Marquardt damping. */
 const DAMPING = TOLERANCES.curveSurfaceDamping;
-/** Box-pair budget of one generic subdivision. */
-const PAIR_BUDGET = 200000;
-/**
- * How many times one pair may be split: past it a parameter's interval
- * has no bits left to halve (the curve's and the surface's two, 64 each),
- * so a box that has not shrunk by then never will.
- */
-const MAX_SPLIT_DEPTH = 3 * 64;
+/** Box-pair budget of one generic subdivision; past MAX_SPLIT_DEPTH splits no parameter (curve's, surface's two) has a bit left to halve. */
+const PAIR_BUDGET = 200000, MAX_SPLIT_DEPTH = 3 * 64;
 
 // ─── Small helpers ───────────────────────────────────────────────────
 
@@ -1128,13 +1122,9 @@ function subdivideOnce(curve: CurveEval, surf: SurfaceEval, tol: number, leaf: n
         const [c, s, depth] = stack.pop()!;
         if (!boxesMeet(c.box, s.box, tol)) continue;
         const cd = boxDiag(c.box), sd = boxDiag(s.box);
-        // A pair split past every parameter's last bit whose boxes still
-        // do not shrink is where a curve or surface jumps (a rail whose
-        // end misses its vertex): Newton's method is seeded there as at
-        // a leaf, rather than splitting on until the budget is gone.
+        // Boxes that no split shrinks mark a jump (a rail end off its vertex): Newton's method starts there, as at a leaf.
         if ((cd <= leaf && sd <= leaf) || depth >= MAX_SPLIT_DEPTH) { leaves.push([c, s]); continue; }
-        if (cd >= sd) for (const ch of c.split()) stack.push([ch, s, depth + 1]);
-        else for (const ch of s.split()) stack.push([c, ch, depth + 1]);
+        for (const [cc, ss] of cd >= sd ? c.split().map((ch) => [ch, s] as const) : s.split().map((ch) => [c, ch] as const)) stack.push([cc, ss, depth + 1]);
     }
     const points: CurveSurfacePoint[] = [];
     const seed = (t: number, u: number, v: number): ReturnType<typeof newtonCurveSurface> | null => {
