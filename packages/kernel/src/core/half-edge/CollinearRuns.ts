@@ -322,10 +322,14 @@ export function splitAtRingPointsOnEdges(tris: readonly number[], rings: readonl
 function holesAtRepeats(ring: readonly number[], positions: readonly Vector3[]): number[][] {
     const out: number[][] = [];
     const stack: number[] = [];
+    // Where each point stands on the stack, by its coordinates: one look-up per point.
+    const onStack = new Map<string, number>();
+    const key = (i: number): string => `${positions[i].x},${positions[i].y},${positions[i].z}`;
     for (const i of ring) {
-        const at = stack.findIndex((j) => positions[j].equals(positions[i]));
-        if (at < 0) { stack.push(i); continue; }
+        const at = onStack.get(key(i));
+        if (at === undefined) { onStack.set(key(i), stack.length); stack.push(i); continue; }
         const part = stack.splice(at + 1);
+        for (const j of part) onStack.delete(key(j));
         if (part.length >= 2) out.push([stack[at], ...part]);
     }
     if (stack.length >= 3) out.push(stack);
