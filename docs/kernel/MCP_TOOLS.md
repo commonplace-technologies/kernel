@@ -238,6 +238,7 @@ Changes the scene; undo takes it back.
 | `radius` | number, > 0 | required | The radius, in scene units. |
 | `normal` | [x, y, z] | `[0,0,1]` | The circle's plane normal. Ignored on a face, which gives the plane. |
 | `hostFaceId` | id | optional | A face to draw on: the center must lie on it. |
+| `start` | [x, y, z] | optional | Where the circle's one vertex goes: a point on the circle, as [x, y, z] in scene units (Z is up). |
 | `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### draw_arc

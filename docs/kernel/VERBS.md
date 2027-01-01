@@ -92,6 +92,15 @@ two shapes: through three points, or about a center from `start` by
 `sweepDegrees`. `draw.arcTwoPoint` and `draw.arcCenterRadius` are its
 earlier names, kept until 0.5.0.
 
+A circle has one vertex. `draw.circle` takes a `start`, a point on the
+circle, to say where it goes; without one the kernel places it. An arc
+about a center that comes all the way round is refused (`full-turn`): draw
+the circle instead, with the arc's `start`.
+
+```ts
+await draw.circle(model, { center: [11, 0, 0], radius: 0.5, start: [11, 0.5, 0] }); // its vertex at the start
+```
+
 `draw.cuboid` raises a base by a signed height: a `rectangle` base makes a
 box, a `sector` base a cylinder (`sweepDegrees: 360`) or a wedge of one.
 
