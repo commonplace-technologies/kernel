@@ -127,6 +127,30 @@ export const CORE_EN = {
         note: 'x, y, z: as JavaScript writes them (NaN, Infinity, null).',
         params: { vertex: 'id', x: 'text', y: 'text', z: 'text' },
     },
+    'unreadable#too-far': {
+        message: 'Vertex {$vertex} is at ({$x :number}, {$y :number}, {$z :number}), farther out than {$limit :number} on an axis.',
+        params: { vertex: 'id', x: 'number', y: 'number', z: 'number', limit: 'number' },
+    },
+    'unreadable#geometry-not-finite': {
+        message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} holds {$value} where it needs a finite number in range.}} face {{The surface of face {$id} holds {$value} where it needs a finite number in range.}} * {{A surface the faces share holds {$value} where it needs a finite number in range.}}",
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared); value: a number as JavaScript writes it (NaN, Infinity, 1e+300), or another value as JSON, cut to 40 characters.',
+        params: { place: 'text', id: 'id', value: 'text' },
+    },
+    'unreadable#geometry-missing': {
+        message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} leaves out a number it needs.}} face {{The surface of face {$id} leaves out a number it needs.}} * {{A surface the faces share leaves out a number it needs.}}",
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared).',
+        params: { place: 'text', id: 'id' },
+    },
+    'unreadable#geometry-nested': {
+        message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} nests more than {$levels :integer} levels deep.}} face {{The surface of face {$id} nests more than {$levels :integer} levels deep.}} * {{A surface the faces share nests more than {$levels :integer} levels deep.}}",
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared); levels: the most a stored curve or surface nests.',
+        params: { place: 'text', id: 'id', levels: 'number' },
+    },
+    'unreadable#many-turns': {
+        message: ".input {$place :string} .match $place edge {{The curve of half-edge {$id} turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}} face {{A curve in the surface of face {$id} turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}} * {{A curve in a surface the faces share turns {$turns :number maximumSignificantDigits=3} times; a stored curve turns once at most.}}",
+        note: 'place: edge, face or shared; id: the record\'s id (empty for shared); turns: the sweep in full turns.',
+        params: { place: 'text', id: 'id', turns: 'number' },
+    },
 
     // Mesh readers' bad input.
     'unreadable#stl-no-area': { message: 'The STL file holds no triangles with area.' },

@@ -223,11 +223,11 @@ export function writeDxfText(drawing: DxfDrawing): string {
         .add(0, 'ENDSEC');
     g.add(0, 'SECTION').add(2, 'CLASSES').add(0, 'ENDSEC');
     g.add(0, 'SECTION').add(2, 'TABLES');
-    g.lines.push(...tables.lines);
+    for (const line of tables.lines) g.lines.push(line);
     g.add(0, 'ENDSEC').add(0, 'SECTION').add(2, 'BLOCKS');
-    g.lines.push(...blocks.lines);
+    for (const line of blocks.lines) g.lines.push(line);
     g.add(0, 'ENDSEC').add(0, 'SECTION').add(2, 'ENTITIES');
-    g.lines.push(...body.lines);
+    for (const line of body.lines) g.lines.push(line);
     g.add(0, 'ENDSEC').add(0, 'SECTION').add(2, 'OBJECTS')
         .add(0, 'DICTIONARY').add(5, H.rootDict).add(330, '0').add(100, 'AcDbDictionary').add(281, 1).add(3, 'ACAD_GROUP').add(350, H.groupDict)
         .add(0, 'DICTIONARY').add(5, H.groupDict).add(330, H.rootDict).add(100, 'AcDbDictionary').add(281, 1)

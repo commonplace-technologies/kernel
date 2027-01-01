@@ -122,11 +122,14 @@ a gap or step.
 |---|---|
 | `not-a-mesh` | Not a mesh document (another `format`, no `formatVersion`) and not a bare payload with `vertices`, `halfEdges` and `faces` arrays. |
 | `newer-format` | Saved by a newer kernel, in a shape this one does not know. |
-| `unreadable` | The records do not join up: a half-edge names a vertex the document does not hold, or rebuilding the links fails. |
+| `unreadable` | The records do not join up: a half-edge names a vertex the document does not hold, or rebuilding the links fails. Or a stored curve or surface holds a number that is not finite or is left out, or a stored curve turns more than once. |
 
-A load checks that the records join up, not that the model is valid.
-For a document from outside your own program, follow the load with
-`validate(loaded.model)` and decide what to do with its problems.
+A load checks that the records join up and that every stored number
+can be drawn, not that the model is valid. For a document from outside
+your own program, follow the load with `validate(loaded.model)` and
+decide what to do with its problems, and run both in a worker or a
+process with a memory limit and a time limit, as
+[SECURITY.md](SECURITY.md) advises: a valid model can be large.
 
 ## Since a version
 

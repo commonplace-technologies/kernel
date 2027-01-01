@@ -159,16 +159,28 @@ export function reduceCollinearRuns(
 export function fanWayPoints(tris: readonly number[], wayPoints: WayPoints): number[] {
     if (wayPoints.size === 0) return [...tris];
     const out: number[] = [];
+    // An edge is split once along one path of pieces, a path splits at
+    // most 256 edges, and the pieces made in all are bounded: way points
+    // that lead back to an edge already split (a ring that crosses itself,
+    // or numbers no ring holds) would otherwise split without end, or past
+    // the call stack. A piece past any of these stays as it is.
+    let points = 0;
+    for (const between of wayPoints.values()) points += between.length;
+    let budget = 16 * (tris.length + points) + 1024;
+    const splitting = new Set<string>();
     const refine = (a: number, b: number, c: number): void => {
         const tri = [a, b, c];
-        for (let e = 0; e < 3; e++) {
+        for (let e = 0; e < 3 && --budget > 0; e++) {
             const p = tri[e];
             const q = tri[(e + 1) % 3];
             const r = tri[(e + 2) % 3];
-            const between = wayPoints.get(`${p}>${q}`);
+            const key = `${p}>${q}`;
+            const between = splitting.has(key) || splitting.size >= 256 ? undefined : wayPoints.get(key);
             if (!between) continue;
             const chain = [p, ...between, q];
+            splitting.add(key);
             for (let m = 0; m + 1 < chain.length; m++) refine(chain[m], chain[m + 1], r);
+            splitting.delete(key);
             return;
         }
         out.push(a, b, c);

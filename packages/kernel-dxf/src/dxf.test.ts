@@ -630,3 +630,51 @@ describe('kernel-dxf: line weights and layers that do not plot', () => {
         expect(bad.ok === false && bad.error.message).toBe('"a/b" cannot name a DXF layer: a layer name is 1 to 255 characters, none of them < > / \\ " : ; ? * | = or `.');
     });
 });
+
+describe('kernel-dxf — what blocks place is bounded', () => {
+    const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
+    const line = (x: number): (string | number)[] => [0, 'LINE', 8, '0', 10, x, 20, 0, 11, x + 1, 21, 0];
+    /** A drawing whose blocks are `blocks` (name, then its entities) and whose model space is `entities`. */
+    const drawing = (blocks: [string, (string | number)[]][], entities: (string | number)[]) => g([
+        0, 'SECTION', 2, 'BLOCKS',
+        ...blocks.flatMap(([name, body]) => [0, 'BLOCK', 8, '0', 2, name, 70, 0, 10, 0, 20, 0, ...body, 0, 'ENDBLK']),
+        0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...entities, 0, 'ENDSEC', 0, 'EOF',
+    ]);
+    const insert = (name: string, cols = 1, rows = 1): (string | number)[] => [0, 'INSERT', 8, '0', 2, name, 10, 0, 20, 0, 70, cols, 71, rows, 44, 2, 45, 2];
+
+    it('reads a block of many entities, and a large array of a block, in full', async () => {
+        // Past the length a spread into `push` takes on Node's default stack.
+        const many = Array.from({ length: 200_000 }, (_, i) => line(i)).flat();
+        const once = await readDxf(drawing([['MANY', many]], insert('MANY')));
+        expect(once.ok && once.drawing.entities.length).toBe(200_000);
+        const grid = await readDxf(drawing([['ONE', line(0)]], insert('ONE', 300, 500)));
+        expect(grid.ok && grid.drawing.entities.length).toBe(150_000);
+    }, 60_000);
+
+    it('refuses a drawing whose blocks would place more than two million copies and entities', async () => {
+        const refusal = "The drawing's blocks place more than 2,000,000 copies and entities, repeated or nested.";
+        const array = await readDxf(drawing([['ONE', line(0)]], insert('ONE', 3_000, 3_000)));
+        expect(array.ok === false && array.error.code).toBe('unreadable');
+        expect(array.ok === false && array.error.message).toBe(refusal);
+        // Five levels of twenty copies each: 3.2 million lines.
+        const levels: [string, (string | number)[]][] = [['L0', line(0)]];
+        for (let i = 1; i <= 5; i++) levels.push([`L${i}`, Array.from({ length: 20 }, () => insert(`L${i - 1}`)).flat()]);
+        const nested = await readDxf(drawing(levels, insert('L5')));
+        expect(nested.ok === false && nested.error.message).toBe(refusal);
+        // The count is of what blocks place: the same many entities outside a block read.
+        const loose = await readDxf(drawing([], Array.from({ length: 50_000 }, (_, i) => line(i)).flat()));
+        expect(loose.ok && loose.drawing.entities.length).toBe(50_000);
+    }, 60_000);
+
+    it('leaves out an entity with a coordinate past 1e12, and counts it', async () => {
+        const r = await readDxf(drawing([], [...line(0), 0, 'LINE', 8, '0', 10, 0, 20, 1e308, 11, 1, 21, 0]));
+        expect(r.ok && r.drawing.entities.length).toBe(1);
+        expect(r.ok && leftOut(r)).toEqual({ 'LINE (a number past 1e12)': 1 });
+    });
+
+    it('writes a drawing of many entities', async () => {
+        const entities: DxfEntity[] = Array.from({ length: 50_000 }, (_, i) => ({ kind: 'line' as const, layer: '0', from: [i, 0] as const, to: [i + 1, 0] as const }));
+        const back = await readDxf(written({ units: 'mm', layers: [], entities }));
+        expect(back.ok && back.drawing.entities.length).toBe(50_000);
+    }, 60_000);
+});
