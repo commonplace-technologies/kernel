@@ -30,7 +30,6 @@ import { copyOwnTolerances } from './ModelTolerances';
 export class Model {
     /**
      * A new, empty model.
-     * @param options.history The history its verbs commit through, shared with other models; leave out for one of its own.
      */
     constructor(options: {
         /**
