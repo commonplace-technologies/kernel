@@ -39,13 +39,11 @@ describe('regression: ADR-108 K9 row 3 — a solid-edge fillet; vertex blends, o
         expect(refused(mesh, edgeAt(mesh, [0, 0, 0], [0, 0, 1.1]), 0.2).reason).toBe('vertex-blend');
     });
 
-    // When ADR-107 slice 2 (ellipse rails) is in, this flips: the
-    // leaning end faces get ellipse ends (`SolidEdgeFillet.test.ts`'s
-    // "end faces at an angle" block runs then). Retire the refusal from
-    // the limitations list entry at that point.
-    it.runIf(!ellipseRailsSupported(new HalfEdgeMesh()))('an end face not square to the edge is refused (an ellipse rail, ADR-107 slice 2)', () => {
-        const mesh = prism([[0, 0], [4, 0], [3, 2], [1, 2]], 1.5);
-        expect(refused(mesh, edgeAt(mesh, [0, 0, 1.5], [4, 0, 1.5]), 0.3).reason).toBe('end-face-not-square');
+    // ADR-107 slice 2 (ellipse rails) is in: an end face not square to
+    // the edge gets an ellipse end (`SolidEdgeFillet.test.ts`, "end faces
+    // at an angle"), so its refusal is gone from this entry.
+    it('an end face not square to the edge is rounded, with ellipse rails', () => {
+        expect(ellipseRailsSupported(new HalfEdgeMesh())).toBe(true);
     });
 
     it('a radius past the faces is refused with the largest that fits', () => {
