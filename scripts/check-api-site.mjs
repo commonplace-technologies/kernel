@@ -43,8 +43,16 @@ const decode = (s) => s
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&(\w+);/g, (m, n) => ENTITIES[n] ?? m);
 const blank = (m) => m.replace(/[^\n]/g, '');
+/** `html` without its scripts, removed until none is left (a removal can join the halves of another). */
+const withoutScripts = (html) => {
+    for (let before = ''; before !== html;) {
+        before = html;
+        html = html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, blank);
+    }
+    return html;
+};
 /** A page's words: markup removed, entities decoded, line breaks kept. */
-const textOf = (html) => decode(html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, blank).replace(/<[^>]*>/g, ''));
+const textOf = (html) => decode(withoutScripts(html).replace(/<[^>]*>/g, ''));
 /** The same, without code: signatures and code blocks dropped, inline code a placeholder word. */
 const proseOf = (html) => textOf(html
     .replace(/<pre[\s\S]*?<\/pre>/g, blank)
