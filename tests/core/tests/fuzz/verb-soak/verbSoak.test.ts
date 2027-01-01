@@ -149,14 +149,17 @@ describe('verb fuzzer — fixed classes stay fixed', () => {
 
     // Soak seeds 2 and 3, 2026-11-19: a push beside a face a self-crossing sweep left with no area threw
     // `DegenerateFaceNormal` (isSubRegionFace) out of the verb; it is the typed refusal `degenerate-face`.
-    it('a push beside a face with no area refuses, typed', async () => {
+    // Since the sweep along a run too short to miter is built in pieces (#1766), it leaves no face with no
+    // area: the sweep is whole, and the push beside it runs without a throw.
+    it('a push beside what a self-crossing sweep left runs, typed', async () => {
         const { failure, outcomes } = await runVerbSequence([
             { op: 'cylinder', root: false, at: [1, 5, 2], radius: 4, height: 4, axis: 1, wedge: 2, jitter: 3 },
             { op: 'sweep', size: 1, path: [[-3, -3, -1], [2, 2, 1], [-3, -1, -1]] },
             { op: 'push', face: 200, steps: -5, reach: 3 },
         ], OPTS);
         expect(failure && describeFailure(failure)).toBeNull();
-        expect(outcomes.get('push/degenerate-face')).toBe(1);
+        expect(outcomes.get('sweep/ok')).toBe(1);
+        expect(outcomes.get('push/degenerate-face')).toBeUndefined();
     }, 120_000);
 
     // Soak seed 4, 2026-11-29: a solid cut by a cylinder's wedge, then intersected with that wedge. The two only

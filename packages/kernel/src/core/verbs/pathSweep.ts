@@ -309,6 +309,8 @@ export function facePathSelection(
 export interface PathSweepStepResult {
     /** `true` if the sweep committed; `false` if it was rejected (mesh unchanged). */
     committed: boolean;
+    /** The sweep was built in pieces and made one solid by the exact union, so it crosses nothing of its own. */
+    united?: boolean;
     /** The undo step, when it committed (the imprint's subject). */
     command?: SnapshotCommand;
     /**
@@ -323,13 +325,13 @@ export interface PathSweepStepResult {
  * it), when it made more than one; throws, refusing the sweep, where the
  * union cannot be made exactly.
  */
-function uniteSweptPieces(mesh: HalfEdgeMesh, before: ReadonlySet<string>, fills: readonly CornerFill[] = []): void {
+function uniteSweptPieces(mesh: HalfEdgeMesh, before: ReadonlySet<string>, fills: readonly CornerFill[] = []): boolean {
     const ops = madeShellUnion();
     const made = new Set([...mesh.faces.keys()].filter((id) => !before.has(id)));
     const shells = ops.madeClosedShells(mesh, made);
-    if (shells.length < 2) return;
+    if (shells.length < 2) return false;
     const united = ops.uniteMadeShells(mesh, shells, fills);
-    if (united.ok) return;
+    if (united.ok) return true;
     throw Object.assign(new Error(sentences(say('sweep.self-crossing-not-united'))), {
         reason: 'unsupported-geometry',
         cause: united.detail,
@@ -370,6 +372,7 @@ export function sweepPathStep(
     // topology, so the sweep runs FIRST and the source path wire is deleted
     // AFTER it returns, both inside the one command.
     let kernelError: string | null = null;
+    let united = false;
     const command = new SnapshotCommand(
         mesh,
         () => {
@@ -389,7 +392,7 @@ export function sweepPathStep(
                 // twice.
                 // Along a run too short to miter, each run carried past a corner is
                 // cut to the miter's wedge first (`SweepShortRuns.ts`).
-                uniteSweptPieces(mesh, before, swept.cornerFills);
+                united = uniteSweptPieces(mesh, before, swept.cornerFills);
                 if (pathEdgeIds.length > 0) {
                     mesh.deleteEntities(new Set(pathEdgeIds));
                 }
@@ -415,5 +418,5 @@ export function sweepPathStep(
     if (!commandManager.execute(command)) {
         return { committed: false, error: kernelError ?? 'the sweep was rejected.' };
     }
-    return { committed: true, command };
+    return { committed: true, command, united };
 }

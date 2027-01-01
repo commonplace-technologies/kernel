@@ -85,13 +85,14 @@ describe('verb soak finds, 2–7 December 2026', () => {
     // Seed 7: a square swept round a right-angled corner as far past it as
     // the square is half wide. The faceted sweep's last strip left two of
     // the square's corners in the end's plane, and a wall folded flat onto
-    // the end cap. Now refused, typed.
-    it('a sweep whose profile stalls round a tight corner is refused, stated', async () => {
+    // the end cap. It was refused, typed; since a run too short to miter is
+    // built in pieces (#1766), it is built whole.
+    it('a sweep whose profile stalls round a tight corner is built whole', async () => {
         const { failure, outcomes } = await runVerbSequence([
             { op: 'sweep', size: 2, path: [[-2, 0, 1], [0, -1, 0]], circle: false },
         ], OPTS);
         expect(describeFailure(failure)).toBeNull();
-        expect(outcomes.get('sweep/walls-fold-flat')).toBe(1);
+        expect(outcomes.get('sweep/ok')).toBe(1);
     }, 120_000);
 
     // Seed 7: a push on one strip of a faceted sweep moved the corners of
