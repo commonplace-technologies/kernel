@@ -1,5 +1,5 @@
 /**
- * ADR-097 P2a — hidden-line removal on curved faces: exact silhouettes of
+ * Hidden-line removal on curved faces: exact silhouettes of
  * rail-pair faces, and breaks against curved occluders measured on the
  * true surface (a cylinder's silhouette, a disc's rim), not on its
  * tessellation.
@@ -71,7 +71,7 @@ function horizontalAt(es: ProjectedEntity[], v: number): ProjectedEntity[] {
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 
-describe('hidden-line removal — curved faces (ADR-097 P2a)', () => {
+describe('hidden-line removal — curved faces', () => {
     it('a cylinder in elevation has two exact silhouette rulings at u = ±r', () => {
         const es = project([turned(cylinder(2, 4))]);
         const sil = silhouettes(es);

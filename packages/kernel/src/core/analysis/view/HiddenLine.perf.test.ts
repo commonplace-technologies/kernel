@@ -1,7 +1,6 @@
 /**
- * ADR-097 D6 — the hidden-line pass scales linearly at bounded depth
- * complexity. Clock-free, per the repo's perf discipline
- * (`src/core/tests/perfBudget.test.ts`): the gate counts occluder
+ * The hidden-line pass scales linearly at bounded depth
+ * complexity. Clock-free: the gate counts occluder
  * triangle tests, which a quadratic regression (every edge against every
  * triangle) multiplies by 16 for a 4× model where a linear pass
  * multiplies by 4. Wall-clock for the 50k-edge budget model is printed
@@ -51,7 +50,7 @@ function run(items: ProjectableMeshItem[]) {
     return { es, work: takeHiddenLineWork(), ms, hlrMs: ms - plainMs };
 }
 
-describe('hidden-line removal — scaling (ADR-097 D6)', () => {
+describe('hidden-line removal — scaling', () => {
     it('does linear work at bounded depth complexity', () => {
         const small = run(facade(16, 16));
         const large = run(facade(32, 32));

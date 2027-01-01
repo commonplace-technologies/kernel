@@ -1,5 +1,5 @@
 /**
- * ADR-052 Phase 4 PR-3 — projection math (`projectedEntities.ts`).
+ * Projection math (`ProjectedEntities.ts`).
  *
  * The pure geometry under test: world-placed half-edge meshes → 2D
  * substrate records under a cut convention. Two layers:

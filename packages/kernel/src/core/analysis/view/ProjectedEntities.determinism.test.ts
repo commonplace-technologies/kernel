@@ -1,5 +1,5 @@
 /**
- * Issue #1740 — the plan projection does not depend on the random ids:
+ * The plan projection does not depend on the random ids:
  * each projected edge's polyline ran along whichever half of its pair had
  * the smaller id, so every edge flipped direction under the other stream.
  * The A/B (ids pinned to a counter, ascending then descending) and the
@@ -44,7 +44,7 @@ const fmt = (x: number) => (Math.abs(x) < 5e-7 ? 0 : x).toFixed(6);
 const pt = (v: { x: number; y: number; z?: number }) =>
     `${fmt(v.x)},${fmt(v.y)}${v.z === undefined ? '' : `,${fmt(v.z)}`}`;
 
-describe('issue #1740 — the plan projection does not depend on the uuid stream', () => {
+describe('the plan projection does not depend on the uuid stream', () => {
     // Pre-fix: each projected edge's polyline ran along whichever half had
     // the smaller id, so every edge flipped direction under the other stream.
     for (const [name, worldMatrix] of [

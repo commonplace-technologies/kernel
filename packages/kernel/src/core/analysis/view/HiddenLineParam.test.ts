@@ -1,5 +1,5 @@
 /**
- * ADR-097 P2b — hidden-line removal on the grid kinds: a Bézier patch
+ * Hidden-line removal on the grid kinds: a Bézier patch
  * occludes on its true surface, and its silhouette is traced on
  * `N · n = 0` point by point; a tangent-developable's silhouettes are
  * its rulings, emitted exact.
@@ -75,7 +75,7 @@ function maximise(g: (t: number) => number, a: number, b: number): number {
     return g((a + b) / 2);
 }
 
-describe('hidden-line removal — grid kinds (ADR-097 P2b)', () => {
+describe('hidden-line removal — grid kinds', () => {
     it('a Bézier dome hides a line behind it exactly where its true profile rises above it', () => {
         const zc = 0.6;
         const back = new HalfEdgeMesh();

@@ -1,5 +1,5 @@
 /**
- * ADR-097 P1 — hidden-line removal on planar geometry: exact breaks,
+ * Hidden-line removal on planar geometry: exact breaks,
  * the drafting conventions (coincident and coplanar lines stay visible),
  * cut-band exemptions, caps, instances, and a building-scale tilted frame.
  */
@@ -47,7 +47,7 @@ function extent(e: ProjectedEntity) {
     return { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) };
 }
 
-describe('hidden-line removal — planar (ADR-097 P1)', () => {
+describe('hidden-line removal — planar', () => {
     it('a lone box hides nothing: back edges coincide with front ones and stay visible', () => {
         const es = project([item(box([0, 0, 0], [2, 2, 2]))]);
         expect(edges(es).length).toBeGreaterThan(0);
