@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const BASELINE = join(HERE, 'baseline.json');
+const BASELINE_BESIDE = join(HERE, 'baseline.json');
 const SLACK = 0.1;
 
 const argv = process.argv.slice(2);
@@ -34,6 +34,8 @@ const value = (name) => {
     return i >= 0 ? argv[i + 1] : undefined;
 };
 const inDir = value('--in');
+// `--baseline <file>`: another baseline than the one beside this script (the script's own tests).
+const BASELINE = value('--baseline') ?? BASELINE_BESIDE;
 const outDir = value('--out');
 if (!inDir) {
     console.error('usage: node scripts/mutation/summary.mjs --in <dir> [--out <dir>] [--check | --write]');

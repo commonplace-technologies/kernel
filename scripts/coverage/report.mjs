@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
-const BASELINE = join(HERE, 'baseline.json');
+const BASELINE_BESIDE = join(HERE, 'baseline.json');
 const SLACK = { statementsNeverRun: 200, functionsNeverCalled: 20, branchesNeverTaken: 250, throwsNeverRun: 15 };
 const WHOLE_FILE_MIN = 20;
 
@@ -46,6 +46,8 @@ const value = (name) => {
     return i >= 0 ? argv[i + 1] : undefined;
 };
 const inDir = value('--in');
+// `--baseline <file>`: another baseline than the one beside this script (the script's own tests).
+const BASELINE = value('--baseline') ?? BASELINE_BESIDE;
 const outDir = value('--out');
 if (!inDir) {
     console.error('usage: node scripts/coverage/report.mjs --in <dir> [--out <dir>] [--check | --write]');
