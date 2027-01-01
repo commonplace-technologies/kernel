@@ -2,9 +2,10 @@
  * The curves of an edge about to be split, for when the split is undone.
  * `killVertex` rejoins two pieces as topology and leaves each half with the
  * curve of its own piece: on a straight edge that is the edge, on an arc it
- * is a part of it, which no longer ends at the edge's vertices.
+ * is a part of it, which no longer ends at the edge's vertices. The records
+ * themselves are kept, not copies: none is written in place
+ * (`EdgeCurveCopy.ts`), and every use of an edge holds the same one.
  */
-import { copyCurveRecord } from './EdgeCurveCopy';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { collectRadialRing } from './RadialRingCore';
 
@@ -17,7 +18,7 @@ export function keepEdgeCurves(mesh: HalfEdgeMesh, edges: readonly HalfEdge[]): 
     const kept = edges.flatMap((e) => collectRadialRing(e, mesh.loopWalkBound(), 'keepEdgeCurves')
         // The half of each use that runs as `e` does: a split leaves it its start.
         .map((u) => (u === e || e.vertex === e.twin!.vertex || u.vertex === e.vertex ? u : u.twin!))
-        .map((u) => ({ u, curve: copyCurveRecord(u.curve), back: copyCurveRecord(u.twin!.curve) })));
+        .map((u) => ({ u, curve: u.curve, back: u.twin!.curve })));
     return () => {
         for (const { u, curve, back } of kept) {
             u.curve = curve;

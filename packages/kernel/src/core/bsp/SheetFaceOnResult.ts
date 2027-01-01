@@ -17,7 +17,9 @@ import { Vector3 } from '../math/linear';
 import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { pointInFaceTrimmedTriState } from '../half-edge/PointLocation';
+import { pointInFaceTrimmedTriState, prepareFaceTrimmedTriState } from '../half-edge/PointLocation';
+import { distanceToEdgeCurve } from '../half-edge/SplitPiece';
+import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 
 /**
  * The sheet faces of `mesh` (of `sheets`) that lie on a result face (any
@@ -57,36 +59,99 @@ export function sheetFacesOnResult(
     return out;
 }
 
+/** A flat face and the plane it lies in. */
+interface FlatFace { face: Face; n: Vector3; d: number }
+
+/** The flat faces of `faces`, each with its plane. */
+function flatFaces(mesh: HalfEdgeMesh, faces: Iterable<Face>): FlatFace[] {
+    const out: FlatFace[] = [];
+    for (const face of faces) {
+        const n = flatFaceNormal(mesh, face);
+        if (n) out.push({ face, n, d: mesh.getFaceVertices(face, 'outer')[0].position.dot(n) });
+    }
+    return out;
+}
+
+/** Every half-edge of a face, its holes' too. */
+function boundaryOf(mesh: HalfEdgeMesh, face: Face): HalfEdge[] {
+    return [...mesh.getFaceHalfEdges(face, 'outer'), ...face.innerLoops.flatMap((_, i) => mesh.getFaceHalfEdges(face, i))];
+}
+
+/**
+ * Whether the edge `h` of `on` enters the inside of a flat face of `mesh`
+ * (`inside`, its boundary `edges`), farther than `tol` from its boundary.
+ * A straight edge is read between each two places where it crosses the
+ * boundary; a curved one at the points it is drawn through, which are on it.
+ */
+function entersFace(on: HalfEdgeMesh, h: HalfEdge, mesh: HalfEdgeMesh, inside: (p: Vector3) => boolean, edges: readonly HalfEdge[], n: Vector3, tol: number): boolean {
+    let points = tessellateHalfEdge(h, undefined, on);
+    if (h.curve.type === 'line') {
+        const a = h.twin!.vertex.position, along = h.vertex.position.clone().sub(a);
+        const across = along.clone().cross(n), cuts = [0, 1];
+        for (const e of edges) {
+            const line = tessellateHalfEdge(e, undefined, mesh);
+            for (let i = 1; i < line.length; i++) {
+                const p = line[i - 1].clone().sub(a), q = line[i].clone().sub(a), sp = p.dot(across), sq = q.dot(across);
+                if (sp === sq || sp * sq > 0) continue;
+                const t = p.lerp(q, sp / (sp - sq)).dot(along) / along.lengthSq();
+                if (t > 0 && t < 1) cuts.push(t);
+            }
+        }
+        cuts.sort((x, y) => x - y);
+        points = cuts.slice(1).map((t, i) => a.clone().addScaledVector(along, (t + cuts[i]) / 2));
+    }
+    return points.some((p) => inside(p) && edges.every((e) => distanceToEdgeCurve(mesh, e, p) > tol));
+}
+
+/**
+ * How much of the flat face `s` of `mesh` lies on the faces `flat` of `on`:
+ * all of it, some or none. `s` is one piece, so where no outline of the
+ * faces in its plane runs through its inside it is on them whole or not at
+ * all, and one point of it says which. An edge between two of those faces
+ * is no outline: together they are one region.
+ */
+function partOnFaces(mesh: HalfEdgeMesh, s: FlatFace, on: HalfEdgeMesh, flat: readonly FlatFace[], tol: number): 'all' | 'some' | 'none' {
+    const corner = mesh.getFaceVertices(s.face, 'outer')[0].position;
+    const level = new Set(flat.filter((f) => 1 - Math.abs(f.n.dot(s.n)) <= TOLERANCES.tangentParallelism && Math.abs(corner.dot(f.n) - f.d) <= tol).map((f) => f.face));
+    if (level.size === 0) return 'none';
+    const contains = prepareFaceTrimmedTriState(mesh, s.face), edges = boundaryOf(mesh, s.face);
+    for (const f of level) for (const h of boundaryOf(on, f)) {
+        if (h.twin?.face && level.has(h.twin.face)) continue;
+        if (entersFace(on, h, mesh, (p) => contains(p) === 'inside', edges, s.n, tol)) return 'some';
+    }
+    const fill = faceFillTriangles(mesh, s.face);
+    if (!fill || fill.length === 0) return 'some';
+    // The middle of the largest triangle it is drawn with: a point well inside it.
+    let middle = corner, most = -1;
+    for (let i = 0; i + 8 < fill.length; i += 9) {
+        const [a, b, c] = [0, 3, 6].map((k) => new Vector3(fill[i + k], fill[i + k + 1], fill[i + k + 2]));
+        const area = b.clone().sub(a).cross(c.clone().sub(a)).lengthSq();
+        if (area > most) { most = area; middle = a.add(b).add(c).divideScalar(3); }
+    }
+    return [...level].some((f) => pointInFaceTrimmedTriState(on, middle, f) !== 'outside') ? 'all' : 'none';
+}
+
 /**
  * The sheet faces of `mesh` (of `sheets`) that lie on a wall the edit made:
- * flat, in the plane of one result face, every part of them on it, where
- * the solid had no face before (`before`). The wall covers such a piece as
- * it covers the one {@link sheetFacesOnResult} reads, but need not match it
- * corner for corner: a pocket's new wall joins the wall in its plane beside
- * it, or has a corner more where an arc of its outline is cut in two (fuzz
- * hunt 9469d959f3).
+ * flat, the whole of each on result faces in its plane, where the solid had
+ * no face before (`before`). The wall covers such a piece as it covers the
+ * one {@link sheetFacesOnResult} reads, but need not match it corner for
+ * corner: a pocket's new wall joins the wall in its plane beside it, or has
+ * a corner more where an arc of its outline is cut in two (fuzz hunt
+ * 9469d959f3). A piece that reaches past the wall stays.
  *
  * @internal
  */
 export function sheetFacesOnNewWall(mesh: HalfEdgeMesh, sheets: ReadonlySet<Face>, before: HalfEdgeMesh, tolOf: (h: HalfEdge) => number): Face[] {
-    const results = [...mesh.faces.values()].filter((f) => !sheets.has(f));
-    const lieOn = (on: HalfEdgeMesh, faces: readonly Face[], n: Vector3, points: readonly Vector3[], tol: number, all: boolean): boolean => faces.some((f) => {
-        const nf = flatFaceNormal(on, f);
-        if (!nf || 1 - Math.abs(nf.dot(n)) > TOLERANCES.tangentParallelism) return false;
-        const d = on.getFaceVertices(f, 'outer')[0].position.dot(nf);
-        const covers = (p: Vector3): boolean => Math.abs(p.dot(nf) - d) <= tol && pointInFaceTrimmedTriState(on, p, f) === 'inside';
-        return all ? points.every(covers) : points.some(covers);
-    });
-    return [...sheets].filter((s) => {
-        const n = flatFaceNormal(mesh, s), fill = n ? faceFillTriangles(mesh, s) : null;
-        if (!n || !fill || fill.length === 0) return false;
-        const middles: Vector3[] = [];
-        for (let i = 0; i + 8 < fill.length; i += 9) {
-            middles.push(new Vector3(fill[i] + fill[i + 3] + fill[i + 6], fill[i + 1] + fill[i + 4] + fill[i + 7], fill[i + 2] + fill[i + 5] + fill[i + 8]).divideScalar(3));
-        }
-        const tol = Math.max(...mesh.getFaceHalfEdges(s, 'outer').map(tolOf));
-        return lieOn(mesh, results, n, middles, tol, true) && !lieOn(before, [...before.faces.values()], n, middles, tol, false);
-    });
+    const pieces = flatFaces(mesh, sheets);
+    if (pieces.length === 0) return [];
+    const now = flatFaces(mesh, [...mesh.faces.values()].filter((f) => !sheets.has(f)));
+    let old: FlatFace[] | null = null;
+    return pieces.filter((s) => {
+        const tol = Math.max(...mesh.getFaceHalfEdges(s.face, 'outer').map(tolOf));
+        return partOnFaces(mesh, s, mesh, now, tol) === 'all'
+            && partOnFaces(mesh, s, before, old ??= flatFaces(before, before.faces.values()), tol) === 'none';
+    }).map((s) => s.face);
 }
 
 /**

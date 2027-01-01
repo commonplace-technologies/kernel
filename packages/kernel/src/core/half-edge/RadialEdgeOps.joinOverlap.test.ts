@@ -38,11 +38,15 @@ describe('keepEdgeCurves', () => {
         const arc = { type: 'arc', center: [0, 0, 0], normal: [0, 0, 1], radius: 1, startAngle: 0, sweepAngle: Math.PI / 2, refAxis: [1, 0, 0] } as const;
         addCurvedPolygonPrismShell(mesh, [p(0, 0, 0), p(1, 0, 0), p(0, 1, 0)], [{ type: 'line' }, arc as never, { type: 'line' }], 1);
         const edge = [...mesh.halfEdges.values()].find((h) => h.curve.type === 'arc')!;
+        const was = edge.curve;
         const back = keepEdgeCurves(mesh, [edge]);
         const v = mesh.splitEdge(edge, pointOnArc(edge.curve as ArcCurve, 1 / 3));
         expect(mesh.killVertex(v)).toBe(true);
         expect(validateMesh(mesh, '+1').join()).toContain('arc does not end at its vertices');
         back();
+        // The record itself: the uses of an edge where three faces meet all hold one.
+        expect(edge.curve).toBe(was);
+        expect(edge.twin!.curve).toBe(was);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 });

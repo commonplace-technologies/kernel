@@ -2,10 +2,12 @@
 // Issue: the open `fuzz-hunt` issue whose body carries <!-- fuzz-hunt-bucket: 9469d959f3 -->
 // The step is lower than the tolerance and no engine tells it apart: refused, and told by that reason.
 // The test fails if the case fails again, in this bucket or another.
-import { it } from 'vitest';
+import { expect, it } from 'vitest';
+import { say, sentences } from '../../../../../../packages/kernel/src/core/messages/say';
+import { runVerbSequence, type VerbStep } from '../../verb-soak/VerbFuzzer';
 import { expectCleanReplay } from '../guard';
 
-const CASE: unknown = {
+const CASE: { steps: VerbStep[] } = {
     "steps": [
         {
             "op": "revolve",
@@ -55,4 +57,11 @@ const CASE: unknown = {
 
 it("hunt bucket 9469d959f3: push suspect-refusal: push/cannot-build (a step lower than the tolerance)", async () => {
     await expectCleanReplay("verbs/revolve-push", "9469d959f3", CASE);
+}, 120_000);
+
+it('refuses the push and names the step lower than the tolerance', async () => {
+    const refused: [number, string, string][] = [];
+    const run = await runVerbSequence(CASE.steps, { onRefusal: (...r) => refused.push(r) });
+    expect(run.failure).toBeNull();
+    expect(refused.filter(([, code]) => code === 'cannot-build')).toEqual([[5, 'cannot-build', sentences(say('boolean.sub-tolerance-edge'))]]);
 }, 120_000);
