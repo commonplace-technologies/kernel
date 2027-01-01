@@ -408,6 +408,20 @@ function walk(cx: MarchPair, seed: Node4, dir: 1 | -1, hMax = STEP_FRACTION * cx
 }
 
 /**
+ * Whether a stretch lies on one bound of a domain from end to end and is no
+ * longer than a curve leaving that bound quadratically stays within the
+ * tolerance of it. Where the walk stalls on such a stretch, the curve
+ * touches the face's edge there and goes on in the face beside it, which
+ * has the whole of it: no crossing of this face (a cylinder's wall met at a
+ * corner of its rim by a curve that climbs beside its seam; fuzz hunt
+ * fb9ff3ce53).
+ */
+function grazesBound(cx: MarchPair, nodes: readonly Node4[]): boolean {
+    if (nodes[0].P.distanceTo(nodes[nodes.length - 1].P) > Math.sqrt(cx.tol * cx.scale)) return false;
+    return [0, 1, 2, 3].some((i) => bounds(cx, i)?.some((b) => nodes.every((n) => Math.abs(coord(n, i) - b) <= PARAM_EPS * width(cx, i))));
+}
+
+/**
  * A stretch of the shared curve, and how the walk ended each way.
  * @internal
  */
@@ -428,6 +442,7 @@ export function traceBranch(cx: MarchPair, seed: Node4, hMax?: number): Branch {
     if (fwd.end === 'closed') return { nodes: fwd.nodes, closed: true, ends: null };
     const bwd = walk(cx, seed, -1, hMax);
     const nodes = [...bwd.nodes.slice(1).reverse(), ...fwd.nodes];
+    if ((fwd.end === 'stalled' || bwd.end === 'stalled') && grazesBound(cx, nodes)) return { nodes: [fwd.end === 'stalled' ? nodes[0] : nodes[nodes.length - 1]], closed: false, ends: [bwd.end, fwd.end] };
     if (hMax === undefined && nodes.length > 1 && nodes.length < SHORT_BRANCH_NODES) {
         const step = nodes[0].P.distanceTo(nodes[nodes.length - 1].P) / SHORT_BRANCH_NODES;
         const finer = step > 64 * cx.tol ? traceBranch(cx, seed, step) : null;
