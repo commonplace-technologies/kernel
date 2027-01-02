@@ -99,10 +99,11 @@ describe('MeshValidator rule 25: every successor wrong at once', () => {
         const all = [...mesh.halfEdges.values()] as Array<Writable<HalfEdge>>;
         for (const h of all) h.rotationNext = h.twin;
         const reports = ringReports(mesh);
-        // The count is left open here: each half-edge is counted for its successor and again as the successor of none.
-        const last = reports[reports.length - 1];
-        expect(last).toMatch(/^Vertex ring: \d+ half-edge\(s\) are not in a ring of their vertex /);
-        expect(last.endsWith(`first: ${all[0].id} (successor ${all[0].twin!.id} leaves another vertex)`)).toBe(true);
+        // Each half-edge has a bad successor and is the successor of none: named once, counted once.
+        expect(reports).toEqual([
+            DIFFERS(all.length, `${all[0].id} (stored ${all[0].twin!.id}, derived ${all[0].twin!.next!.id})`),
+            NOT_RING(all.length, `${all[0].id} (successor ${all[0].twin!.id} leaves another vertex)`),
+        ]);
     });
 });
 
@@ -128,7 +129,10 @@ describe('MeshValidator rule 25: a successor that is not in the mesh', () => {
         const was = h.rotationNext!;
         const double = { id: was.id, twin: { vertex: h.twin!.vertex }, rotationNext: null, next: null, face: null } as unknown as HalfEdge;
         h.rotationNext = double;
-        expect(ringReports(mesh)[1]).toBe(NOT_RING(2, `${h.id} (successor ${was.id} is not in the mesh)`));
+        expect(ringReports(mesh)).toEqual([
+            DIFFERS(1, `${h.id} (stored ${was.id}, derived ${h.twin!.next!.id})`),
+            NOT_RING(2, `${h.id} (successor ${was.id} is not in the mesh)`),
+        ]);
     });
 });
 
