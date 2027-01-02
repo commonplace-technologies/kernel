@@ -167,7 +167,20 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     const t = ts;
     const n = path.length;
     const next = (k: number) => (k + 1 < n ? k + 1 : closed ? 0 : -1);
-    const sharp = (k: number) => next(k) >= 0 && te[k].dot(ts[next(k)]) < 1 - TOLERANCES.tangentParallelism;
+    // A corner: a turn off the tangent, or a bend between two lines that
+    // moves the profile's rim by more than the linear tolerance, however
+    // slight the angle (#1791), so the profile turns and the corner is filled.
+    let rim = 0;
+    for (const he of outer) {
+        const along = he.curve.type === 'line' ? [he.twin!.vertex.position] : sampleHalfEdgeUniform(he, CURVE_SAMPLES, mesh);
+        for (const p of along) rim = Math.max(rim, p.distanceTo(basis.centroid));
+    }
+    const sharp = (k: number) => {
+        const j = next(k);
+        if (j < 0) return false;
+        if (te[k].dot(ts[j]) < 1 - TOLERANCES.tangentParallelism) return true;
+        return !legs[k].arc && !legs[j].arc && te[k].clone().cross(ts[j]).length() * rim > tol;
+    };
     // A sharp corner is between two lines: an arc joins its neighbors smoothly.
     if (path.some((_, k) => sharp(k) && (legs[k].arc || legs[next(k)].arc))) return null;
     const basisMatrix = new Matrix4().makeBasis(basis.u, basis.v, basis.u.clone().cross(basis.v)).setPosition(basis.centroid);
@@ -175,9 +188,7 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     const frames: Matrix4[] = [stations.start.clone()];
     for (let k = 0; k + 1 < n; k++) {
         const moved = carry(legs[k]).multiply(frames[k]);
-        // Between two lines every bend turns the profile, however slight (#1791).
-        const turns = sharp(k) || (!legs[k].arc && !legs[k + 1].arc);
-        frames.push(turns ? turnAbout(to[k], te[k], ts[k + 1]).multiply(moved) : moved);
+        frames.push(sharp(k) ? turnAbout(to[k], te[k], ts[k + 1]).multiply(moved) : moved);
     }
     const placement = frames.map((f) => f.clone().multiply(toProfile));
 

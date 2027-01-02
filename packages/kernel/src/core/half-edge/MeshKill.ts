@@ -21,13 +21,14 @@ import { joinedFaceSource } from './FaceSource';
  * edge splits. Isolated vertices (degree 0) are simply deleted.
  *
  * @param v - The vertex to remove. Must have exactly 0 or 2 incident edges.
+ * @param rejoinCurvedWire - Rejoin the two halves of a detached wire even when they are curved; the caller sets the joined curve.
  * @returns True if the vertex was successfully removed, false if its
  *          degree is not 0 or 2 (including a vertex whose `halfEdge`
  *          pointer is null while a half-edge is still headed at it).
  *
  * @internal
  */
-export function killVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
+export function killVertex(mesh: HalfEdgeMesh, v: Vertex, rejoinCurvedWire = false): boolean {
     // 1. Validate Degree 2
     // We need to count edges.
     let edgeCount = 0;
@@ -103,13 +104,15 @@ export function killVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
     // line through a solid, split): the two halves rejoin into one
     // detached wire. Nothing is threaded, so only the twins, the end
     // vertices and the ring at `v` change; the far halves keep their
-    // places in their own rings. A curved half is not rejoined.
+    // places in their own rings. A curved half is not rejoined, unless
+    // the caller asks and then gives the joined edge its curve
+    // (`joinCircleArcsAt`).
     {
         const a = v.halfEdge!;
         const b = a.rotationNext!;
         if (isDetachedWire(a) || isDetachedWire(b)) {
             if (!isDetachedWire(a) || !isDetachedWire(b)) return false;
-            if (a.curve.type !== 'line' || b.curve.type !== 'line') return false;
+            if (!rejoinCurvedWire && (a.curve.type !== 'line' || b.curve.type !== 'line')) return false;
             const toB = b.twin!; // A → v, becomes A → B
             const toA = a.twin!; // B → v, becomes B → A
             toB.vertex = a.vertex;

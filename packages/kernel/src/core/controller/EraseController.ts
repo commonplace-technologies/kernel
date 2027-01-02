@@ -67,6 +67,7 @@ import { CHECK_LOCAL_READS } from '../half-edge/LocalReach';
 import { releaseOrphanedSurfaceTrims } from '../half-edge/OrphanedSurfaceTrims';
 import { edgeStoresRadialRing, halfEdgesOfEdge, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
+import { joinCircleArcsAt } from '../half-edge/JoinCircleArcs';
 
 /** @internal */
 export interface EraseEdgesResult {
@@ -108,6 +109,24 @@ export function eraseEdges(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): EraseE
  * the embedded wire, the restored ring and the free wire).
  */
 function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed: Vertex | null): EraseEdgesResult {
+    // The ends of the erased edges: an arc a line or arc split where it
+    // touched is whole again once that line or arc goes
+    // (https://github.com/commonplace-technologies/kernel/issues/1797), as
+    // a straight edge is by the collinear heal.
+    const ends = new Set<Vertex>();
+    for (const id of ids) {
+        const he = mesh.halfEdges.get(id);
+        if (!he) continue;
+        ends.add(he.vertex);
+        if (he.twin) ends.add(he.twin.vertex);
+    }
+    const result = eraseEdgeSetByRoute(mesh, ids, keepUnhealed);
+    if (keepUnhealed) ends.delete(keepUnhealed);
+    joinCircleArcsAt(mesh, ends);
+    return result;
+}
+
+function eraseEdgeSetByRoute(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed: Vertex | null): EraseEdgesResult {
     // ADR-080 Phase 1 — a z=0 sketch-plane erase routes segment-removal
     // through the arrangement sync: faces DERIVE from the cell-diff (the
     // KEF-merge / face-kill / slit-unthread semantics of the legacy path
@@ -371,6 +390,8 @@ function eraseOneVertex(
     // the ADR-002 rail guard; a decline simply falls through to the
     // structural composition below.
     merge.mergeCollinearEdges(new Set([v.id]));
+    // A corner between two arcs of one circle heals the same way.
+    if (mesh.vertices.has(v.id)) joinCircleArcsAt(mesh, [v]);
     if (!mesh.vertices.has(v.id)) {
         out.verticesHealed++;
         out.verticesErased++;

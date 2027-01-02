@@ -12,8 +12,11 @@ import { Box3, Vector3 } from '../math/linear';
 import { hypot2 } from '../math/hypot';
 import { ANGULAR_RESOLUTION_SQ, APPROXIMATION_REL } from '../math/tolerances/basis';
 import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
-import { closedShellOf } from '../half-edge/DisjointShells';
+import { activeWeldTolerance } from '../half-edge/Cutter';
+import { closedShellOf, findSolidShells } from '../half-edge/DisjointShells';
+import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { isFlatFace } from '../half-edge/FlatFace';
+import { isShiftableFreeform, shiftDirection } from '../half-edge/FreeformShift';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { offsetFaceNormal } from '../half-edge/OffsetFaceBoundary';
 import { shellClassifier } from '../half-edge/ExactSolidClassify';
@@ -59,6 +62,29 @@ export function pushAtLonePartBack(
 interface PartBehind { ids: Set<string>; points: Vector3[]; far: number; tol: number; n: Vector3; origin: Vector3 }
 
 /**
+ * The ids of the lone part that freeform `face`, shifted by `distance`
+ * (negative) along `facing`, takes away exactly: every corner of the face's
+ * outline lands on a corner of the part, and every edge, halfway, on the
+ * part's edge between them (a bare coil pushed in by its height). Asked
+ * once the face's sweep is known to hold the whole part. Else `null`.
+ * @internal
+ */
+export function partLandedOn(mesh: HalfEdgeMesh, face: Face, facing: Vector3, distance: number): Set<string> | null {
+    const shell = findSolidShells(mesh).solids.find((s) => s.has(face.id));
+    if (!shell || !isShiftableFreeform(face) || !(facing.lengthSq() > 0)) return null;
+    const { ids, alone } = shellIds(mesh, shell);
+    if (!alone) return null;
+    const by = shiftDirection(mesh, face, facing).normalize().multiplyScalar(distance), tol = activeWeldTolerance();
+    const halfway = (h: HalfEdge): Vector3 => sampleHalfEdgeUniform(h, 3, mesh)[1];
+    const edges = [...ids].flatMap((id) => mesh.halfEdges.get(id) ?? []);
+    const lands = mesh.getFaceHalfEdges(face, 'all').every((h) => {
+        const to = h.vertex.position.clone().add(by), mid = halfway(h).add(by);
+        return edges.some((e) => e.vertex.position.distanceTo(to) <= tol && halfway(e).distanceTo(mid) <= tol);
+    });
+    return lands ? ids : null;
+}
+
+/**
  * The part flat `face` bounds, when it is a closed shell standing alone (no
  * edge or corner shared with anything else) with nothing of it in front of
  * the face's plane. Else `null`.
@@ -79,29 +105,7 @@ function readPartBehind(mesh: HalfEdgeMesh, face: Face): (PartBehind & { shell: 
     const shell = closedShellOf(mesh, face);
     if (!shell) return null;
 
-    const ids = new Set<string>(shell);
-    const corners = new Set<string>();
-    let alone = true;
-    // The shell's half-edges are its faces' loops: read them there, not
-    // in a walk of every half-edge of the model (https://github.com/commonplace-technologies/kernel/issues/1175).
-    const own: HalfEdge[] = [];
-    for (const id of shell) {
-        const f = mesh.faces.get(id);
-        if (!f) continue;
-        own.push(...mesh.getFaceHalfEdges(f, 'outer'));
-        for (let i = 0; i < f.innerLoops.length; i++) own.push(...mesh.getFaceHalfEdges(f, i));
-    }
-    for (const h of own) {
-        if (!h.twin?.face || !shell.has(h.twin.face.id) || h.radialNext) alone = false;
-        ids.add(h.id);
-        corners.add(h.vertex.id);
-    }
-    if (alone) {
-        for (const h of mesh.halfEdges.values()) {
-            if (corners.has(h.vertex.id) && !ids.has(h.id)) { alone = false; break; }
-        }
-    }
-    for (const id of corners) ids.add(id);
+    const { ids, alone, own } = shellIds(mesh, shell);
 
     // The part's points: its corners and its curved edges sampled.
     const points: Vector3[] = [];
@@ -121,6 +125,37 @@ function readPartBehind(mesh: HalfEdgeMesh, face: Face): (PartBehind & { shell: 
         deepest = Math.min(deepest, s);
     }
     return { ids, points, far: -deepest, tol, n, origin, shell, alone };
+}
+
+/**
+ * The ids of a closed shell's faces, half-edges and corners, whether it stands alone (no edge or corner shared with
+ * anything else), and its half-edges. A shell's half-edges are its faces' loops (a half-edge carries a face only on
+ * one of its loops): read there, not in a walk of every half-edge of the model
+ * (https://github.com/commonplace-technologies/kernel/issues/1175).
+ */
+function shellIds(mesh: HalfEdgeMesh, shell: ReadonlySet<string>): { ids: Set<string>; alone: boolean; own: HalfEdge[] } {
+    const ids = new Set<string>(shell);
+    const corners = new Set<string>();
+    let alone = true;
+    const own: HalfEdge[] = [];
+    for (const id of shell) {
+        const f = mesh.faces.get(id);
+        if (!f) continue;
+        own.push(...mesh.getFaceHalfEdges(f, 'outer'));
+        for (let i = 0; i < f.innerLoops.length; i++) own.push(...mesh.getFaceHalfEdges(f, i));
+    }
+    for (const h of own) {
+        if (!h.twin?.face || !shell.has(h.twin.face.id) || h.radialNext) alone = false;
+        ids.add(h.id);
+        corners.add(h.vertex.id);
+    }
+    if (alone) {
+        for (const h of mesh.halfEdges.values()) {
+            if (corners.has(h.vertex.id) && !ids.has(h.id)) { alone = false; break; }
+        }
+    }
+    for (const id of corners) ids.add(id);
+    return { ids, alone, own };
 }
 
 /** `face` seen along its normal `n`: its plane's axes, and whether a point's shadow lies in the face (or within `tol` of its edges). */

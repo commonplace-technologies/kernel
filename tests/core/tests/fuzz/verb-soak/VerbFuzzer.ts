@@ -43,6 +43,7 @@
  * @internal
  */
 import { Matrix4, Vector3 } from '../../../../../packages/kernel/src/core/math/linear';
+import { takeBspEngineTally, type BspEngineTally } from '../../../../../packages/kernel/src/core/bsp/MeshBoolean';
 import {
     draw,
     fold,
@@ -206,6 +207,8 @@ export interface VerbRun {
     failure: VerbFailure | null;
     /** Verb outcomes by `<op>/<code>` (`<op>/ok` for a commit). */
     outcomes: Map<string, number>;
+    /** The BSP engine's answers to the sequence's verbs (a frame check's copies left out). */
+    bsp: BspEngineTally;
 }
 
 /** A solid an op can take: a mesh of its own, whole, or a closed loose shell of the root's. */
@@ -263,6 +266,16 @@ export class FuzzDocument {
     get grid(): number { return GRID * this.scale; }
     /** The point at `(x, y, z)` from the document's origin. */
     at(x: number, y: number, z: number): P3 { return [this.origin[0] + x, this.origin[1] + y, this.origin[2] + z]; }
+    /** The BSP engine's answers to this document's verbs, frame copies left out (`VerbRun.bsp`). */
+    bsp: BspEngineTally = { alone: 0, fallback: {}, refused: {} };
+    /** Add the BSP engine's calls since the last take to `bsp`. */
+    takeBsp(): void {
+        const t = takeBspEngineTally();
+        this.bsp.alone += t.alone;
+        for (const into of ['fallback', 'refused'] as const) {
+            for (const [code, n] of Object.entries(t[into])) this.bsp[into][code] = (this.bsp[into][code] ?? 0) + n;
+        }
+    }
 
     /** Run once just before the next step's verb, after its operands are read (the history stress arms a fault here). */
     beforeVerb: (() => void) | null = null;
@@ -537,8 +550,10 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const va = solidVolume(a);
             const vb = solidVolume(b);
             const verb = { unite: combineUnite, subtract: combineSubtract, intersect: combineIntersect }[step.kind];
+            doc.takeBsp();
             const frames = doc.frames && !doc.operandsCross ? await frameChecks(a.mesh, other, step.kind, doc.frameSeed++) : undefined;
             const judged = doc.judge && !doc.operandsCross ? await judgeBefore(a.mesh, other, step.kind, doc.frameSeed++) : undefined;
+            takeBspEngineTally(); // The frame copies' and the judge's Booleans are checks, not the sequence's.
             doc.markVerb();
             const result = await verb(doc.ctx(a.path), { other });
             return { result, check: () => booleanBounds(doc, a.mesh, step.kind, va, vb), frames, judged };
@@ -612,7 +627,8 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // gains at most the slab, |distance| times the face's area.
             const slab = findSolidShells(mesh).solids.some((s) => s.has(face.id)) ? 0 : Math.abs(distance) * computeFaceSurfaceArea(mesh, face);
             doc.operandsCross = doc.crossing.has(mesh);
-            const pushed = doc.judge && step.op === 'push' && !doc.operandsCross ? pushBefore(mesh, face, distance, doc.frameSeed++) : null;
+            const judged = step.op === 'push' ? 'push' : step.mode === 'move' || step.mode === 'wall' ? step.mode : null;
+            const pushed = doc.judge && judged && !doc.operandsCross ? pushBefore(mesh, face, distance, doc.frameSeed++, judged) : null;
             doc.markVerb();
             const mode = step.op === 'push' ? 'push' : step.mode;
             const result = mode === 'push'
@@ -817,6 +833,7 @@ export async function runVerbSequence(
     doc.frames = opts.frames ?? false;
     doc.judge = opts.judge ?? false;
     if (!(await placeDocument(doc, opts.place))) throw new Error(`verb fuzzer: could not read the part ${opts.place?.part}`);
+    takeBspEngineTally(); // Calls before this sequence are not its own.
     const outcomes = new Map<string, number>();
     const count = (key: string) => outcomes.set(key, (outcomes.get(key) ?? 0) + 1);
     // The paper standing of the document as last read, so a step that
@@ -832,6 +849,7 @@ export async function runVerbSequence(
     const fail = (index: number, step: VerbStep, kind: VerbFailureKind, messages: string[]): VerbRun => ({
         failure: { index, step, kind, signature: `${step.op}/${kind}:${norm(messages[0] ?? '')}`, messages },
         outcomes,
+        bsp: (doc.takeBsp(), doc.bsp),
     });
     for (let i = 0; i < steps.length; i++) {
         const step = steps[i];
@@ -942,7 +960,8 @@ export async function runVerbSequence(
         if (doc.saved() !== savedAfter) return fail(i, step, second, [`${second} did not restore the result`]);
         opts.afterStep?.(doc.meshes(), i, step);
     }
-    return { failure: null, outcomes };
+    doc.takeBsp();
+    return { failure: null, outcomes, bsp: doc.bsp };
 }
 
 /**

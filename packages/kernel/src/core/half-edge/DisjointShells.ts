@@ -360,6 +360,21 @@ function copyWithout(mesh: HalfEdgeMesh, drop: (copy: HalfEdgeMesh) => Set<strin
 }
 
 /**
+ * The faces of the closed shells of `mesh` (`findSolidShells`), in the
+ * mesh's order: the faces {@link solidPartOf} keeps, for a read of the
+ * shells that leaves the mesh as it is (a signed volume summed over their
+ * corners) instead of copying them.
+ * @internal
+ */
+export function closedShellFaceList(mesh: HalfEdgeMesh): Face[] {
+    const ids = new Set<string>();
+    for (const shell of findSolidShells(mesh).solids) for (const id of shell) ids.add(id);
+    const out: Face[] = [];
+    for (const [id, face] of mesh.faces) if (ids.has(id)) out.push(face);
+    return out;
+}
+
+/**
  * The solids of `mesh` alone: a copy with every open shell, wire and free
  * vertex removed. Ids are KEPT, so the composer's primary → composed maps
  * still name the mesh's own faces, edges and vertices.

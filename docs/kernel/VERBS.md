@@ -351,8 +351,10 @@ is.
 `annotate` gives faces a color and tags, in one undo step. The kernel
 saves them, carries them onto the pieces when a face is split, and never
 reads them to decide geometry; `color: null` clears the color.
-`extract` makes a new model that holds only the entities you name, and
-`insert` copies another model into this one, placed by a rotation and a
+`extract` makes a new model that holds only the entities you name. If a
+line or arc you leave out had split an edge by ending on it, that edge is
+whole again in the copy and keeps the id of one of its pieces. `insert`
+copies another model into this one, placed by a rotation and a
 translation, in one undo step. Ids that are already taken come in new,
 and what comes in is not cut against what is there: solids that touch or
 overlap stay separate (`unite` joins them).
