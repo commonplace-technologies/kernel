@@ -1836,8 +1836,9 @@ export function carryAttachedSheets(
             const h = mesh.halfEdges.get(id);
             if (!h || !h.twin) continue;
             const a = h.twin.vertex.position, b = h.vertex.position;
-            const scale = Math.max(1, a.length(), b.length(), a.distanceTo(b));
-            const tol = TOLERANCES.booleanTessellationChord * scale;
+            // The same band anywhere in space (ADR-309): it was read against `max(1, |a|, |b|, |ab|)`, and 4,400 km
+            // out (a site at survey coordinates) it laid a sheet's edge on a result edge half a unit off (fuzz hunt 2f572970a6).
+            const tol = TOLERANCES.booleanTessellationChord * joinScale(a.distanceTo(b), a, b);
             const target = nearestEdgeBetween(targets, a, b, tol); // the nearest of two a hair apart (`NearestEdgeBetween.ts`)
             if (!target) { loose++; continue; }
             // The ends go exactly onto the result's (the Boolean welds its own vertices; the sheet's merge into them),

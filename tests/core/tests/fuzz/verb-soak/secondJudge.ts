@@ -247,13 +247,15 @@ export function judgePoints(a: Soup, b: Soup, band: number, seed: number): [numb
  * three, as sentences.
  * @internal
  */
-export function membershipBreaks(kind: JudgedBoolean, a: Soup, b: Soup, r: Soup, opts: { loose?: boolean; seed?: number } = {}): string[] {
+export function membershipBreaks(kind: JudgedBoolean, a: Soup, b: Soup, r: Soup, opts: { loose?: boolean; seed?: number; kept?: Soup } = {}): string[] {
     const box = boxOf([a, b]);
     if (!box || box.diagonal === 0) return [];
     const band = (opts.loose ? 5 : 1) * RENDER_DEVIATION_REL * box.diagonal;
     const out: string[] = [];
     for (const p of judgePoints(a, b, band, opts.seed ?? 1)) {
         if (nearSurface(a, p, band) || nearSurface(b, p, band) || nearSurface(r, p, band)) continue;
+        // `kept`: solids the step leaves as they stand, so a point in one is in the result whatever A and B say.
+        if (opts.kept && (nearSurface(opts.kept, p, band) || inside(opts.kept, p))) continue;
         const ina = inside(a, p), inb = inside(b, p);
         const want = truth(kind, ina, inb);
         const w = windingNumber(r, p);
