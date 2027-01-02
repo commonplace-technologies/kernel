@@ -1,5 +1,5 @@
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import type { Command } from './Command';
 
 // ---------------------------------------------------------------------------
@@ -29,6 +29,8 @@ export class AddVerticesCommand implements Command {
     private mesh: HalfEdgeMesh;
     private specs: AddVertexSpec[];
     private createdIds: string[] = [];
+    /** The vertices the first run made, put back as they were on redo. */
+    private made: Vertex[] = [];
 
     /**
      * @param mesh - The half-edge mesh to mutate.
@@ -48,13 +50,23 @@ export class AddVerticesCommand implements Command {
     }
 
     execute(): void {
-        // On redo, if we already have IDs, the old vertices are gone so we
-        // create fresh ones. The IDs will differ on redo but that is acceptable
-        // for this granular command (commands downstream should not cache IDs
-        // across undo boundaries).
+        // On redo, put back the vertices the first run made, ids and all,
+        // so ids a caller kept from the first run (the verb's result, a
+        // saved document) name the same points after undo and redo.
+        if (this.made.length > 0) {
+            for (const v of this.made) {
+                this.mesh.vertices.set(v.id, v);
+                this.mesh.spatialIndex.insert({ id: v.id, position: v.position, type: 'vertex' });
+            }
+            this.createdIds = this.made.map((v) => v.id);
+            return;
+        }
+        // Each id recorded as it is made, so an undo after a run stopped
+        // part way (a work limit trips in `addVertex`) removes what it made.
         this.createdIds = [];
         for (const spec of this.specs) {
             const v = this.mesh.addVertex(spec.position.clone(), { point: spec.point });
+            this.made.push(v);
             this.createdIds.push(v.id);
         }
     }
@@ -63,6 +75,8 @@ export class AddVerticesCommand implements Command {
         if (this.createdIds.length === 0) return;
         this.mesh.deleteEntities(new Set(this.createdIds));
         this.createdIds = [];
+        // A run stopped part way is not redone as a part.
+        if (this.made.length < this.specs.length) this.made = [];
     }
 
     /** Returns the IDs of the vertices created by the most recent execute(). */
