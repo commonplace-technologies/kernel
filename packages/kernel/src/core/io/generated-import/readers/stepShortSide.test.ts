@@ -4,7 +4,7 @@
  * one end, 2.4 mm long). The side is within the surface's closure
  * tolerance, so the reader took it for a pole, made it one point, and put
  * the edge's two vertices on it: an edge of no length, which the kernel's
- * Booleans refuse (issue 1373). An edge along it says the side has length.
+ * Booleans refuse. An edge along it says the side has length.
  */
 import { describe, expect, it } from 'vitest';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
