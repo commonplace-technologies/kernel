@@ -783,18 +783,26 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
     // constraint's FOREIGN half (the hole rim, owned by non-coplanar
     // tunnel geometry) or a face-less WIRE half (void-interior sketch
     // structure). Any other faceless cell means the matching failed or
-    // the mesh disagrees with the arrangement → legacy.
+    // the mesh disagrees with the arrangement → legacy. Loose lines alone
+    // round a part of a face close a part the draws so far left undivided,
+    // not an opening: it becomes a face (as in `adoptSketchPlane`).
     const voidCellIds = new Set<string>();
+    const undivided = new Map<string, Face>();
     for (const rec of unmatched) {
+        let loose = true;
         for (const ci of [rec.outerCycle, ...rec.holeCycles]) {
             for (const d of beforeStructure.cycles[ci]) {
                 const half = dartHalfEdge(fragToHe, d);
                 if (half.face !== null && !cluster.foreignHalfIds.has(half.id)) {
                     return null;
                 }
+                if (half.face !== null) loose = false;
             }
         }
-        voidCellIds.add(rec.cell.id);
+        const rep = loose ? interiorPoint(rec.cell) : null;
+        const over = rep && [...claimed].map((fid) => mesh.faces.get(fid)!).find((f) => faceContainsInFrame(mesh, f, frame, rep));
+        if (over) undivided.set(rec.cell.id, over);
+        else voidCellIds.add(rec.cell.id);
         cellFace.set(rec.cell.id, null);
     }
 
@@ -822,6 +830,7 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
         vertexToVid,
         planeFaceIds: cluster.faceIds,
         cellFace,
+        undivided: undivided.size > 0 ? undivided : undefined,
         voidCellIds,
         beforeStructure,
     };
