@@ -57,12 +57,6 @@ function facesAt(mesh: HalfEdgeMesh, v: Vertex): Set<Face> {
     return out;
 }
 
-/** Does any edge meet `v`? Read off the half-edges, not the vertex's own pointer. O(H). */
-function edgeAt(mesh: HalfEdgeMesh, v: Vertex): boolean {
-    for (const h of mesh.halfEdges.values()) if (h.vertex === v) return true;
-    return false;
-}
-
 /** Does only `w` (and its twin) meet `v`? */
 function tipOf(mesh: HalfEdgeMesh, v: Vertex, w: HalfEdge): boolean {
     const ring = ringAt(mesh, v);
@@ -257,6 +251,7 @@ export function splitSharedLines(mesh: HalfEdgeMesh, first?: () => void): Shared
 export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLinePair[]): number {
     let changed = 0;
     const live = (h: HalfEdge) => mesh.halfEdges.get(h.id) === h;
+    const freed = new Set<Vertex>();
     for (const { kept, copy } of pairs) {
         const k = live(kept), c = live(copy);
         if (k && c) {
@@ -270,12 +265,16 @@ export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLine
         const tip = ends.find((v) => tipOf(mesh, v, left));
         if (tip) mesh.deleteEntities(new Set([tip.id]));
         else mesh.deleteEntities(new Set([left.id, left.twin!.id]));
-        // An end the line was the last edge of goes too, as a corner left
-        // with no edge does in any erase (#1794: the other
-        // sheet's edges at it were erased in the same step).
-        const bare = ends.filter((v) => mesh.vertices.get(v.id) === v && !edgeAt(mesh, v));
-        if (bare.length > 0) mesh.deleteEntities(new Set(bare.map((v) => v.id)));
+        for (const v of ends) freed.add(v);
         changed++;
+    }
+    // An end a line was the last edge of goes too, as a corner left with
+    // no edge does in any erase (#1794: the other sheet's edges at it were
+    // erased in the same step). One pass over the half-edges for them all.
+    if (freed.size > 0) {
+        for (const h of mesh.halfEdges.values()) freed.delete(h.vertex);
+        const bare = [...freed].filter((v) => mesh.vertices.get(v.id) === v);
+        if (bare.length > 0) mesh.deleteEntities(new Set(bare.map((v) => v.id)));
     }
     return changed;
 }

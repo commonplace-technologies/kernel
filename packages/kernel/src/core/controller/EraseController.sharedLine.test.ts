@@ -46,6 +46,9 @@ describe('erasing two rectangles through each other (#1794)', () => {
         const r = await erase(model, { entityIds: [line!] });
         expect(r.ok).toBe(true);
         expect(q.counts().faceCount).toBe(before.faceCount);
+        // Every corner of both rectangles stays.
+        const at = q.vertexIds().map((id) => q.position(id)?.join(','));
+        for (const p of ['0,0,0', '6,0,0', '6,6,0', '0,6,0', '2,-1,-1', '2,3,-1', '2,3,3', '2,-1,3']) expect(at).toContain(p);
         expect(q.edgeIds().some((id) => q.edge(id)?.wire)).toBe(false);
         expect(validate(model).ok).toBe(true);
     }, 60000);
