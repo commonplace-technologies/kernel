@@ -166,8 +166,10 @@ export interface PushBefore {
     a: Soup;
     prism: Soup;
     va: number;
-    /** The volume the step's numbers give when the prism meets nothing but the face, else `null`. */
+    /** The volume the step's numbers give when the prism meets nothing but the face and the mesh holds one solid, else `null`. */
     want: number | null;
+    /** The prism meets nothing but the face. */
+    clear: boolean;
     distance: number;
     seed: number;
     /** What the step was: a push, a move of one face (judged only where the prism meets nothing but the face), or a wall on a lone sheet face (always a union). */
@@ -269,7 +271,7 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
     // Solids that overlap one another count their shared part twice in `va`: the volume is judged only for one solid.
     const solids = findSolidShells(mesh).solids.length;
     const alone = sheet ? solids <= 1 : solids === 1;
-    return { a, prism, va, want: clear && alone ? va + (sheet ? 1 : Math.sign(distance)) * swept : null, distance, seed, what };
+    return { a, prism, va, want: clear && alone ? va + (sheet ? 1 : Math.sign(distance)) * swept : null, clear, distance, seed, what };
 }
 
 /**
@@ -278,7 +280,7 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
  */
 export function pushBreaks(before: PushBefore, mesh: HalfEdgeMesh): string[] {
     // A move of a face stretches its neighbors: it is a Boolean with the prism only where the prism meets nothing else.
-    if (before.what === 'move' && before.want === null) return [];
+    if (before.what === 'move' && !before.clear) return [];
     const r = closedSoup(mesh);
     const kind = before.what === 'wall' || before.distance > 0 ? 'unite' : 'subtract';
     const name = before.what === 'push' ? (before.distance > 0 ? 'pull' : 'push') : before.what;

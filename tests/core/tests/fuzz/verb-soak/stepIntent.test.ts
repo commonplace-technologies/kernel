@@ -102,6 +102,38 @@ describe('move and wall', () => {
         });
     }
 
+    it('a wall beside a solid is held to the union of the two, and a solid lost is caught', async () => {
+        const m = new HalfEdgeMesh();
+        await draw.rectangle(meshVerbContext(m), { corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] });
+        const sheet = [...m.faces.values()][0];
+        await draw.cuboid(meshVerbContext(m), { base: { kind: 'rectangle', corners: [[5, 0, 0], [6, 0, 0], [6, 1, 0], [5, 1, 0]] }, height: 1 });
+        const before = pushBefore(m, sheet, 0.1, 3, 'wall')!;
+        expect(before.want).toBeCloseTo(1.6, 12);
+        expect((await run(m, 'wall', sheet, 0.1)).ok).toBe(true);
+        expect(pushBreaks(before, m)).toEqual([]);
+        const slabOnly = new HalfEdgeMesh();
+        await draw.rectangle(meshVerbContext(slabOnly), { corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] });
+        expect((await run(slabOnly, 'wall', [...slabOnly.faces.values()][0], 0.1)).ok).toBe(true);
+        expect(pushBreaks(before, slabOnly).length).toBeGreaterThan(0);
+    });
+
+    it('a move beside another solid is still judged by membership, and one that went further is caught', async () => {
+        const two = async () => {
+            const m = await box([0, 0, 0], [2, 2, 1]);
+            await draw.cuboid(meshVerbContext(m), { base: { kind: 'rectangle', corners: [[5, 0, 0], [6, 0, 0], [6, 1, 0], [5, 1, 0]] }, height: 2 });
+            return m;
+        };
+        const m = await two();
+        const before = pushBefore(m, faceAt(m, 2, 1), 0.5, 3, 'move')!;
+        expect(before.want).toBeNull();
+        expect(before.clear).toBe(true);
+        expect((await run(m, 'move', faceAt(m, 2, 1), 0.5)).ok).toBe(true);
+        expect(pushBreaks(before, m)).toEqual([]);
+        const far = await two();
+        expect((await run(far, 'move', faceAt(far, 2, 1), 0.6)).ok).toBe(true);
+        expect(pushBreaks(before, far).length).toBeGreaterThan(0);
+    });
+
     it('judges a wall only on a lone sheet face, not on a solid\'s face', async () => {
         const m = await box([0, 0, 0], [2, 2, 1]);
         expect(pushBefore(m, faceAt(m, 2, 1), 0.1, 1, 'wall')).toBeNull();
