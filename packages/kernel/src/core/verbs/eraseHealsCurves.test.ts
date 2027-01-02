@@ -82,18 +82,57 @@ describe('erase heals the edge a line or arc touched', () => {
         return { m, q, before, line: line.value!.halfEdgeIds };
     }
 
-    it("erasing a corner on a hole's outline that nothing else needs heals it, and the hole stays open", async () => {
+    it("a corner on a hole's outline that nothing else needs heals, and the hole stays open", async () => {
+        // Extracting the face leaves the line out of the copy: the corner it
+        // made heals there (the collinear heal at a flat rectangle's side),
+        // and the hole stays open.
         const { m, before } = await holeWithLine();
-        const q0 = query(m);
-        const copy = extract(m, { entityIds: q0.faceIds() });
+        const copy = extract(m, { entityIds: query(m).faceIds() });
         expect(copy.ok).toBe(true);
         if (!copy.ok) return;
-        const q = query(copy.model);
-        const corner = q.vertexIds().find((v) => Math.hypot(...q.position(v).map((x, i) => x - T[i])) < 1e-7)!;
-        expect(corner).toBeDefined();
-        expect((await erase(copy.model, { entityIds: [corner] })).ok).toBe(true);
         expect(cornerAt(copy.model, T)).toBe(false);
         expect(shape(copy.model)).toEqual(before);
+        const q = query(copy.model);
         expect(q.faceIds().map((id) => q.face(id).holes.length)).toEqual([1]);
+    });
+});
+
+describe('extract heals an edge split by what it leaves out', () => {
+    beforeAll(async () => {
+        await loadKernel();
+    });
+
+    for (const [target, make] of Object.entries(touched)) {
+        for (const [tool, touch] of Object.entries(touching)) {
+            it(`a ${target} a ${tool} touched comes out whole when the ${tool} is left out`, async () => {
+                const m = new Model();
+                await make(m);
+                const before = shape(m);
+                const toucher = new Set(await touch(m));
+                expect(cornerAt(m, T)).toBe(true);
+                // Everything but the line or arc that touched.
+                const q = query(m);
+                const rest = q.edgeIds().filter((e) => !toucher.has(e));
+                const copy = extract(m, { entityIds: [...rest, ...q.faceIds()] });
+                expect(copy.ok).toBe(true);
+                if (!copy.ok) return;
+                expect(cornerAt(copy.model, T)).toBe(false);
+                expect(shape(copy.model)).toEqual(before);
+                // The model it was copied from keeps its split.
+                expect(cornerAt(m, T)).toBe(true);
+            });
+        }
+    }
+
+    it('a corner named in the extract is kept', async () => {
+        const m = new Model();
+        await touched.line(m);
+        await touching.line(m);
+        const q = query(m);
+        const corner = q.vertexIds().find((v) => Math.hypot(...q.position(v).map((x, i) => x - T[i])) < 1e-7)!;
+        const sides = q.edgeIds().filter((e) => [q.edge(e).start, q.edge(e).end].includes(corner) && q.position(q.edge(e).start)[1] === q.position(q.edge(e).end)[1]);
+        expect(sides).toHaveLength(2);
+        const copy = extract(m, { entityIds: [...sides, corner] });
+        expect(copy.ok && cornerAt(copy.model, T)).toBe(true);
     });
 });
