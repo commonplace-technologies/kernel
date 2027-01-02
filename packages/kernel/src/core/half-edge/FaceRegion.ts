@@ -49,7 +49,7 @@ import {
     isDetachedWire,
     threadedSuccessor,
 } from './VertexRing';
-import { arcLeavesPlane, densifiedLoop, outlineIsFlat, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
+import { arcLeavesPlane, densifiedLoop, liesOnItself, outlineIsFlat, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
 import { holeSample, mayHoldHole } from './FaceRegionHoles';
 import { wireInWedge } from './WedgeSide';
 import { threadCornerOfFace } from './PartedCorner';
@@ -658,10 +658,10 @@ export function rebuildFaceRegion(
             const pts = densifiedLoop(mesh, cycles[c]);
             const a = vectorArea2(pts);
             const area2 = normal ? Math.abs(a.dot(normal)) : a.length();
-            // Scale-relative: twice the area against the cycle's own extent
-            // squared (a chord laid along a wire bounds exactly nothing).
+            // Scale-relative: twice the area against the cycle's own extent squared (a chord along a wire bounds nothing).
             const extent = scaleFor(pts);
-            if (!(area2 > SLIVER_AREA_REL * extent * extent)) {
+            // (A curved part of whole turns has area though its vector area cancels.)
+            if (!(area2 > SLIVER_AREA_REL * extent * extent) && (normal || liesOnItself(pts, SLIVER_AREA_REL * extent))) {
                 return { faces: [face], split: false, chordInRegion };
             }
         }

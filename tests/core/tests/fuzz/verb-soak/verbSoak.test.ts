@@ -214,9 +214,17 @@ describe.runIf(SOAK_RUNS > 0)('verb fuzzer — soak', () => {
         const seqs = fc.sample(arbVerbSequence(10), { numRuns: SOAK_RUNS, seed: SEED });
         const classes = new Map<string, { count: number; first: VerbFailure; steps: typeof seqs[number] }>();
         const outcomes = new Map<string, number>();
+        // The BSP engine's answers, as the corpus report counts them (scripts/corpus/bspCount.mjs).
+        const bsp = { calls: 0, cases: 0, alone: 0, fallback: 0, codes: new Map<string, number>() };
         for (const steps of seqs) {
             const r = await runVerbSequence(steps, SOAK_OPTS);
             for (const [k, v] of r.outcomes) outcomes.set(k, (outcomes.get(k) ?? 0) + v);
+            const fallback = Object.values(r.bsp.fallback).reduce((a, n) => a + n, 0);
+            if (r.bsp.alone + fallback > 0) bsp.cases++;
+            bsp.alone += r.bsp.alone;
+            bsp.fallback += fallback;
+            bsp.calls += r.bsp.alone + fallback;
+            for (const [code, n] of Object.entries(r.bsp.fallback)) bsp.codes.set(code, (bsp.codes.get(code) ?? 0) + n);
             if (!r.failure || (ONLY && r.failure.kind !== ONLY)) continue;
             const c = classes.get(r.failure.signature);
             if (c) c.count++;
@@ -231,6 +239,13 @@ describe.runIf(SOAK_RUNS > 0)('verb fuzzer — soak', () => {
             console.log(`FUZZ_CLASS ${JSON.stringify({ fuzzer: ONLY ? `verbs/${ONLY}` : 'verbs', seed: SEED, signature: sig, kind: c.first.kind, count: c.count, steps: minimal })}`);
         }
         if (process.env.FUZZ_PRINT_TELEMETRY) {
+            // One line for the nightly count of BSP answers, as the corpus report prints it.
+            const suite = ONLY ? `verbs/${ONLY}` : 'verbs';
+            const sha = process.env.GITHUB_SHA ?? null;
+            const codes = Object.fromEntries([...bsp.codes].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)));
+            const counts = { calls: bsp.calls, cases: bsp.cases, alone: bsp.alone, fallback: bsp.fallback };
+            console.log(`bsp-count ${JSON.stringify({ source: 'fuzz', suite, sha, ...counts, codes })}`);
+            console.log(`bsp-count-total ${JSON.stringify({ source: 'fuzz', sha, suites: 1, ...counts })}`);
             console.log(`verb soak: ${SOAK_RUNS} sequences, ${classes.size} failure classes`);
             for (const [sig, c] of classes) console.log(`  ${c.count}\t${sig}`);
             console.log([...outcomes].sort().map(([k, v]) => `  ${v}\t${k}`).join('\n'));
