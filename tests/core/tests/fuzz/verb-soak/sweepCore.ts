@@ -18,6 +18,7 @@
  * @internal
  */
 import type { HalfEdgeMesh } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
+import { ANGULAR_RESOLUTION } from '../../../../../packages/kernel/src/core/math/tolerances/basis';
 import { RENDER_DEVIATION_REL } from '../../../../../packages/kernel/src/core/math/tolerances/halfEdge';
 import { closedSoup, nearSurface, windingNumber } from './secondJudge';
 
@@ -81,7 +82,7 @@ export function sweepCoreBreaks(mesh: HalfEdgeMesh, points: readonly P3[], half:
         const u = scale(legs[k], 1 / l);
         // A corner turning back by more than a right angle is built in pieces, each carried past it:
         // the core then runs right up to it. Otherwise a miter cuts the core as far as `core` tan(φ/2) from it.
-        const reachAt = (phi: number) => (phi > Math.PI / 2 + 1e-9 ? 0 : core * Math.tan(phi / 2));
+        const reachAt = (phi: number) => (phi > Math.PI / 2 + ANGULAR_RESOLUTION ? 0 : core * Math.tan(phi / 2));
         const from = k === 0 ? 0 : reachAt(turn(legs[k - 1], legs[k]));
         const to = k === legs.length - 1 ? 0 : reachAt(turn(legs[k], legs[k + 1]));
         const margin = 0.05 * half;
