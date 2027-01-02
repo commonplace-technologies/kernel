@@ -386,17 +386,27 @@ export function sheetPlate(sheet: FoldSheet, positions: Float64Array, material: 
         const lift = sub(b.into, scale(across, cos));
         const theta = libm.acos(cos);
         const folded = theta > FOLD_FLAT_ANGLE;
+        // Folded flat, the panels lie face on face and `lift` is rounding
+        // noise: it tells neither side from the other.
+        const shut = Math.PI - theta <= FOLD_FLAT_ANGLE;
         const { joint, radius, kFactor } = creaseJoint(sheet, material, k, theta);
-        // The inside normal of `out`: towards where `in` turned; flat, the
-        // mark's side (a valley closes the fronts), or none.
+        // d: from the faces to the inside skin, on the inside normal's side.
+        const depthOf = (inside: Vec3, normal: Vec3) => (dot(inside, normal) > 0 ? hi : -lo);
+        // The inside normal of `out`: towards where `in` turned. Flat or
+        // folded flat, the mark's side (a valley closes the fronts); with
+        // no mark, flat, either side; folded flat, the side with the less
+        // plate on it (two plates face on face can only lie on the outside:
+        // a front or back plate's free side, either side of a middle one).
         const markSign = c.mark ? (c.mark.kind === 'mountain' ? MOUNTAIN_SIGN : -MOUNTAIN_SIGN) : 0;
-        const insides: Vec3[] = folded
+        const both = [normals[c.out], scale(normals[c.out], -1)];
+        const least = Math.min(...both.map((s) => depthOf(s, normals[c.out])));
+        const insides: Vec3[] = folded && !shut
             ? [unit(lift)]
             : markSign !== 0
                 ? [scale(normals[c.out], markSign === MOUNTAIN_SIGN ? -1 : 1)]
-                : [normals[c.out], scale(normals[c.out], -1)];
-        // d: from the faces to the inside skin, on the inside normal's side.
-        const depthOf = (inside: Vec3, normal: Vec3) => (dot(inside, normal) > 0 ? hi : -lo);
+                : shut
+                    ? both.filter((s) => depthOf(s, normals[c.out]) === least)
+                    : both;
 
         if (joint === 'bend') {
             if (!folded) continue;
