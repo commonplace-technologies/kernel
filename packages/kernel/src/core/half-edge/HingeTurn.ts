@@ -82,7 +82,7 @@ import {
     type Axis, closedShell, cutAlongHinge, hingeSide, lineStretches, loopOf, loopSamples, offAxis, reachesPastHinge,
 } from './HingeLine';
 import { setEdgeCurve } from './RadialRingCore';
-import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
+import { edgeCurveFromJSON, edgeCurveToJSON, type EdgeCurveJSON } from './EdgeCurve';
 import { say, sentences } from '../messages/say';
 
 
@@ -207,6 +207,32 @@ function pastHingeRefusal(
     return drill ? null : ONE_SIDE;
 }
 
+type Triple = readonly [number, number, number];
+
+/**
+ * A turn by `angle` round `axis`: of a point, and of an edge curve's
+ * record (its points and directions; a curve read off a surface has none
+ * of its own to turn, and refuses).
+ */
+function turnedBy(axis: Axis, angle: number): { point: (p: Vector3) => Vector3; curve: (c: EdgeCurveJSON) => EdgeCurveJSON } {
+    const dir = axis.direction.clone().normalize();
+    const point = (p: Vector3) => (angle === 0 ? p.clone() : p.clone().sub(axis.origin).applyAxisAngle(dir, angle).add(axis.origin));
+    const at = (t: Triple) => point(new Vector3(t[0], t[1], t[2])).toArray() as [number, number, number];
+    const way = (t: Triple) => new Vector3(t[0], t[1], t[2]).applyAxisAngle(dir, angle).toArray() as [number, number, number];
+    const curve = (c: EdgeCurveJSON): EdgeCurveJSON => {
+        if (angle === 0) return c;
+        switch (c.type) {
+            case 'line': return c;
+            case 'arc': return { ...c, center: at(c.center), normal: way(c.normal), refAxis: way(c.refAxis) };
+            case 'ellipse': return { ...c, center: at(c.center), axisU: way(c.axisU), axisV: way(c.axisV) };
+            case 'bezier-cubic': case 'rational-bezier-cubic': return { ...c, controls: c.controls.map(at) as unknown as typeof c.controls };
+            case 'bezier-general': case 'rational-bezier-general': return { ...c, controls: c.controls.map(at) };
+            default: throw new HingeTurnRejection(/* internal */ `an edge read off a surface (${c.type}) is not turned before it is swept.`);
+        }
+    };
+    return { point, curve };
+}
+
 /**
  * The closed solid a loose copy of `loop` (an outline, curves and all)
  * sweeps round `axis`, in a mesh of its own. An outline lying along the
@@ -217,24 +243,18 @@ function pastHingeRefusal(
 function looseWedge(
     loop: readonly HalfEdge[], axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, drill: ExactCarver | null, from = 0,
 ): HalfEdgeMesh {
-    // The outline is first turned `from` round the axis, where its sweep starts.
-    const dir = axis.direction.clone().normalize();
-    const at = (p: Vector3) => (from === 0 ? p.clone() : p.clone().sub(axis.origin).applyAxisAngle(dir, from).add(axis.origin));
+    // The outline is first turned `from` round the axis, where its sweep starts, its curves with it.
+    const turn = turnedBy(axis, from);
     const cutter = new HalfEdgeMesh();
-    const vs = [cutter.addVertex(at(loop[0].vertex.position))];
-    for (let i = 1; i < loop.length; i++) vs.push(cutter.makeEdgeVertex(vs[i - 1], at(loop[i].vertex.position)).vertex);
+    const vs = [cutter.addVertex(turn.point(loop[0].vertex.position))];
+    for (let i = 1; i < loop.length; i++) vs.push(cutter.makeEdgeVertex(vs[i - 1], turn.point(loop[i].vertex.position)).vertex);
     cutter.makeFaceEdge(vs[loop.length - 1], vs[0]);
     // Edge i of the loop runs from corner i − 1 to corner i.
     loop.forEach((h, i) => {
         if (h.curve.type === 'line') return;
         const a = vs[(i + loop.length - 1) % loop.length], b = vs[i];
         const copy = [...cutter.halfEdges.values()].find((c) => c.vertex === b && c.twin?.vertex === a);
-        if (!copy) return;
-        if (from !== 0 && h.curve.type !== 'arc') throw new HingeTurnRejection(/* internal */ 'only lines and arcs are turned before they are swept.');
-        const c = h.curve.type === 'arc' && from !== 0
-            ? { ...h.curve, center: at(h.curve.center), normal: h.curve.normal.clone().applyAxisAngle(dir, from), refAxis: h.curve.refAxis.clone().applyAxisAngle(dir, from) }
-            : h.curve;
-        setEdgeCurve(copy, edgeCurveFromJSON(edgeCurveToJSON(c)));
+        if (copy) setEdgeCurve(copy, edgeCurveFromJSON(turn.curve(edgeCurveToJSON(h.curve))));
     });
     const profile = [...cutter.faces.values()][0];
     if (!profile) throw new Error('the outline has no loose copy to sweep.');

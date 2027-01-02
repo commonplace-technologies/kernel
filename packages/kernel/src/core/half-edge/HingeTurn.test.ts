@@ -311,6 +311,26 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         expect(computeSignedVolume(mesh)).toBeCloseTo(before + sweep / 2, 6);
     });
 
+    it('with an ellipse across the line, past the half turn', () => {
+        // The bottom edge a quarter ellipse about (2, 1) (semi-axes 1.2 and 1): curves of every kind turn with the part before it sweeps.
+        const mesh = new HalfEdgeMesh();
+        const curves = [
+            { type: 'ellipse', center: [2, 1, 0], axisU: [1.2, 0, 0], axisV: [0, 1, 0], startAngle: -Math.PI / 2, sweepAngle: Math.PI / 2 },
+            { type: 'line' }, { type: 'line' }, { type: 'line' }, { type: 'line' }, { type: 'line' },
+        ] as Parameters<typeof addCurvedPolygonPrismShell>[2];
+        addCurvedPolygonPrismShell(mesh, [[2, 0], [3.2, 1], [2, 1], [2, 2], [1, 2], [1, 0]].map(([x, y]) => new Vector3(x, y, 0)), curves, 1);
+        const vol = (deg: number) => {
+            const m = mesh.clone();
+            turnSolidFaceOnEdge(m, topOfL(m), ENDS1, AXIS, (deg * Math.PI) / 180, 8, carver);
+            expect(validateMesh(m, '+1', { expectClosed: true })).toEqual([]);
+            return computeSignedVolume(m);
+        };
+        // Past the half turn the part beside the hinge raises more (over both slabs) than the foot cuts back (over one).
+        const [a, b, c] = [200, 210, 220].map(vol);
+        expect(b).toBeGreaterThan(a);
+        expect(c).toBeGreaterThan(b);
+    });
+
     it('without the exact Boolean it is refused', () => {
         const mesh = new HalfEdgeMesh();
         addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
