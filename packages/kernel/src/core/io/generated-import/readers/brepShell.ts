@@ -350,6 +350,8 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
                 const r = closestOnCurve((t) => c.pointAt(t), p, c.domain[0], c.domain[1], 64, fitTol);
                 if (!best || r.d < best.d) best = { e, ...r };
             }
+            // A face with no loop (the whole of a surface closed both ways) has no edge on its sides to split.
+            if (!loopEdges.length) return w;
             if (!best || best.d > fitTol) return reused ? w : null;
             const list = splits.get(best.e) ?? [];
             if (reused && (list.some((x) => dist(V[x.v], p) <= fitTol) || edgeEnds[best.e]?.some((x) => dist(V[x], p) <= fitTol))) return w;
