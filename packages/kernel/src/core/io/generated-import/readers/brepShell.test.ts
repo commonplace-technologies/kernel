@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../ImportIR';
 import { assembleShell, type ShellEdgeCurve, type ShellTrim } from './brepShell';
+import { nurbsSurfacePoint } from '../importNurbs';
 import { chainCrosses } from './brepShellTrims';
 import { shellProblem } from '../oracle';
 import { withoutOwnSeams } from './shellSeams';
@@ -212,5 +213,54 @@ describe('withoutOwnSeams', () => {
 
     it('keeps a seam another face uses too', () => {
         expect(withoutOwnSeams(face, new Map([[0, 1], [1, 1], [2, 3], [3, 1]]))).toBeNull();
+    });
+});
+
+describe('assembleShell: an untrimmed face', () => {
+    // A band round a helix of many turns, (u, v) ↦ the helix at u, from radius
+    // 1 (v = 0) to 2 (v = 1), as cubic Bézier pieces, eight a turn: its
+    // inner side turns back past every point on it many times over. Its
+    // corners along that side (one per piece) are each on the side; 32
+    // samples of a side 10 turns long fall on other turns, and the search for
+    // a corner's place from them had led to a turn beside it. The openNURBS
+    // example of a spherical spiral's sweep is one (#1614).
+    it('finds each corner on a side that turns back on itself many times', () => {
+        const turns = 10, per = 8, pitch = 0.05, pieces = turns * per;
+        const dt = (2 * Math.PI) / per, k = (4 / 3) * Math.tan(dt / 4);
+        const at = (t: number, r: number): Vec3 => [r * Math.cos(t), r * Math.sin(t), (pitch * t) / (2 * Math.PI)];
+        const d = (t: number, r: number): Vec3 => [-r * Math.sin(t), r * Math.cos(t), pitch / (2 * Math.PI)];
+        // Each piece's four controls at radius r: its ends and the tangent-length handles of a circular arc.
+        const row = (r: number): Vec3[] => {
+            const out: Vec3[] = [at(0, r)];
+            for (let i = 0; i < pieces; i++) {
+                const t0 = i * dt, t1 = t0 + dt, a = at(t0, r), b = at(t1, r), da = d(t0, r), db = d(t1, r);
+                out.push(a.map((x, c) => x + k * da[c]) as Vec3, b.map((x, c) => x - k * db[c]) as Vec3, b);
+            }
+            return out;
+        };
+        const inner = row(1), outer = row(2), countU = inner.length;
+        const knotsU = [0, 0, 0, 0];
+        for (let i = 1; i < pieces; i++) knotsU.push(i, i, i);
+        knotsU.push(pieces, pieces, pieces, pieces);
+        const nurbs = {
+            degreeU: 3, degreeV: 1, countU, countV: 2,
+            controls: inner.flatMap((p, i) => [p, outer[i]]), weights: Array(2 * countU).fill(1), knotsU, knotsV: [0, 0, 1, 1],
+        };
+        const S = (u: number, v: number) => nurbsSurfacePoint(nurbs, u, v);
+        // Vertices: the inner side's piece ends, then the outer side's two ends.
+        const V: Vec3[] = [...Array.from({ length: pieces + 1 }, (_, i) => S(i, 0)), S(pieces, 1), S(0, 1)];
+        const top = pieces + 1, start = pieces + 2;
+        const curve = (f: (t: number) => Vec3): ShellEdgeCurve => ({ domain: [0, 1], pointAt: f, isLinear: () => false });
+        const edges: ShellEdgeCurve[] = [], ends: [number, number][] = [];
+        for (let i = 0; i < pieces; i++) { edges.push(curve((t) => S(i + t, 0))); ends.push([i, i + 1]); }
+        edges.push(line(V[pieces], V[top])); ends.push([pieces, top]);
+        edges.push(curve((t) => S(pieces * (1 - t), 1))); ends.push([top, start]);
+        edges.push(line(V[start], V[0])); ends.push([start, 0]);
+        const r = assembleShell({
+            faces: [{ reversed: false, nurbs, at: S, loops: [{ outer: true, trims: ends.map(([a, b], e) => ({ edge: e, rev: false, sv: a, ev: b })) }] }],
+            edges, edgeEnds: ends, vertices: V, tol: 1e-6, fitTol: 1e-5,
+        });
+        expect(r).not.toBeNull();
+        expect(r!.shell.faces).toHaveLength(1);
     });
 });
