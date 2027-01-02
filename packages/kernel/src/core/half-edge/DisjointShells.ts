@@ -295,8 +295,8 @@ export function findSolidShells(mesh: HalfEdgeMesh): SolidShells {
  * The closed shell of `mesh` that holds `face`, as {@link findSolidShells}
  * gives it (the same face ids, in the mesh's order), or `null` when the
  * face's shell is open. Read from the face outward across twins, not from
- * every half-edge of the model, so it costs the shell's size (kernel
- * issue 1175). A face loop that does not close falls back to the whole
+ * every half-edge of the model, so it costs the shell's size
+ * (https://github.com/commonplace-technologies/kernel/issues/1175). A face loop that does not close falls back to the whole
  * read.
  * @internal
  */

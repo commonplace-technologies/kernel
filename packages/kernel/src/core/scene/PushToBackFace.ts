@@ -75,7 +75,7 @@ export function partBehind(mesh: HalfEdgeMesh, face: Face): PartBehind | null {
  * between two of its faces). Else `null`.
  */
 function readPartBehind(mesh: HalfEdgeMesh, face: Face): (PartBehind & { shell: ReadonlySet<string>; alone: boolean }) | null {
-    // The face's own shell, read outward from it, not from every shell of the model (kernel issue 1175).
+    // The face's own shell, read outward from it, not from every shell of the model (https://github.com/commonplace-technologies/kernel/issues/1175).
     const shell = closedShellOf(mesh, face);
     if (!shell) return null;
 
@@ -83,7 +83,7 @@ function readPartBehind(mesh: HalfEdgeMesh, face: Face): (PartBehind & { shell: 
     const corners = new Set<string>();
     let alone = true;
     // The shell's half-edges are its faces' loops: read them there, not
-    // in a walk of every half-edge of the model (kernel issue 1175).
+    // in a walk of every half-edge of the model (https://github.com/commonplace-technologies/kernel/issues/1175).
     const own: HalfEdge[] = [];
     for (const id of shell) {
         const f = mesh.faces.get(id);

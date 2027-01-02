@@ -337,7 +337,7 @@ function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: Readon
     // shell of its own, as are two solids a drawn sheet joins: shells may
     // pass through each other (ADR-034 row 4). Read the first time a pair
     // needs it: most pairs a push reads share an edge or stand apart, and
-    // the read walks every half-edge of the model (kernel issue 1175).
+    // the read walks every half-edge of the model (https://github.com/commonplace-technologies/kernel/issues/1175).
     let parent: Map<Face, Face> | null = null;
     const find = (f: Face): Face => {
         const p = parent!;

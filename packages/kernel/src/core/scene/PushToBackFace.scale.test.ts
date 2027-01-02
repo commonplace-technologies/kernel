@@ -2,7 +2,7 @@
  * The check a push of a flat face makes before it builds (does it land on
  * the part's back, or go past it: `pushAtLonePartBack`) reads the pushed
  * face's own shell outward from the face, not every closed shell of the
- * model (kernel issue 1175), and
+ * model (https://github.com/commonplace-technologies/kernel/issues/1175), and
  * read the outline of a face parallel to the pushed one only when a point
  * of the push's sweep is tested against it, and not at all when the point
  * lies outside the outline's box. On a 10,000-face façade the two checks
