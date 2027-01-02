@@ -202,7 +202,8 @@ function readBrep(brep: RBrep, ctx: Ctx): ReadFaces {
     });
 
     // A render mesh is float: a point of it on an edge is within float precision, not within the file's tolerance.
-    const onTol = Math.max(tol, extent * RHINO_RENDER_MESH_ON_EDGE_REL);
+    const floatTol = extent * RHINO_RENDER_MESH_ON_EDGE_REL;
+    const onTol = Math.max(tol, floatTol);
 
     // Which faces each edge and vertex bounds; each edge's own direction.
     const edgeFaces = edges.map(() => new Set<number>());
@@ -322,11 +323,14 @@ function readBrep(brep: RBrep, ctx: Ctx): ReadFaces {
         return { outer: l.outer, points, curvedEdges };
     }).filter((l) => l.points.length > 0));
 
-    // Which faces are flat, and which curved ones could be held exactly.
+    // Which faces are flat, and which curved ones could be held exactly. A face is read flat only where its
+    // edges lie in one plane to float precision: edges that stray further from a flat surface, within their
+    // own tolerance, keep it as a NURBS plane with tolerant trims. Flattened, it would be bent, and
+    // a file's one tolerance can be raised far past a small body's size by another body's loose edges.
     const planarOk = info.map((fi, i) => {
         const loops = faceLoops[i];
         if (!fi.planar || loops.length === 0) return false;
-        return !!planarFace(loops, Math.max(0, loops.findIndex((l) => l.outer)), fi.reversed, onTol);
+        return !!planarFace(loops, Math.max(0, loops.findIndex((l) => l.outer)), fi.reversed, floatTol);
     });
     const curvedFaces = info.map((_, i) => i).filter((i) => !planarOk[i]);
     // The trim table, read from the Brep's archive the first time a trimmed face asks.
