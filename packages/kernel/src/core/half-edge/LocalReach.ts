@@ -78,6 +78,21 @@ function cellBoxNear(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): { lo: Vect
 }
 
 /**
+ * How many index cells a read of the box `[min, max]` visits, the box
+ * first cut to the occupied cells ({@link itemsNearBox}); `Infinity` when
+ * it cannot be read.
+ * @internal
+ */
+export function cellsNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): number {
+    const box = cellBoxNear(mesh, min, max);
+    if (box === null) return Infinity;
+    if (box === 'empty') return 0;
+    const size = mesh.spatialIndex.cellSize;
+    const span = (a: number, b: number): number => Math.floor(b / size) - Math.floor(a / size) + 1;
+    return span(box.lo.x, box.hi.x) * span(box.lo.y, box.hi.y) * span(box.lo.z, box.hi.z);
+}
+
+/**
  * `items` in the mesh's order, or `null` when one has no entry stamp.
  * @internal
  */
