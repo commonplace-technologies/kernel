@@ -267,6 +267,14 @@ export function filletCornerGeometry(
     );
     const slack = FILLET_SETBACK_SLACK_REL * extent;
     if (setback > legAvail1 + slack || setback > legAvail2 + slack) return null;
+    // Nor short of them: where a line meets the other's past its near
+    // end, a tangent point nearer the corner than that end is off its
+    // edge, and splitting the edge there folds it back on itself (fuzz
+    // hunt bucket 0490a8b96f: a wedge's bottom edge, its line through the
+    // next edge's far corner, with a radius under the gap).
+    const legNear1 = Math.min(projectOnDir(corner, legDir1, a1), projectOnDir(corner, legDir1, a2));
+    const legNear2 = Math.min(projectOnDir(corner, legDir2, b1), projectOnDir(corner, legDir2, b2));
+    if (setback < legNear1 - slack || setback < legNear2 - slack) return null;
     // Sanity: radius shouldn't exceed the smaller edge trivially.
     if (setback > e1Len + e2Len) return null;
 
