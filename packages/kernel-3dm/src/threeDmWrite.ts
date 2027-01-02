@@ -723,6 +723,15 @@ class BrepBuilder {
                 curve = fitCurve(at, uvTol).nurbs;
                 curve.controls[0] = new Vector3(pts[0][0], pts[0][1], 0);
                 curve.controls[curve.controls.length - 1] = new Vector3(pts[n][0], pts[n][1], 0);
+                // A fit through points at the domain's side can overshoot it (an edge that strays from its face
+                // near a corner: its points are found on the side). A trim must lie in the domain: its control
+                // points put back in it (across an open direction) keep it there, the curve moved by no more
+                // than they are.
+                const { u0, u1, v0, v1 } = surf.dom;
+                for (const c of curve.controls) {
+                    if (!surf.closedU) c.x = Math.min(u1, Math.max(u0, c.x));
+                    if (!surf.closedV) c.y = Math.min(v1, Math.max(v0, c.y));
+                }
             }
             // How far the edge lies from the surface along this trim.
             let gap = 0, tolU = 0, tolV = 0;
