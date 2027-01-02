@@ -80,6 +80,7 @@ import { crossingsIn, loadCrossings, problemsOf } from './validatorProblems';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { judgeAfter, judgeBefore, type JudgeBefore } from './secondJudge';
+import { sweepCoreBreaks } from './sweepCore';
 import { madeVolumeBreaks, mirrorBefore, mirrorBreaks, pushBefore, pushBreaks, revolveVolume } from './stepIntent';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
@@ -472,7 +473,8 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const area = profile ? computeFaceSurfaceArea(mesh, profile) : 0;
             const lengths = points.slice(1).map((q, k) => Math.hypot(q[0] - points[k][0], q[1] - points[k][1], q[2] - points[k][2]));
             doc.markVerb();
-            const result = await sweep(ctx, { profileFaceId: faceId, pathEdgeIds: wire.created.halfEdges });
+            const result = await sweep(ctx, { profileFaceId: faceId, pathEdgeIds: wire.created.halfEdges }, { position: 'center' });
+            const seed = doc.judge ? doc.frameSeed++ : 0;
             // A profile carried along a path with mitered corners bounds its area times the path's length
             // (Pappus's centroid theorem, the profile centered on the path); where a corner folds the
             // walls over each other it bounds less, but never less than half its first leg's prism.
@@ -490,7 +492,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 if (!shortRun && after > most * (1 + VOLUME_REL)) return [`sweep bounds more than its profile times its path: ${after} > ${most}`];
                 return after < 0.5 * area * lengths[0] ? [`sweep bounds less than half its first leg: ${after} < ${0.5 * area * lengths[0]}`] : [];
             };
-            return { result, check };
+            return { result, check, intent: () => (doc.crossing.has(mesh) ? [] : sweepCoreBreaks(mesh, points, s, !!step.circle, seed)) };
         }
         case 'loft': {
             const path = doc.newContext('Loft');
