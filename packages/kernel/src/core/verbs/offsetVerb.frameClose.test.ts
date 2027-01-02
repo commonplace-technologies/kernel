@@ -144,6 +144,8 @@ describe('frame inset to the closing distance', () => {
         expect(r.error?.code).toBe('too-far');
         expect(r.error?.message).toContain('about 1.');
         expect(r.error?.message).not.toContain('0.99');
+        expect(r.error?.stops).toHaveLength(1);
+        expect(r.error!.stops![0]).toBeCloseTo(1, 9);
         expect(json(d.mesh)).toBe(before);
     });
 

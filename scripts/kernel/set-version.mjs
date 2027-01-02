@@ -31,5 +31,11 @@ for (const pkg of PACKAGES) {
         }
     });
 }
+// The version the kernel exports as `KERNEL_VERSION` (packages/kernel/src/core/kernelVersion.ts).
+const VERSION_SOURCE = join(ROOT, 'packages/kernel/src/core/kernelVersion.ts');
+const VERSION_LINE = /(export const KERNEL_VERSION: string = ')[^']*(';)/;
+const source = readFileSync(VERSION_SOURCE, 'utf8');
+if (!VERSION_LINE.test(source)) throw new Error(`set-version: no KERNEL_VERSION line in ${VERSION_SOURCE}`);
+writeFileSync(VERSION_SOURCE, source.replace(VERSION_LINE, `$1${version}$2`));
 execFileSync('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: ROOT, stdio: 'inherit' });
 console.log(`set-version: ${PACKAGES.length} packages and the repository at ${version}`);

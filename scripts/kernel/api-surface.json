@@ -367,6 +367,7 @@
     "packages/kernel/src/kernel/experimental.ts IdPoints": "experimental packages/kernel/src/core/half-edge/KernelTessellation.ts",
     "packages/kernel/src/kernel/experimental.ts InsertParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts KERNEL_TOLERANCES": "experimental packages/kernel/src/core/toleranceSettings.ts",
+    "packages/kernel/src/kernel/experimental.ts KERNEL_VERSION": "experimental packages/kernel/src/core/kernelVersion.ts",
     "packages/kernel/src/kernel/experimental.ts KernelToleranceDefaults": "experimental packages/kernel/src/core/toleranceSettings.ts",
     "packages/kernel/src/kernel/experimental.ts LENGTH_UNITS": "experimental packages/kernel/src/core/kernelShapes.ts",
     "packages/kernel/src/kernel/experimental.ts LayOutNetParams": "experimental packages/kernel/src/core/kernelApi.ts",
