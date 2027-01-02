@@ -498,7 +498,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 else if (curved !== null) {
                     const w = faceFaceCurves(fa, fb, { faces: merged, tol: curved, overlap: 'exists' }), missed = missedOverlap(fa, fb, w);
                     if (missed) return refuse('imprint-refused', missed);
-                    if (w.kind === 'intersection' && w.overlap) r = w;
+                    if (w.kind === 'intersection' && w.overlap) r = w; else if (w.kind === 'intersection' && w.curves.length > 0 && w.curves.every((c) => c.tangent)) inBand = true; // only rulings in the band of one surface: an overlap in a strip too thin for the solve (`cosurfaceBands`)
                 }
                 else if (fanInPlane(fa, fb)) inBand = true; // a flat face and a rail pair in its plane: an overlap, not tangent rulings
             }
