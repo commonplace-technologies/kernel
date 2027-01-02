@@ -143,6 +143,27 @@ export function loopTurn(l: { samples: ThetaSample[][] }): number {
 }
 
 /**
+ * The farthest a face's loops come from its surface's axis.
+ * @internal
+ */
+export function maxRho(face: { surface: { local(p: readonly number[]): { rho: number } }; loops: readonly { samples: readonly (readonly { p: readonly number[] }[])[] }[] }): number {
+    let r = 0;
+    for (const l of face.loops) for (const run of l.samples) for (const q of run) r = Math.max(r, face.surface.local(q.p).rho);
+    return r;
+}
+
+/**
+ * The two loops of a band round a closed surface (`stepBrep.ts`
+ * `seamBand`): the only two that go once round the axis, the opposite
+ * ways; any others are holes in it. `null` for another face.
+ * @internal
+ */
+export function windingLoops(face: { loops: readonly { samples: ThetaSample[][] }[] }): [number, number] | null {
+    const w = face.loops.map((l, k) => ({ k, t: loopTurn(l) })).filter((x) => Math.abs(x.t) > Math.PI);
+    return w.length === 2 && Math.sign(w[0].t) !== Math.sign(w[1].t) ? [w[0].k, w[1].k] : null;
+}
+
+/**
  * Whether a trim runs along a parameter line: `θ` fixed (a ruling, a
  * meridian) or `m` fixed (a circle of latitude).
  * @internal
