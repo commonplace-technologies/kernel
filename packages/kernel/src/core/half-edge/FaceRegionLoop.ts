@@ -11,6 +11,7 @@ import { getPlanarityRel } from './useExactTopology';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateHalfEdge, sampleHalfEdgeUniform } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
+import { segmentDistance } from './FaceOutlineMeasure';
 
 /**
  * The points of a run of half-edges as drawn (curved edges densified), each
@@ -61,6 +62,21 @@ export function vectorArea2(points: readonly Vector3[]): Vector3 {
         n.z += ax * by - ay * bx;
     }
     return n;
+}
+
+/**
+ * Whether a closed polyline runs back along itself, within `tol`, and so
+ * bounds nothing: the middle of every step lies on another step. Told
+ * from a loop of whole turns round an axis (half the side of a screw
+ * thread of two turns), whose vector area cancels to nothing as well.
+ * @internal
+ */
+export function liesOnItself(points: readonly Vector3[], tol: number): boolean {
+    const next = (i: number) => points[(i + 1) % points.length];
+    return points.every((a, i) => {
+        const mid = a.clone().add(next(i)).multiplyScalar(0.5);
+        return mid.distanceTo(a) <= tol || points.some((p, j) => j !== i && segmentDistance(mid, p, next(j)) <= tol);
+    });
 }
 
 /**
