@@ -187,17 +187,9 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         expect(turned).toHaveLength(1);
     });
 
-    it('the half turn builds: the top folds over onto the plane where the foot was; past it is refused at 180°', () => {
+    it('the half turn builds: the top folds over onto the plane where the foot was', () => {
         const mesh = new HalfEdgeMesh();
         addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
-        const before = JSON.stringify(mesh.toJSON());
-        try {
-            turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, Math.PI * 1.1, 8, carver);
-            expect.unreachable();
-        } catch (e) {
-            expect((e as HingeTurnRejection).stops).toEqual([Math.PI]);
-        }
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
         turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, Math.PI, 8, carver);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         // Pappus: the half cylinder the part x in [1, 2] sweeps adds π · 1;
@@ -208,6 +200,47 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         const flat = [...mesh.faces.values()].filter((f) => f.surface.kind === 'planar'
             && mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 1) < 1e-9));
         expect(flat).toHaveLength(1);
+    });
+
+    // Past the half turn it goes on (decision 2027-01-02), as the half turn
+    // and then the rest: where the top passed last decides, solid behind
+    // it, space ahead. Round the hinge both parts reach 1, so across the
+    // foot's slab the half disc behind the top is solid (area π/2, as
+    // before the turn) and across the other slab the part sweeps a sector
+    // of the turn: 3 + θ/2 in all. It stops where the top lands on the wall
+    // under the hinge, at 270°.
+    for (const deg of [225, 240, 270]) {
+        it(`past the half turn, ${deg}°: as a half turn and then the rest`, () => {
+            const sweep = (deg * Math.PI) / 180;
+            const mesh = new HalfEdgeMesh();
+            addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
+            turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, sweep, 8, carver);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(computeSignedVolume(mesh)).toBeCloseTo(3 + sweep / 2, 9);
+            const twice = new HalfEdgeMesh();
+            addPolygonPrismShell(twice, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
+            turnSolidFaceOnEdge(twice, topOfL(twice), ENDS1, AXIS, Math.PI, 8, carver);
+            const folded = [...twice.faces.values()].find((f) => f.surface.kind === 'planar'
+                && twice.getFaceVertices(f).every((v) => Math.abs(v.position.z - 1) < 1e-9))!;
+            turnSolidFaceOnEdge(twice, folded, ENDS1, AXIS, sweep - Math.PI, 8, carver);
+            expect(computeSignedVolume(twice)).toBeCloseTo(computeSignedVolume(mesh), 9);
+        });
+    }
+
+    it('past the wall under the hinge (270°) it is refused at 270°, the model unchanged', () => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const before = JSON.stringify(mesh.toJSON());
+        for (const deg of [271, 300]) {
+            try {
+                turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, (deg * Math.PI) / 180, 8, carver);
+                expect.unreachable();
+            } catch (e) {
+                expect((e as HingeTurnRejection).message).toMatch(/up to 270°/);
+                expect((e as HingeTurnRejection).stops).toEqual([1.5 * Math.PI]);
+            }
+        }
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
     });
 
     it('with an arc across the line', () => {

@@ -42,8 +42,13 @@
  * wedges, the notch's taken out of the outline's by the exact Boolean,
  * and that wedge is joined on (to a solid by the Boolean too). A part
  * with holes sweeps tunnels through its wedge, so what a hole sweeps is
- * neither added nor cut. Not built (refused): a half turn or more, and,
- * where the exact Boolean is needed, a turn before it has loaded.
+ * neither added nor cut. On a solid a turn outward past the half turn is made as
+ * the half turn and then the rest (decision 2027-01-02): where the face
+ * passed last decides, solid behind it and space ahead, and it goes on to
+ * the face beside the hinge, as any turn does. A sheet's stops short of
+ * the half turn, where it would come down onto itself. Not built
+ * (refused): a half turn or more inward, and, where the exact Boolean is needed, a turn before it has
+ * loaded.
  *
  * A loose face with holes ({@link revolveFaceWithHoles}) is built the same
  * way and ends closed: its tunnels' near ends are cut out of the wedge's
@@ -140,7 +145,7 @@ function centroid(mesh: HalfEdgeMesh, face: Face): Vector3 {
 
 const ONE_SIDE = 'a face turns round one of its edges only when all of it lies on one side of that edge\'s line.';
 
-/** A face reaching past its hinge line turned a half turn or more. */
+/** A face reaching past its hinge line turned a half turn or more: inward, or on a sheet. */
 const HALF_TURN = 'a face of a solid turns up to 180° round that edge: further, it would turn back into the solid.';
 
 /** How closely the furthest sweep inside the solid is found, in radians. */
@@ -171,9 +176,9 @@ function inwardRefusal(
  * Why a face reaching past its hinge line, or meeting it along two
  * stretches (beside its hinge edge on the side `t`), may not turn, or
  * null. The part past the line sinks as the part beside the hinge rises
- * ({@link turnSolidFaceOnEdge}); not built: a half turn or more (the
- * part that rose would come down onto where the other part was), and,
- * where the exact Boolean is needed, a turn without it (`carver`): a
+ * ({@link turnSolidFaceOnEdge}); not built: a sheet's half turn or more
+ * (the part that rose would come down onto the sheet itself), and, where
+ * the exact Boolean is needed, a turn without it (`carver`): a
  * solid's sinking part, and a part meeting the line along two stretches
  * (its wedge is its runs' wedges, nested).
  */
@@ -181,12 +186,12 @@ function pastHingeRefusal(
     mesh: HalfEdgeMesh, face: Face, axis: Axis, t: Vector3, sweep: number, tol: number, carver?: () => CarverOrLoading,
 ): string | TooFar | null {
     const crosses = !!face.outerLoop && reachesPastHinge(face.outerLoop, axis, flatFaceNormal(mesh, face)!, tol);
-    if (crosses) {
-        // A solid's half turn builds: the part that rose comes down onto
-        // the plane where the other part was, and the exact Boolean joins
-        // it there. A sheet's would lie on itself, so it stops short.
-        const stop = landsByBoolean(mesh, face, carver) ? Math.PI : Math.PI - STOP_SHORT;
-        if (sweep > stop + TOLERANCES.tangentParallelism) return { why: HALF_TURN, stop };
+    // A solid's face turns on past the half turn (decision 2027-01-02), as
+    // a half turn and then the rest ({@link turnSolidFaceOnEdge}), up to the
+    // face beside the hinge. A sheet's would come down onto itself, paper
+    // through paper, so it stops just short of the half turn.
+    if (crosses && !landsByBoolean(mesh, face, carver) && sweep > Math.PI - STOP_SHORT + TOLERANCES.tangentParallelism) {
+        return { why: HALF_TURN, stop: Math.PI - STOP_SHORT };
     }
     // The parts are read on a copy.
     const copy = mesh.clone();
@@ -609,6 +614,24 @@ export function turnSolidFaceOnEdge(
     const tol = relativeCoincidenceTolerance(scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position)));
     const crosses = !!face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol);
     const dir = axis.direction.clone().normalize();
+    if (crosses && closedShell(mesh, face) && sweep > Math.PI + TOLERANCES.tangentParallelism) {
+        // Past the half turn: the half turn, then the rest from where it
+        // left the face (folded over, facing the other way), on a copy.
+        // Each point ends where the face last passed it: behind the face,
+        // solid; ahead of it, space (decision 2027-01-02).
+        const trial = mesh.clone();
+        turnSolidFaceOnEdge(trial, trial.faces.get(face.id)!, axisEnds, axis, Math.PI, segments, carver);
+        const folded = foldedOver(trial, axis, n, tol);
+        if (!folded) throw new HingeTurnRejection(/* internal */ 'the face folded over by the half turn was not found.');
+        try {
+            turnSolidFaceOnEdge(trial, folded, axisEnds, axis, sweep - Math.PI, segments, carver);
+        } catch (e) {
+            if (e instanceof HingeTurnRejection && e.stops) throw new HingeTurnRejection(e.message, e.stops.map((s) => s + Math.PI));
+            throw e;
+        }
+        mesh.fromJSON(withCurveGridsInPlace(trial.toJSON() as { halfEdges: unknown[] } & Record<string, unknown>));
+        return [...mesh.faces.values()];
+    }
     const hinge = hingeEdge(mesh, face, axis.origin, dir, tol)!;
     const t = new Vector3().crossVectors(n, dir).normalize().multiplyScalar(hingeSide(hinge, n, dir));
     const inward = new Vector3().crossVectors(dir, t).dot(n) <= 0;
@@ -620,6 +643,22 @@ export function turnSolidFaceOnEdge(
     turnParts(trial, trial.faces.get(face.id)!, axisEnds, axis, sweep, segments, n, tol, crosses, inward, carver);
     mesh.fromJSON(withCurveGridsInPlace(trial.toJSON() as { halfEdges: unknown[] } & Record<string, unknown>));
     return [...mesh.faces.values()];
+}
+
+/**
+ * The flat face a half turn of a face (normal `n`) round `axis` left
+ * folded over: in the face's plane, facing the other way, with an edge on
+ * the axis. Null if there is none.
+ */
+function foldedOver(mesh: HalfEdgeMesh, axis: Axis, n: Vector3, tol: number): Face | null {
+    const dir = axis.direction.clone().normalize();
+    const back = n.clone().negate();
+    return [...mesh.faces.values()].find((f) => {
+        const m = flatFaceNormal(mesh, f);
+        if (!m || m.dot(back) < 1 - TOLERANCES.tangentParallelism) return false;
+        if (!mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.clone().sub(axis.origin).dot(n)) <= tol)) return false;
+        return !!hingeEdge(mesh, f, axis.origin, dir, tol);
+    }) ?? null;
 }
 
 /**
