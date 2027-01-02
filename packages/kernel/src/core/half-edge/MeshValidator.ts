@@ -658,11 +658,11 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
         //     validator on a large mesh).
         if (!vertexRingSound(mesh)) {
             const ledTo = new Map<HalfEdge, number>();
-            let notRing = 0;
+            const flagged = new Set<HalfEdge>(); // A half-edge with a bad successor can be the successor of none too: counted once.
             let firstNotRing = '';
             const flag = (h: HalfEdge, why: string) => {
-                if (notRing === 0) firstNotRing = `${h.id} (${why})`;
-                notRing++;
+                if (flagged.size === 0) firstNotRing = `${h.id} (${why})`;
+                flagged.add(h);
             };
             for (const h of mesh.halfEdges.values()) {
                 if (!h.twin) continue; // rule 1 reports
@@ -677,9 +677,9 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                 const n = ledTo.get(h) ?? 0;
                 if (n !== 1) flag(h, /* internal */ `the successor of ${n} half-edges`);
             }
-            if (notRing > 0) {
+            if (flagged.size > 0) {
                 errors.push(
-                    `Vertex ring: ${notRing} half-edge(s) are not in a ring of their vertex ` +
+                    `Vertex ring: ${flagged.size} half-edge(s) are not in a ring of their vertex ` +
                         `(a successor that is missing or leaves another vertex, or a half-edge ` +
                         `that is the successor of none or of several); first: ${firstNotRing}`,
                 );

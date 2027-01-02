@@ -632,8 +632,8 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
         let broken = false;
         for (const loop of loops) {
             for (const he of loop) {
-                const d = distanceToRailPair(rails, he.vertex.position);
                 const tol = onTol + vertexCheckBand(he.vertex, lentVertexTubes); // its band (`TouchBand`: tolerance, trim tube, glue gap), as rule 27 reads
+                const d = distanceToRailPair(rails, he.vertex.position, tol);
                 if (!(d <= tol)) {
                     errors.push(`Face ${fid}: trimmed-rail boundary vertex ${he.vertex.id} is ${d.toExponential(2)} off the face's surface (tol ${tol.toExponential(2)})`);
                     broken = true;
@@ -646,7 +646,7 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
             const { pts, starts } = loopPoints(loop, (he) => tessellateHalfEdge(he, Math.min(deviationOf(he), sagTol / 2), mesh));
             for (let i = 0; i < pts.length && !broken; i++) {
                 const mid = new Vector3().addVectors(pts[i], pts[(i + 1) % pts.length]).multiplyScalar(0.5);
-                const d = distanceToRailPair(rails, mid);
+                const d = distanceToRailPair(rails, mid, sagTol);
                 if (!(d <= sagTol) && !(d <= sagTol + chordCheckBand(loop, starts, i, pts.length, lentVertexTubes))) {
                     errors.push(
                         `Face ${fid}: trimmed-rail boundary leaves the face's surface by ` +

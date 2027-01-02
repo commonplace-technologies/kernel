@@ -274,6 +274,23 @@ describe('sheetPlate: hinges (ADR-135 D3)', () => {
         }
     });
 
+    it('folded flat, unmarked: the inside is the side the plates leave free, whatever the rounding', () => {
+        // Face on face, which way the crease turned is rounding noise. Two
+        // plates face on face lie outside: a front or back plate is whole; a
+        // middle one, with plate either side, is cut both ways.
+        const { sheet } = halvedSquare();
+        for (const [side, trims] of [['front', 0], ['back', 0], ['middle', 2]] as const) {
+            for (const noise of [1e-14, -1e-14, 0]) {
+                const p = fold(sheet.positions, 0, 1, 180, 1);
+                // The turned half's height: a hair above or below, or none.
+                for (let i = 0; i < p.length; i += 3) if (sheet.positions[i] > 1e-9) p[i + 2] = noise;
+                const plate = sheetPlate(sheet, p, hinge(side, 179));
+                expect(plate.ok).toBe(true);
+                if (plate.ok) for (const q of plate.panels) expect(q.trims).toHaveLength(trims);
+            }
+        }
+    });
+
     it('a flat unmarked hinge with the axis mid-plate is cut for folding either way', () => {
         const { sheet } = halvedSquare();
         const plate = sheetPlate(sheet, sheet.positions, hinge('middle'));

@@ -24,7 +24,7 @@ import { planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters
 import { faceMayContainAny } from '../half-edge/FacePrefilter';
 import { intersectCurveFace } from '../math/CurveSurfaceIntersection';
 import { CURVE_END_PARAM } from '../math/tolerances/other';
-import { curvedStructureOk, planeTolerance, pointSegDistSq2D, ptNear2, ptSegDistSq2D, runSync, sketchValidate, SKETCH_PLAN, type Adoption } from './ArrangementSync';
+import { curvedStructureOk, planeTolerance, pointSegDistSq2D, ptNear2, ptSegDistSq2D, runSync, sketchValidate, type Adoption } from './ArrangementSync';
 import type { ArrangementStructure, CellDiff } from './Arrangement2D';
 import { cellCutsThroughSolid } from './CrossSection';
 import { adoptSketchPlane } from './ClusterAdoption';
@@ -58,7 +58,7 @@ export function tryArrangementDraw(
     // arrangement would not: the kernel splits there (D3).
     if (ctx.arr.hasUnweldedNearCoincidence(a, b, activeWeldTolerance())) return null;
     let segId = -1;
-    const validate = ctx.anchors ? undefined : sketchValidate(ctx);
+    const validate = sketchValidate(ctx, () => segId);
     const synced = runSync(
         mesh,
         ctx,
@@ -71,8 +71,7 @@ export function tryArrangementDraw(
             // of it: the draw takes another route, which leaves it open.
             if (closesThroughSolid(mesh, ctx, after, diff)) return null;
             if (ctx.anchors) return curvedStructureOk(ctx.arr, after) ? planEntangledSync(ctx, after, diff, [[v1, a], [v2, b]]) : null;
-            // (A line-only sketch plane has no validate step: never aborts.)
-            return validate ? validate(after) : SKETCH_PLAN;
+            return validate(after, diff);
         },
     );
     if (!synced) return null;
@@ -279,7 +278,7 @@ export function tryArrangementDrawCurve(
                 { x: v2.position.x, y: v2.position.y },
             ]);
         },
-        sketchValidate(ctx),
+        sketchValidate(ctx, () => segId),
     );
     if (!synced) return null;
     return curveChainHalfEdges(ctx, segId);
