@@ -41,7 +41,10 @@ function nearestOnSpan(
     const held = a[hold] + lambda * (b[hold] - a[hold]);
     const guess = a[other] + lambda * (b[other] - a[other]);
     const reach = Math.max(Math.abs(b[other] - a[other]), Math.abs(b[hold] - a[hold]));
-    for (let w = NEAREST_FIRST_WINDOW * reach; w <= reach; w *= 2) {
+    // A span whose ends share both parameters (reach 0, or a window too
+    // small to be a number) is tried in a window the parameter tolerance
+    // wide, not forever in a window of no width that never doubles.
+    for (let w = NEAREST_FIRST_WINDOW * reach || PARAM_EPS; w <= Math.max(reach, PARAM_EPS); w *= 2) {
         const lo = Math.max(-PARAM_EPS, guess - w), hi = Math.min(1 + PARAM_EPS, guess + w);
         const sol = solveHeldBracketed(pair, hold, held, guess, lo, hi);
         if (!sol) continue;
