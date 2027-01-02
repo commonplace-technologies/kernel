@@ -57,9 +57,9 @@ import { fitUvChain } from './stepUvFit'; import { acrossSeam } from './stepSeam
 import { CONIC_EDGE_TYPES, conicEdge, reverseCurve } from './stepEdgeConics';
 import { bandSeamPair, meridianClear } from './stepBandSeam';
 import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRingTrims } from './stepRingSplit';
-import { cutHoledTorus } from './stepHoledTorus'; import { wholeSphereFace } from './stepWholeSphere';
+import { cutHoledTorus } from './stepHoledTorus'; import { revolvedCircleOf } from './stepRevolvedCircle'; import { wholeSphereFace } from './stepWholeSphere';
 import { area2, flatOuterLoop } from './stepFlatLoops';
-import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
+import { isoOf, loopTurn, maxRho, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta, windingLoops } from './stepThetaSpan';
 import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface'; import { bendTurn, revolutionNet } from './stepRevolution'; import { NO_HAIRS, type StepHairs } from './stepHairEdges';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, spanPoints, straight, trimSteps, wrapInto } from './stepTrimChains';
 import { arcAngle, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAboutZone, sphereAroundPoint, sphereAwayFromPoles, sphereOffThroughPoles } from './stepSurface';
@@ -186,6 +186,8 @@ export class StepBrep {
     private readonly bodySize: number;
     /** The body's hair edges and its faces between two straight edges that are one (`hairsOf`): set before the faces are read. */
     hairs: StepHairs = NO_HAIRS;
+    /** The shell is an `OPEN_SHELL`: a face on it bounded by loops is that face, never the whole surface it lies on ({@link revolution}). */
+    openShell = false;
     constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false, bodySize = 0) {
         this.g = g;
         this.tol = tol;
@@ -444,12 +446,15 @@ export class StepBrep {
             f = this.g.entity(f.args[2], 'face');
         }
         if (f.type !== 'FACE_SURFACE' && f.type !== 'ADVANCED_FACE') throw new StepUnsupported(f.type, sentences(say('step-why.face-type-not-read')));
-        const sense = bool(f.args[3]) !== flip;
+        let sense = bool(f.args[3]) !== flip;
         const surface = this.g.entity(f.args[2], 'surface');
         const bounds = listOf(f.args[1]).map((b) => this.g.entity(b, 'bound'));
         if (bounds.length === 0) throw new StepUnsupported(f.type, sentences(say('step-why.face-no-loop')));
         let vertexLoops = bounds.filter((b) => this.g.entity(b.args[1], 'loop').type === 'VERTEX_LOOP');
         let revolved = surface.type === 'PLANE' ? null : revolvedSurface(this.g, surface, this.radiansPer);
+        // A revolution of a circle in a plane through its axis, off it, is a torus, read as one; its normal is the torus's outward one.
+        const ring = surface.type === 'SURFACE_OF_REVOLUTION' ? revolvedCircleOf(this.g, surface, this.fitTol()) : null;
+        if (ring) { revolved = ring.surface; if (!ring.outward) sense = !sense; }
         // A B-spline surface (S3), bare or as a RECTANGULAR_TRIMMED_SURFACE of one (the face's loops bound it).
         const basis = surface.type === 'RECTANGULAR_TRIMMED_SURFACE' ? this.g.entity(surface.args[1], 'surface') : surface;
         const splineType = basis.parts ? 'B_SPLINE_SURFACE' : basis.type;
@@ -799,6 +804,8 @@ export class StepBrep {
      */
     private revolution(): ImportShellRevolution | null {
         if (this.faces.length !== 1 && !this.loneTorus) return null;
+        // One face of an open shell, bounded by its loops, is a sheet, not the whole sphere or torus (a strip of a ring's tube, ABC 00069314).
+        if (this.openShell && !this.sphere && !this.loneTorus) return null;
         const s = this.sphere ?? this.loneTorus ?? (this.curved.length === 1 ? this.curved[0].face.surface : null);
         if (!s || s.meridian.kind !== 'circle') return null;
         if (s.type !== 'SPHERICAL_SURFACE' && s.type !== 'TOROIDAL_SURFACE') return null;
@@ -1334,6 +1341,9 @@ export class StepBrep {
         [0, cv - 1].forEach((j, k) => { if (poleV[k]) for (let i = 1; i < cu; i++) nurbs.controls[i * cv + j] = ctl(0, j); });
         const at = (u: number, v: number) => nurbsSurfacePoint(nurbs, u, v);
         if (face.whole) {
+            // Closed round both ways with no pole (a ring, its tube any closed curve; ABC 0007 00070288): the whole surface, which
+            // the shell assembly cuts along the middle and the seam each way into four patches (`assembleShell`).
+            if (closedU && closedV && !poleV[0] && !poleV[1]) return { nurbs, closedU: true, closedV: true, at, loops: [] };
             if (!closedU || !poleV[0] || !poleV[1]) throw new StepUnsupported('VERTEX_LOOP', sentences(say('step-why.vertex-loop-not-closed', { entity: type })));
             // A seam along u0, from the pole at v0 to the one at v1: the net's first column.
             const col = Array.from({ length: cv }, (_, j) => ctl(0, j));
@@ -1707,20 +1717,4 @@ export class StepBrep {
         }
         return chain;
     }
-}
-
-function maxRho(face: CurvedFace): number {
-    let r = 0;
-    for (const l of face.loops) for (const run of l.samples) for (const q of run) r = Math.max(r, face.surface.local(q.p).rho);
-    return r;
-}
-
-/**
- * The two loops of a band round a closed surface ({@link StepBrep}'s
- * `seamBand`): the only two that go once round the axis, the opposite
- * ways; any others are holes in it. `null` for another face.
- */
-function windingLoops(face: CurvedFace): [number, number] | null {
-    const w = face.loops.map((l, k) => ({ k, t: loopTurn(l) })).filter((x) => Math.abs(x.t) > Math.PI);
-    return w.length === 2 && Math.sign(w[0].t) !== Math.sign(w[1].t) ? [w[0].k, w[1].k] : null;
 }

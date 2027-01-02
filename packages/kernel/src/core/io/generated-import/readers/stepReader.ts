@@ -266,8 +266,9 @@ function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, 
     };
     if (e.type === 'SHELL_BASED_SURFACE_MODEL') {
         const readers = listOf(e.args[1]).map((sh) => {
-            const reader = new StepBrep(g, tol, radians, lenient), faces = listOf(g.entity(sh, 'shell').args[1]);
+            const shell = g.entity(sh, 'shell'), reader = new StepBrep(g, tol, radians, lenient), faces = listOf(shell.args[1]);
             reader.hairs = hairsOfAll(g, faces);
+            reader.openShell = shell.type === 'OPEN_SHELL';
             for (const fv of faces) read(reader, fv);
             return reader;
         });
