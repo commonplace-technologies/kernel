@@ -10,6 +10,7 @@
  * is described there.
  * @internal
  */
+import { drawnInOpening } from './DrawnInOpening';
 import { CHECK_LOCAL_READS, boxAround, halfEdgesNearBox } from '../half-edge/LocalReach';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -292,7 +293,8 @@ function drawInCluster(mesh: HalfEdgeMesh, cluster: FaceCluster, planeTol: numbe
  * created inside a former FACE cell mints a face; a cell created
  * inside a former void stays void — no face is ever fabricated over a
  * through-hole, so a chord drawn across a hole can never cap a genus-1
- * tunnel. Face and void regions cannot merge across one mutation (the
+ * tunnel; a shape drawn inside an opening in a sheet, clear of its edge,
+ * gets a face ({@link drawnInOpening}). Face and void regions cannot merge across one mutation (the
  * separating hole rim is constraint-protected, rule 1 of
  * `validateClusterSync`), so the containment lookup is unambiguous.
  *
@@ -302,6 +304,7 @@ function drawInCluster(mesh: HalfEdgeMesh, cluster: FaceCluster, planeTol: numbe
  */
 function computeAfterVoids(
     ctx: Adoption,
+    after: ArrangementStructure,
     diff: CellDiff,
 ): Set<string> | null {
     const voids = new Set<string>();
@@ -313,7 +316,7 @@ function computeAfterVoids(
         if (!rep) return refuse('E1');
         const container = ctx.beforeStructure.cells.find((r) => cellContains(r.cell, rep));
         if (!container) return null; // outside the original cluster region
-        if (ctx.voidCellIds.has(container.cell.id)) voids.add(c.id);
+        if (ctx.voidCellIds.has(container.cell.id) && !drawnInOpening(ctx, after, c, container)) voids.add(c.id);
     }
     return voids;
 }
@@ -366,7 +369,7 @@ export function validateClusterSync(
         childFrags.add(split.childFar);
     }
 
-    const voidAfter = computeAfterVoids(ctx, diff);
+    const voidAfter = computeAfterVoids(ctx, after, diff);
     if (!voidAfter) return null; // the draw left the cluster region (E2)
 
     const threadCycles: number[] = [];
