@@ -10,6 +10,7 @@
  * @internal
  */
 import type { FaceFaceCurve } from '../math/FaceIntersection';
+import type { Vector3 } from '../math/linear';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -19,6 +20,7 @@ import { hasRails } from './FaceSurface';
 import { railPairOfFace } from './RailPairOfFace';
 import type { Face } from './HalfEdgeMesh';
 import type { ImprintCurve } from './Imprint';
+import { straightRailsFlat } from './StraightRails';
 
 /**
  * `fc` as a straight segment along one ruling of `a` or `b`, or `null`
@@ -104,3 +106,42 @@ export function straightSegment(fc: FaceFaceCurve): ImprintCurve | null {
         || (form.kind === 'plane-section' && (form.record.kind === 'segment' || form.record.kind === 'ruling'));
     return straight && !fc.closed ? { curve: LINE_CURVE, start: fc.point(0), end: fc.point(1) } : null;
 }
+
+/** Whether `face` is flat: a plane, or two straight rails on one plane. */
+function isFlat(face: Face): boolean {
+    if (face.surface.kind === 'planar') return true;
+    return hasRails(face.surface) && straightRailsFlat(face.surface.railA, face.surface.railB);
+}
+
+/**
+ * `fc` as the straight segment between its ends when both faces are flat
+ * and it runs along the chord between them: two flat faces meet along a
+ * line. A flat face stored as two straight rails (a net's panel, a
+ * cylinder's flat side) is marched against another like a curved one, and
+ * where the curve runs along the rails, not across them, no ruling reads it
+ * straight: the cut came out as a `surface-intersection` edge, and the
+ * panel lost its certificate (a cylinder's side 3.5e-6 off a net's fold).
+ * The ends are the trace's own, so both operands cut the same line.
+ * @internal
+ */
+export function flatPairSegment(fc: FaceFaceCurve, a: Face, b: Face, faces: ReadonlyMap<string, Face>): ImprintCurve | null {
+    const form = fc.form;
+    if (form.kind !== 'marched' || fc.closed || !isFlat(a) || !isFlat(b)) return null;
+    const start = fc.point(0), end = fc.point(1);
+    const d = end.clone().sub(start);
+    if (!(d.length() > activeWeldTolerance())) return null;
+    const off = (p: Vector3): number => p.distanceTo(start.clone().addScaledVector(d, Math.max(0, Math.min(1, p.clone().sub(start).dot(d) / d.lengthSq()))));
+    // Every node the march solved, on both surfaces, and the trace between them within the weld of the chord: a
+    // face flat only to its planarity band (a bilinear face's corners a hair off one plane) can meet another along
+    // a slightly bent curve, and such a curve is kept.
+    for (const [face, k] of [[a, 0], [b, 2]] as const) {
+        const m = cachedFaceModel(face, { faces }, faceModel);
+        if (typeof m === 'string' || !m.surf) return null;
+        for (const n of form.nodes) if (off(m.surf.point(n[k], n[k + 1])) > activeWeldTolerance()) return null;
+    }
+    for (let i = 1; i < FLAT_PAIR_PROBES; i++) if (off(fc.point(i / FLAT_PAIR_PROBES)) > activeWeldTolerance()) return null;
+    return { curve: LINE_CURVE, start, end };
+}
+
+/** Steps along a marched curve at which {@link flatPairSegment} reads it against its chord. */
+const FLAT_PAIR_PROBES = 64;
