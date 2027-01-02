@@ -9,7 +9,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { addCuboidShell } from '../half-edge/CuboidBuilder';
+import { addCuboidShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { findDisjointFaceShells } from '../half-edge/DisjointShells';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { loadKernel } from '../kernelLoad';
@@ -94,6 +94,29 @@ describe('a box pushed a millionth into another, the exact engine refusing', () 
         // A millionth in, the shared block is a skin: read as touching.
         const s = meshDifference(a, b, { exactFirst: true });
         expect(s.ok && computeSignedVolume(s.mesh)).toBeCloseTo(4, 12);
+    });
+});
+
+/**
+ * A beam 4 long (y) whose section (x, z) is 4 wide and 3 high with a
+ * groove 1 high cut 1.5 into each side at z 1 to 2: volume 4 * (12 - 3).
+ */
+function groovedBeam(): HalfEdgeMesh {
+    const mesh = new HalfEdgeMesh();
+    const section: [number, number][] = [[0, 0], [4, 0], [4, 1], [2.5, 1], [2.5, 2], [4, 2], [4, 3], [0, 3], [0, 2], [1.5, 2], [1.5, 1], [0, 1]];
+    addPolygonPrismShell(mesh, section.map(([x, z]) => new Vector3(x, 4, z)), 4);
+    return mesh;
+}
+
+describe('a block that fills a groove, the exact engine refusing (push-depths, ABC 00068511)', () => {
+    it('united, is added to the part: its faces lie on the part, but none of it inside', () => {
+        // Every corner of the block, and of its triangles, lies on the groove's floor, wall, roof or mouth.
+        refuse.on = true;
+        const beam = groovedBeam(), block = box([0, 0, 1], [1.5, 4, 2]);
+        expect(computeSignedVolume(beam)).toBeCloseTo(36, 9);
+        const r = meshUnion(beam, block, { exactFirst: true });
+        expect(r.ok).toBe(true);
+        if (r.ok) expect(computeSignedVolume(r.mesh)).toBeCloseTo(36 + 6, 9);
     });
 });
 
