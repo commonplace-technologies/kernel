@@ -114,6 +114,8 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      # The nightly BSP count goes on the bsp-nightly issue.
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -140,6 +142,14 @@ jobs:
               echo; echo 'No frame class found.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # The soak prints `bsp-count` lines: the Booleans the BSP engine answered.
+      - name: Log the BSP count on the bsp-nightly issue
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/bsp-count/log-on-issue.sh fuzz fuzz-verb-frames.log
 
       - name: Upload the log
         if: always()
