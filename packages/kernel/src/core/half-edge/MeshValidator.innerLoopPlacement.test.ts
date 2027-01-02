@@ -51,7 +51,7 @@ function windTheWrongWay(mesh: HalfEdgeMesh, face: Face, i: number): void {
 }
 
 /** Every report that names a hole of a face, its ids written `#`. */
-const holeReports = (mesh: HalfEdgeMesh) => validateMesh(mesh)
+const holeReports = (mesh: HalfEdgeMesh, opts?: { checkHolePlanes?: boolean }) => validateMesh(mesh, undefined, opts)
     .filter((e) => e.includes('innerLoops['))
     .map((e) => e.replace(/\b[a-z0-9]{6,}_[a-z0-9]+\b/g, '#'));
 
@@ -116,13 +116,15 @@ describe('MeshValidator rule 8d: a square hole outside its outline', () => {
     });
 });
 
-describe('MeshValidator rule 8d: a hole off the plane of its face', () => {
+describe('MeshValidator rule 8d: a hole off the plane of its face (read when `checkHolePlanes` is set)', () => {
     it('reports a hole lifted whole, and one with a single corner lifted', () => {
         for (const lift of [[0, 1, 2, 3], [0], [2]]) {
             const { mesh, face } = plate();
             const hole = squareHole(mesh, face, 3, 3, 4);
             for (const i of lift) hole[i].position.z = 0.5;
-            expect(holeReports(mesh)).toEqual([OFF_PLANE(0)]);
+            expect(holeReports(mesh, { checkHolePlanes: true })).toEqual([OFF_PLANE(0)]);
+            // The check is the public `validate`'s: without its option, rule 8 does not read the hole's plane.
+            expect(holeReports(mesh)).toEqual([]);
         }
     });
 
@@ -131,7 +133,7 @@ describe('MeshValidator rule 8d: a hole off the plane of its face', () => {
         squareHole(mesh, face, 1, 1, 2);
         const second = squareHole(mesh, face, 6, 6, 2);
         for (const v of second) v.position.z = -0.5;
-        expect(holeReports(mesh)).toEqual([OFF_PLANE(1)]);
+        expect(holeReports(mesh, { checkHolePlanes: true })).toEqual([OFF_PLANE(1)]);
     });
 });
 
