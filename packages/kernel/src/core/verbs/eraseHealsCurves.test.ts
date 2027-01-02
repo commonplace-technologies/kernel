@@ -136,3 +136,24 @@ describe('extract heals an edge split by what it leaves out', () => {
         expect(copy.ok && cornerAt(copy.model, T)).toBe(true);
     });
 });
+
+describe('erasing a line two sheets share heals where it ended on a side', () => {
+    beforeAll(async () => {
+        await loadKernel();
+    });
+
+    it('a flat rectangle through an upright one: erasing their crossing heals both sides', async () => {
+        const m = new Model();
+        await draw.rectangle(m, { corners: [[0, 0, 0], [6, 0, 0], [6, 6, 0], [0, 6, 0]] });
+        await draw.rectangle(m, { corners: [[2, -1, -1], [2, 3, -1], [2, 3, 3], [2, -1, 3]] });
+        const q = query(m);
+        const onCrossing = (v: string) => Math.abs(q.position(v)[0] - 2) < 1e-9 && Math.abs(q.position(v)[2]) < 1e-9;
+        const crossing = q.edgeIds().filter((e) => onCrossing(q.edge(e).start) && onCrossing(q.edge(e).end));
+        expect(crossing).toHaveLength(1);
+        expect(cornerAt(m, [2, 3, 0])).toBe(true);
+        expect((await erase(m, { entityIds: crossing })).ok).toBe(true);
+        // The flat rectangle's side and the upright rectangle's side are each one edge again.
+        expect(cornerAt(m, [2, 0, 0])).toBe(false);
+        expect(cornerAt(m, [2, 3, 0])).toBe(false);
+    });
+});
