@@ -51,9 +51,9 @@ import { checkPlanarFlatness } from './PlanarFlatnessRule';
 import { scaleFor, facePlanarityBand } from '../math/ScaleRelativeTolerance';
 import { selectExactPlaneTriple } from '../math/NonDegenerateTriple';
 import { isDetachedWire, threadedSuccessor } from './VertexRing';
-import { checkRationalEdgeWeights, checkZeroLengthLines, checkZeroAreaFaces, loopSignedVolume6, validationStopped } from './DegeneracyRules';
+import { checkRationalEdgeWeights, checkZeroLengthLines, checkZeroAreaFaces, validationStopped } from './DegeneracyRules';
 import { walkLoopStrict } from './DegeneracyErrors';
-import { cornerBoxCenter, isRuledQuad, momentSignedVolume, quadSignedVolume6 } from './ShellVolume';
+import { cornerBoxCenter, faceCornerBoxCenter, fanSignedVolume, isRuledQuad, loopHalfEdges, momentSignedVolume } from './ShellVolume';
 import { meshEffectiveHoleCount } from './FaceRegion';
 import { everyHalfEdgeTwoFaced, firstOpenBoundary } from './ValidatorRuleScope';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
@@ -2701,6 +2701,12 @@ export function computeSignedVolume(mesh: HalfEdgeMesh): number {
     if (meshStoresRadialRing(mesh)) {
         const ops = radialEdgeOpsOrNull();
         if (ops && ops.closedShellFaces(mesh).size < mesh.faces.size) {
+            // Corners alone: summed over the shells' faces where they are,
+            // as on the copy (the same faces, loops and corners), without
+            // copying the model through its saved form after every line
+            // drawn on a large solid (https://github.com/commonplace-technologies/kernel/issues/1378).
+            const faces = ops.closedShellFaceList(mesh);
+            if (isPolyhedralShell(mesh, faces, loopHalfEdges(faces))) return fanSignedVolume(faces, faceCornerBoxCenter(faces));
             return computeSignedVolume(ops.closedShellsCopy(mesh));
         }
     }
@@ -2716,28 +2722,7 @@ export function computeSignedVolume(mesh: HalfEdgeMesh): number {
     // the composer's whole-shell soup, welded and healed, built afresh for
     // every check.)
     if (!isPolyhedralShell(mesh)) return momentSignedVolume(mesh);
-    // About the center of the shell's box, not the world origin: far from
-    // the origin the fan's terms are of size |p|³ and their rounding
-    // swamps a small shell's volume.
-    const o = cornerBoxCenter(mesh);
-    let v6 = 0; // accumulator for 6 × signed volume
-    for (const face of mesh.faces.values()) {
-        if (!face.outerLoop) continue;
-        if (isRuledQuad(face)) {
-            // A twisted ruled quad is a bilinear patch: its flux is the
-            // mean of the two diagonal fans, not either one.
-            v6 += quadSignedVolume6(face.outerLoop, o);
-            continue;
-        }
-        v6 += loopSignedVolume6(face.outerLoop, o);
-        for (const inner of face.innerLoops) {
-            // Inner loops walk CW relative to the face normal (ADR-006);
-            // their fan contribution naturally subtracts because the
-            // cross product is negated by the winding flip.
-            v6 += loopSignedVolume6(inner, o);
-        }
-    }
-    return v6 / 6;
+    return fanSignedVolume(mesh.faces.values(), cornerBoxCenter(mesh));
 }
 
 /** Every edge straight and every face planar, a (flat or twisted)
@@ -2745,9 +2730,9 @@ export function computeSignedVolume(mesh: HalfEdgeMesh): number {
  * shell. A ruled face that is neither a quad nor flat (a twisted wall a
  * cutter left more corners or a hole on) is a patch its corners do not
  * span; the shell is measured on its faces' moments. */
-function isPolyhedralShell(mesh: HalfEdgeMesh): boolean {
-    for (const he of mesh.halfEdges.values()) if (he.curve.type !== 'line') return false;
-    for (const face of mesh.faces.values()) {
+function isPolyhedralShell(mesh: HalfEdgeMesh, faces: Iterable<Face> = mesh.faces.values(), halfEdges: Iterable<HalfEdge> = mesh.halfEdges.values()): boolean {
+    for (const he of halfEdges) if (he.curve.type !== 'line') return false;
+    for (const face of faces) {
         const k = face.surface.kind;
         if (k === 'planar') continue;
         if (k !== 'ruled') return false;

@@ -895,13 +895,18 @@ function reverse2(n: Nurbs): Nurbs {
     return reverseNurbs(n);
 }
 
-/** Twice the area a loop's trims enclose in (u, v), counterclockwise positive. */
-function signedArea(trims: readonly TrimOut[]): number {
+/**
+ * Twice the area a loop's trims enclose in (u, v), counterclockwise positive. The run from one trim's end to the
+ * next one's start counts too: across a side of the surface that is one point (a pole) no trim is written there
+ * yet, and the loop still turns along it.
+ * @internal
+ */
+export function signedArea(trims: readonly { curve: Nurbs }[]): number {
     let a = 0;
+    let prev = point2(trims[trims.length - 1].curve, 1);
     for (const t of trims) {
         const n = Math.max(16, 4 * t.curve.controls.length);
-        let prev = point2(t.curve, 0);
-        for (let k = 1; k <= n; k++) {
+        for (let k = 0; k <= n; k++) {
             const q = point2(t.curve, k / n);
             a += prev[0] * q[1] - q[0] * prev[1];
             prev = q;

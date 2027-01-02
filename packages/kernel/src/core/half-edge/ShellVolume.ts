@@ -6,6 +6,7 @@
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { walkLoopStrict } from './DegeneracyErrors';
+import { loopSignedVolume6 } from './DegeneracyRules';
 import { computeFaceMoments } from './FaceArea';
 import { M_AREA, M_Q } from './SurfaceMoments';
 
@@ -79,4 +80,64 @@ export function cornerBoxCenter(mesh: HalfEdgeMesh): Vector3 {
         if (p.z < lz) lz = p.z; if (p.z > hz) hz = p.z;
     }
     return lx <= hx ? new Vector3((lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2) : new Vector3();
+}
+
+/** The half-edges of every loop of `faces`, in loop order.
+ * @internal
+ */
+export function* loopHalfEdges(faces: Iterable<Face>): Generator<HalfEdge> {
+    for (const face of faces) {
+        for (const loop of [face.outerLoop, ...face.innerLoops]) {
+            if (!loop) continue;
+            let h: HalfEdge | null = loop;
+            let steps = 0;
+            do {
+                yield h;
+                h = h.next;
+            } while (h && h !== loop && ++steps <= LOOP_WALK_BOUND);
+        }
+    }
+}
+
+/** The most steps {@link loopHalfEdges} walks a loop that does not close. */
+const LOOP_WALK_BOUND = 1 << 20;
+
+/** {@link cornerBoxCenter} of a mesh holding `faces` alone: the center
+ * of the box around the corners of their loops.
+ * @internal
+ */
+export function faceCornerBoxCenter(faces: Iterable<Face>): Vector3 {
+    let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity;
+    for (const h of loopHalfEdges(faces)) {
+        const p = h.vertex.position;
+        if (p.x < lx) lx = p.x; if (p.x > hx) hx = p.x;
+        if (p.y < ly) ly = p.y; if (p.y > hy) hy = p.y;
+        if (p.z < lz) lz = p.z; if (p.z > hz) hz = p.z;
+    }
+    return lx <= hx ? new Vector3((lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2) : new Vector3();
+}
+
+/**
+ * The signed volume the corner fans of `faces` enclose, summed about `o`
+ * (`computeSignedVolume`, `MeshValidator.ts`): about the center of the
+ * shell's box, not the world origin, since far from the origin the fan's
+ * terms are of size |p|³ and their rounding swamps a small shell's volume.
+ * @internal
+ */
+export function fanSignedVolume(faces: Iterable<Face>, o: Vector3): number {
+    let v6 = 0; // accumulator for 6 × signed volume
+    for (const face of faces) {
+        if (!face.outerLoop) continue;
+        if (isRuledQuad(face)) {
+            // A twisted ruled quad is a bilinear patch: its flux is the
+            // mean of the two diagonal fans, not either one.
+            v6 += quadSignedVolume6(face.outerLoop, o);
+            continue;
+        }
+        v6 += loopSignedVolume6(face.outerLoop, o);
+        // Inner loops walk CW relative to the face normal (ADR-006): their
+        // fan subtracts, the cross product negated by the winding flip.
+        for (const inner of face.innerLoops) v6 += loopSignedVolume6(inner, o);
+    }
+    return v6 / 6;
 }

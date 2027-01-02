@@ -49,7 +49,7 @@ import {
 import type { ImportNurbsSurface, ImportShell, ImportShellArc, ImportShellRevolution, Vec3 } from '../ImportIR';
 import { bool, listOf, refId, type StepEntity, type StepValue } from '../../StepFile';
 import { assembleShell, type ShellEdgeCurve, type ShellFaceInput, type ShellTrim } from './brepShell';
-import { poleSides } from './brepShellTrims';
+import { edgeAlongVSide, poleSides } from './brepShellTrims';
 import type { TrimChain } from './rhino3dmTrims';
 import { pointsDiagonal, StepUnsupported, vec, type StepGeometry } from './stepGeometry';
 import { facetShell } from './shellFacets';
@@ -1328,9 +1328,9 @@ export class StepBrep {
         const thinU = all(cv, (j) => all(cu, (i) => dist(ctl(0, j), ctl(i, j)) <= near)), thinV = all(cu, (i) => all(cv, (j) => dist(ctl(i, 0), ctl(i, j)) <= near));
         const closedU = !thinU && all(cv, (j) => dist(ctl(0, j), ctl(cu - 1, j)) <= near);
         const closedV = !thinV && all(cu, (i) => dist(ctl(i, 0), ctl(i, cv - 1)) <= near);
-        // A side that is one point: on a v-side (j fixed) the kernel holds it as a pole, its row one point exactly.
+        // A side that is one point (unless an edge runs along it): on a v-side (j fixed) the kernel holds it as a pole, its row one point exactly.
         if (!thinV && [0, cu - 1].some((i) => all(cv, (j) => dist(ctl(i, j), ctl(i, 0)) <= near))) throw new StepUnsupported(type, sentences(say('step-why.pole-u-side')));
-        const poleV: boolean[] = [0, cv - 1].map((j) => !thinU && all(cu, (i) => dist(ctl(i, j), ctl(0, j)) <= near));
+        const poleV: boolean[] = [0, cv - 1].map((j) => !thinU && all(cu, (i) => dist(ctl(i, j), ctl(0, j)) <= near) && !edgeAlongVSide(nurbs, j, face.loops, this.edges, this.vertices, near, this.poleTol()));
         [0, cv - 1].forEach((j, k) => { if (poleV[k]) for (let i = 1; i < cu; i++) nurbs.controls[i * cv + j] = ctl(0, j); });
         const at = (u: number, v: number) => nurbsSurfacePoint(nurbs, u, v);
         if (face.whole) {

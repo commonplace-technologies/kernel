@@ -1389,10 +1389,10 @@ function isUpperDirection(o: Pt, t: Pt): boolean {
  * edges — out-and-back slit traversals cancel in parity). `p` must not lie
  * ON the polyline; callers guarantee this via arrangement invariants
  * (vertex-disjoint cycles, no vertex on a fragment interior) or via
- * `interiorPoint`'s on-boundary rejection. Exact: coordinate comparisons +
- * orient2d only.
+ * `interiorPoint`'s on-boundary rejection. Exact: comparisons + orient2d.
+ * @internal
  */
-function parityInside(p: Pt, poly: readonly Pt[]): boolean {
+export function parityInside(p: Pt, poly: readonly Pt[]): boolean {
     let inside = false;
     const n = poly.length;
     for (let i = 0; i < n; i++) {
