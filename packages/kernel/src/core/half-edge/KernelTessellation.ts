@@ -33,6 +33,7 @@
  * holds the two equal.
  * @internal
  */
+import { isClosedBandSeam } from './ClosedBandSeamEdge';
 import { WorkTooLarge, withWorkBudget } from '../WorkBudget';
 import { faceWorkBudget } from './faceWorkBudget';
 import { FaceLoopCorruption } from './DegeneracyErrors';

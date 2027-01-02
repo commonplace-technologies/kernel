@@ -15,7 +15,7 @@ import type { StepEntity } from '@commonplace-technologies/kernel/internal';
 import { apply, applyDir, det3, IfcUnsupported, mul, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import { boxFaces, extrusionShell, outward, similarityScale } from './ifcSolids';
 import type { PathPiece3 } from './ifcSweptDisk';
-import { maxOf, pushAll } from '@commonplace-technologies/kernel/step-support';
+import { maxOf, pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * A meridian turned a whole turn about the axis `from` → `to`: an open

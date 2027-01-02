@@ -19,7 +19,7 @@ import { drawPoints } from '@commonplace-technologies/kernel/internal';
 import { halves } from './ifcSweptDiskBuild';
 import type { V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
-import { pushAll } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * What {@link buildCurveSets} made: one mesh of wires and point marks (null

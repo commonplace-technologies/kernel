@@ -9,7 +9,7 @@ import type { Developable } from './paperSurface';
 import { components, developChart, slitAlong, slitClear, wrapSlit } from './paperDevelop';
 import { topology, type MeshTopology, type TriMesh } from './paperMesh';
 import { dot, sub, type V3 } from '../stlMath';
-import { pushAll } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface Slit { top: MeshTopology; of: Int32Array; slits: number; /** Each triangle's triangle in the input `top`. */ parent: Int32Array }

@@ -25,7 +25,7 @@ import { normalAt, projectTo, type Developable } from './paperSurface';
 import { developChart } from './paperDevelop';
 import { topology, vtx, type MeshTopology, type TriMesh } from './paperMesh';
 import type { V3 } from '../stlMath';
-import { pushAll } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface Crossed {

@@ -23,7 +23,7 @@ import type { PaperPiece } from './paperParts';
 import { largestOver, NearestTree, type LargestOptions, shadowOn, shadowStretch, surfaceCellBound } from './paperMeasure';
 import { distanceTo, type Developable } from './paperSurface';
 import type { V3 } from '../stlMath';
-import { pushAll } from '@commonplace-technologies/kernel/step-support';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * How far one piece stands from the mesh: `fromMesh`, the largest distance
