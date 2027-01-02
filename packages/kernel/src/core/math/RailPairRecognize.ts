@@ -40,11 +40,15 @@ import { Matrix3, Vector3 } from './linear';
 import { railDerivative, type RailCurveValue, type RailPairValue } from './RailPairEval';
 import { railPoint } from './RailPairScale';
 import { RESOLUTION_REL, TINY } from './tolerances/basis';
+import { coordinateFloor, magnitudeFor } from './ScaleRelativeTolerance';
+
+/** Two rows of ruling ends taken about the first (exact: nearby coordinates subtract exactly), the pair's size, and the least band its coordinates' rounding allows. */
+interface Rows { a: readonly Vector3[]; b: readonly Vector3[]; size: number; floor: number }
 
 /** More parameters than the degree of the identities checked (see the header). */
 const IDENTITY_SAMPLES = 17;
 
-function samples(rails: RailPairValue): { a: readonly Vector3[]; b: readonly Vector3[]; size: number } {
+function samples(rails: RailPairValue): Rows {
     const a: Vector3[] = [];
     const b: Vector3[] = [];
     for (let i = 0; i < IDENTITY_SAMPLES; i++) {
@@ -55,11 +59,20 @@ function samples(rails: RailPairValue): { a: readonly Vector3[]; b: readonly Vec
     return rows(a, b);
 }
 
-/** Two rows of ruling ends, paired by index, and the size of the pair they span. */
-function rows(a: readonly Vector3[], b: readonly Vector3[]): { a: readonly Vector3[]; b: readonly Vector3[]; size: number } {
+/**
+ * Two rows of ruling ends, paired by index, taken about `a[0]`, and the
+ * size of the pair they span. Far from the origin (a survey site) the
+ * points carry their coordinates' rounding, which can pass the kernel's
+ * resolution of the pair's size: `floor` is that rounding, and no band
+ * below is narrower.
+ */
+function rows(a: readonly Vector3[], b: readonly Vector3[]): Rows {
+    const o = a[0];
+    const floor = coordinateFloor(magnitudeFor([...a, ...b]));
+    const ca = a.map((p) => new Vector3().subVectors(p, o)), cb = b.map((p) => new Vector3().subVectors(p, o));
     let size = 0;
-    for (const p of [...a, ...b]) size = Math.max(size, p.distanceTo(a[0]));
-    return { a, b, size };
+    for (const p of [...ca, ...cb]) size = Math.max(size, p.length());
+    return { a: ca, b: cb, size, floor };
 }
 
 /**
@@ -89,7 +102,7 @@ export function railRowsArePlane(a: readonly Vector3[], b: readonly Vector3[]): 
     return a.length === b.length && a.length > 1 && planeRows(rows(a, b));
 }
 
-function planeRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }): boolean {
+function planeRows({ a, b, size, floor }: Rows): boolean {
     if (!(size > TINY)) return false;
     // Newell's normal of the outline A then B backwards: well conditioned
     // for any flat outline, whatever its first corners are.
@@ -107,7 +120,7 @@ function planeRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[
     if (!(len > TINY)) return false;
     n.divideScalar(len);
     c.divideScalar(loop.length);
-    const band = RESOLUTION_REL * size;
+    const band = Math.max(RESOLUTION_REL * size, floor);
     return loop.every((p) => Math.abs(n.dot(new Vector3().subVectors(p, c))) <= band);
 }
 
@@ -136,10 +149,10 @@ export function railRowsAreCylinder(a: readonly Vector3[], b: readonly Vector3[]
     return a.length === b.length && a.length > 1 && cylinderRows(rows(a, b), rel);
 }
 
-function cylinderRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }, rel = RESOLUTION_REL): boolean {
+function cylinderRows({ a, b, size, floor }: Rows, rel = RESOLUTION_REL): boolean {
     if (!(size > TINY)) return false;
     const rulings = a.map((p, i) => new Vector3().subVectors(b[i], p));
-    const band = rel * size;
+    const band = Math.max(rel * size, floor);
     const longest = rulings.reduce((best, r) => (r.length() > best.length() ? r : best));
     if (longest.length() <= band) return false;
     const d = longest.clone().normalize();
@@ -165,9 +178,9 @@ export function railRowsAreCone(a: readonly Vector3[], b: readonly Vector3[]): b
     return a.length === b.length && a.length > 1 && coneRows(rows(a, b));
 }
 
-function coneRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }): boolean {
+function coneRows({ a, b, size, floor }: Rows): boolean {
     if (!(size > TINY)) return false;
-    const band = RESOLUTION_REL * size;
+    const band = Math.max(RESOLUTION_REL * size, floor);
     const lines = a.map((p, i) => ({ p, d: new Vector3().subVectors(b[i], p) }));
     if (lines.some((l) => l.d.length() <= band)) return false;
     for (const l of lines) l.d.normalize();
@@ -211,9 +224,9 @@ function exactTangent(c: RailCurveValue): boolean {
  */
 export function railPairIsTorsal(rails: RailPairValue): boolean {
     if (!exactTangent(rails.railA) || !exactTangent(rails.railB)) return false;
-    const { size } = samples(rails);
+    const { size, floor } = samples(rails);
     if (!(size > TINY)) return false;
-    const band = RESOLUTION_REL * size;
+    const band = Math.max(RESOLUTION_REL * size, floor);
     const n0 = new Vector3();
     const n1 = new Vector3();
     for (let i = 0; i < TORSAL_SAMPLES; i++) {
@@ -228,8 +241,8 @@ export function railPairIsTorsal(rails: RailPairValue): boolean {
         if (!(la > 0) || !(lb > 0)) return false;
         n0.crossVectors(a1, w);
         n1.crossVectors(b1, w);
-        // The torsal identity, as a volume sine (scale and speed free).
-        if (Math.abs(a1.dot(n1)) / (la * lb * lw) > RESOLUTION_REL) return false;
+        // The torsal identity, as a volume sine (scale and speed free); the ruling turns by its ends' rounding over its length.
+        if (Math.abs(a1.dot(n1)) / (la * lb * lw) > Math.max(RESOLUTION_REL, floor / lw)) return false;
         // A tangent plane at both ends of the ruling, the same way round.
         if (!(n0.length() > RESOLUTION_REL * la * lw) || !(n1.length() > RESOLUTION_REL * lb * lw)) return false;
         if (!(n0.dot(n1) > 0)) return false;

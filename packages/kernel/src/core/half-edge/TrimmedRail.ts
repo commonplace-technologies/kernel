@@ -48,7 +48,7 @@ import type { UvPoint, UvTriangle } from '../math/RuledStripTrim';
 import { triangulateTrimmedByCellOrNull, triangulateTrimmedByColumnFacing } from '../math/RuledStripColumnTrim';
 import { planRuledGrid, planRuledRows } from '../math/RuledTwistGrid';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { RESIDUAL_REL, scaleFor } from '../math/ScaleRelativeTolerance';
+import { RESIDUAL_REL, coordinateFloor, magnitudeFor, scaleFor } from '../math/ScaleRelativeTolerance';
 import type { TrimmedRailImpl } from './TrimmedRailCore';
 import type { RegionMeasure } from './TrimmedPatchCore';
 import { addMomentVectors, newMoments, richardsonMoments, type SurfaceMoments } from './SurfaceMoments';
@@ -625,7 +625,7 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
             continue;
         }
         if (!face.outerLoop) continue; // rule 2
-        const onTol = TRIMMED_RAIL_ON_SURFACE_REL * scale;
+        const onTol = Math.max(TRIMMED_RAIL_ON_SURFACE_REL * scale, coordinateFloor(magnitudeFor([0, 0.5, 1].flatMap((u) => [railPoint(rails.railA, u), railPoint(rails.railB, u)])))); // never under its coordinates' rounding (a survey site)
         const sagTol = TRIMMED_RAIL_EDGE_SAG_REL * scale;
         const loops = loopsOf(mesh, face);
         const rings: UvPoint[][] = [], cusps: Array<(i: number, j: number) => boolean> = [];
