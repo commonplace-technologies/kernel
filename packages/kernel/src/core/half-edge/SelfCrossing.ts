@@ -76,6 +76,7 @@ import { nearestPointOnEllipse } from '../math/EllipseMath';
 import { pointOnFreeformEdgeInterior } from './CurvedEdgeOps';
 import { selfUnionShell } from './SelfUnion';
 import { cutRulingCrossings } from './RulingCrossingSplit';
+import { traceSlack } from './TraceSlack';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -338,10 +339,13 @@ function crossingOf(
         // Inside samples only: a trace clipped where a face's corner closes
         // may stop a little past it (two pieces of a self-union sharing the
         // edge into a corner where four meet ended 5e-3 past it).
+        // A sample off both boundaries by less than the trace's own rounding (`TraceSlack.ts`) is on them.
         let off: Vector3 | null = null;
         for (let i = 1; i < CURVE_SAMPLES - 1 && !off; i++) {
-            const p = fc.point(i / (CURVE_SAMPLES - 1));
-            if (!onBoth(p)) off = p;
+            const s = i / (CURVE_SAMPLES - 1), p = fc.point(s);
+            if (onBoth(p)) continue;
+            const wide = tol + traceSlack(mesh, a, b, fc, s);
+            if (!(onA(p, wide) && onB(p, wide))) off = p;
         }
         if (!off) continue;
         at ??= fc.point(0.5);

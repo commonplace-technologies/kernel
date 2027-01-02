@@ -30,6 +30,7 @@ import { writeEntry as entry } from '@commonplace-technologies/kernel/internal';
 import { say, sentences } from '@commonplace-technologies/kernel/internal';
 import { STEP_EXPORT_TOLERANCE_REL, STEP_EXPORT_TOLERANCE_FLOOR } from '@commonplace-technologies/kernel/internal';
 import { loadRhino3dm } from './rhino3dmLoad';
+import { flipSlivers } from './sliverFlips';
 
 /** @internal */
 export interface ThreeDmWriteOptions {
@@ -292,8 +293,11 @@ function earDiagonals(pts: readonly Vector3[], n: Vector3): [number, number][] {
 function rhinoMesh(rh: any, mesh: HalfEdgeMesh, faces: readonly Face[], world: Matrix4): any {
     const ids = new Set(faces.map((f) => f.id));
     const report = { gridFaceIds: new Set<string>() } as MeshGLGridReport;
-    const soup = halfEdgeToMeshGL(mesh, 0, ids, undefined, report);
+    const soup = halfEdgeToMeshGL(mesh, 0, ids, new Map(faces.map((f, i) => [f.id, i])), report);
     const pos = report.positions ?? Array.from(soup.vertProperties);
+    // No slivers: two of neighboring faces can lie back to back, and a reader leaves both out.
+    const t = Array.from(soup.triVerts);
+    flipSlivers(t, pos, soup.faceID!);
     const out = new rh.Mesh();
     const q = new Vector3();
     // One vertex where the triangles of two faces meet at one point, so a closed mesh is written closed.
@@ -312,7 +316,6 @@ function rhinoMesh(rh: any, mesh: HalfEdgeMesh, faces: readonly Face[], world: M
     }
     // A placement that mirrors turns each triangle inside out: its corners are written the other way round.
     const mirrors = world.determinant() < 0;
-    const t = soup.triVerts;
     for (let i = 0; i < t.length; i += 3) {
         const a = at[t[i]], b = at[t[i + 1]], c = at[t[i + 2]];
         if (a === b || b === c || c === a) continue;
@@ -723,6 +726,15 @@ class BrepBuilder {
                 curve = fitCurve(at, uvTol).nurbs;
                 curve.controls[0] = new Vector3(pts[0][0], pts[0][1], 0);
                 curve.controls[curve.controls.length - 1] = new Vector3(pts[n][0], pts[n][1], 0);
+                // A fit through points at the domain's side can overshoot it (an edge that strays from its face
+                // near a corner: its points are found on the side). A trim must lie in the domain: its control
+                // points put back in it (across an open direction) keep it there, the curve moved by no more
+                // than they are.
+                const { u0, u1, v0, v1 } = surf.dom;
+                for (const c of curve.controls) {
+                    if (!surf.closedU) c.x = Math.min(u1, Math.max(u0, c.x));
+                    if (!surf.closedV) c.y = Math.min(v1, Math.max(v0, c.y));
+                }
             }
             // How far the edge lies from the surface along this trim.
             let gap = 0, tolU = 0, tolV = 0;
