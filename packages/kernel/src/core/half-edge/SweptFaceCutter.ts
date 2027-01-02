@@ -32,7 +32,7 @@ const NEWELL_TERM_ROUNDINGS = 4;
 
 /**
  * The unit Newell normal of a closed polygon (zero for a degenerate one),
- * with every component no larger than the rounding its own sum can carry
+ * taken about its first point, with every component no larger than the rounding its own sum can carry
  * set to zero.
  *
  * Each term of a component is a product of two coordinate sums, so the
@@ -48,15 +48,22 @@ const NEWELL_TERM_ROUNDINGS = 4;
 export function sweepDirection(points: readonly Vector3[]): Vector3 {
     const n = new Vector3();
     const size = new Vector3();
+    if (points.length === 0) return n;
+    // About the first point: far from the origin its coordinates' own size
+    // would swamp the sums, and the test below would zero a real component
+    // (a curved wall at a survey site pushed square to the wrong axis).
+    const o = points[0];
     for (let i = 0; i < points.length; i++) {
         const a = points[i];
         const b = points[(i + 1) % points.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-        size.x += (Math.abs(a.y) + Math.abs(b.y)) * (Math.abs(a.z) + Math.abs(b.z));
-        size.y += (Math.abs(a.z) + Math.abs(b.z)) * (Math.abs(a.x) + Math.abs(b.x));
-        size.z += (Math.abs(a.x) + Math.abs(b.x)) * (Math.abs(a.y) + Math.abs(b.y));
+        const ax = a.x - o.x, ay = a.y - o.y, az = a.z - o.z;
+        const bx = b.x - o.x, by = b.y - o.y, bz = b.z - o.z;
+        n.x += (ay - by) * (az + bz);
+        n.y += (az - bz) * (ax + bx);
+        n.z += (ax - bx) * (ay + by);
+        size.x += (Math.abs(ay) + Math.abs(by)) * (Math.abs(az) + Math.abs(bz));
+        size.y += (Math.abs(az) + Math.abs(bz)) * (Math.abs(ax) + Math.abs(bx));
+        size.z += (Math.abs(ax) + Math.abs(bx)) * (Math.abs(ay) + Math.abs(by));
     }
     const rounding = (points.length + NEWELL_TERM_ROUNDINGS) * FLOAT64_EPSILON;
     if (Math.abs(n.x) <= rounding * size.x) n.x = 0;

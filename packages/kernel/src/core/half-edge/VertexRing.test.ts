@@ -114,9 +114,10 @@ describe('ADR-109 — validator rule 25 (the ring is a ring, and the face loops 
                 expect(errors).toHaveLength(2);
                 expect(errors[0]).toContain('Vertex ring: 2 half-edge(s)');
                 // Each has no successor, and each one's old successor is
-                // the successor of none.
+                // the successor of none. One of the two is the other's
+                // old successor, so three half-edges in all.
                 expect(errors[1]).toMatch(RULE_25_RING);
-                expect(errors[1]).toContain('Vertex ring: 4 half-edge(s)');
+                expect(errors[1]).toContain('Vertex ring: 3 half-edge(s)');
                 expect(validateMesh(m, undefined, { checkRotationRing: false })).toEqual([]);
             });
 
@@ -231,13 +232,13 @@ describe('ADR-109 phase 1 — save format (decision, 2026-10-04)', () => {
                 }
                 expect(JSON.stringify(loaded.toJSON())).toBe(text);
                 // Rule 25 sees exactly the two synthetic entries, and the
-                // ring they break (four half-edges: the two, and the two
-                // they no longer lead to).
+                // ring they break (three half-edges: the two, and those
+                // they no longer lead to, each counted once).
                 const errors = validateMesh(loaded, undefined, { checkRotationRing: true });
                 expect(errors).toHaveLength(2);
                 expect(errors[0]).toContain('Vertex ring: 2 half-edge(s)');
                 expect(errors[1]).toMatch(RULE_25_RING);
-                expect(errors[1]).toContain('Vertex ring: 4 half-edge(s)');
+                expect(errors[1]).toContain('Vertex ring: 3 half-edge(s)');
             });
         });
     }

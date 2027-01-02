@@ -90,7 +90,7 @@ export function tryArrangementErase(
     );
     if (!result) return null; // a curved structure the mesh cannot carry → legacy
 
-    return classifyEraseDiff(result.diff, fragIds.size);
+    return classifyEraseDiff(result.diff, fragIds.size, ctx.facelessCells, result.plan.voidAfter);
 }
 
 /**
