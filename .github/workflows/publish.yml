@@ -133,8 +133,11 @@ jobs:
         with:
           name: packages
           path: packed
-      # The STEP, IFC, FOLD, STL, DXF, civil and MCP packages name the kernel at its exact version, so the kernel goes first;
-      # the MCP package names the STEP package too, so it goes last.
+      # npm does not check at publish time that the versions a package names
+      # exist, so the order is free. Packages not yet on npm go first: their
+      # first version is published with NPM_TOKEN, not trusted publishing, and
+      # if npm refuses the token the run stops before any existing package
+      # goes out. A new run finishes the rest.
       # The tarball path starts with ./ : npm reads `dir/file.tgz` as a GitHub `user/repo`.
       - name: Publish
         env:
@@ -149,7 +152,7 @@ jobs:
             *-*) DIST_TAG=next ;;
             *) DIST_TAG=latest ;;
           esac
-          for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-obj kernel-civil kernel-cityjson kernel-mcp; do
+          for name in kernel-3dm kernel-3mf kernel-gltf kernel-obj kernel-cityjson kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-civil kernel-mcp; do
             if npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1; then
               echo "@commonplace-technologies/$name@$VERSION is already on npm: skipped"
               continue
@@ -165,7 +168,7 @@ jobs:
     needs: [build, publish]
     if: ${{ !inputs.stage }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -176,10 +179,13 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-obj kernel-civil kernel-cityjson kernel-mcp; do
-            for try in $(seq 1 30); do
-              npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1 && break
-              [ "$try" = 30 ] && { echo "::error::@commonplace-technologies/$name@$VERSION is not on npm after 10 minutes"; exit 1; }
-              sleep 20
+            # The version can be listed minutes before its tarball is served
+            # (0.2.2 and 0.2.3-pre.0: about a quarter of an hour), so wait for both.
+            for try in $(seq 1 45); do
+              tarball=$(npm view "@commonplace-technologies/$name@$VERSION" dist.tarball 2>/dev/null)
+              [ -n "$tarball" ] && curl -fsI "$tarball" >/dev/null && break
+              [ "$try" = 45 ] && { echo "::error::@commonplace-technologies/$name@$VERSION is not served by npm after 30 minutes"; exit 1; }
+              sleep 40
             done
           done
       - run: node scripts/kernel/clean-install.mjs --published "$VERSION"
