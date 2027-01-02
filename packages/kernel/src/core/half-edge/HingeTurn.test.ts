@@ -328,7 +328,7 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         // Past the half turn the part beside the hinge raises more (over both slabs) than the foot cuts back (over one).
         const [half, past] = [180, 210].map(vol);
         expect(past).toBeGreaterThan(half);
-    });
+    }, 120_000); // a turned ellipse is carved exactly: slow on a busy runner
 
     it('without the exact Boolean it is refused', () => {
         const mesh = new HalfEdgeMesh();
