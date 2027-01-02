@@ -30,8 +30,10 @@ describe('ZERO_LENGTH_REL: a length is zero relative to its points', () => {
         const mesh = new HalfEdgeMesh();
         const { vertex } = mesh.makeCircleEdge(center, 1e-7 * k, new Vector3(0, 0, 1));
         expect(vertex.position.distanceTo(center) / (1e-7 * k)).toBeCloseTo(1, 3);
-        // Within resolution of its center, the circle is refused.
-        expect(() => new HalfEdgeMesh().makeCircleEdge(center, 1e-10 * k, new Vector3(0, 0, 1))).toThrow(/radius/);
+        // Within the rounding of its center, the circle is refused; past it,
+        // however small beside the center's distance from the origin, drawn.
+        expect(() => new HalfEdgeMesh().makeCircleEdge(center, 1e-16 * k, new Vector3(0, 0, 1))).toThrow(/radius/);
+        expect(() => new HalfEdgeMesh().makeCircleEdge(center, 1e-10 * k, new Vector3(0, 0, 1))).not.toThrow();
     });
 
     it.each([1e-3, 1, 1e3])('a loop at %s× the size is sampled unless its perimeter is within resolution', (k) => {
