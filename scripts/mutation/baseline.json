@@ -3,7 +3,7 @@
   "packages/kernel/src/core/math/ExactPredicates.ts": 0.7,
   "packages/kernel/src/core/half-edge/FacesMeet.ts": 0.55,
   "packages/kernel/src/core/math/ArcMath.ts": 0.625,
-  "packages/kernel/src/core/half-edge/StoredGeometryCheck.ts": 0.625,
+  "packages/kernel/src/core/half-edge/StoredGeometryCheck.ts": 0.9,
   "packages/kernel/src/core/kernelOperands.ts": 0.7,
   "packages/kernel-dxf/src/dxfRead.ts": 0.775,
   "packages/kernel-stl/src/stlRead.ts": 0.5
