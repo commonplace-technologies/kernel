@@ -9,6 +9,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { collectVertexRing } from './VertexRing';
 import { resortFan } from './VertexFanSort';
 import { retargetEnd } from './LinkSplice';
+import { joinScale } from './TouchBand';
 
 /**
  * The wires of the carried parts that ran from a vertex of a shell, joined
@@ -31,7 +32,7 @@ export function rejoinWireEnds(mesh: HalfEdgeMesh, renamed: ReadonlyMap<string, 
         const shell = mesh.vertices.get(id), copy = mesh.vertices.get(copyId);
         if (!shell || !copy || !shell.halfEdge || !copy.halfEdge) continue;
         const a = shell.position, b = copy.position;
-        if (a.distanceTo(b) > TOLERANCES.booleanTessellationChord * Math.max(1, a.length(), b.length())) continue;
+        if (a.distanceTo(b) > TOLERANCES.booleanTessellationChord * joinScale(0, a, b)) continue; // the same anywhere in space (ADR-309)
         const wires: HalfEdge[] = [];
         for (const h of mesh.halfEdges.values()) if (h.twin?.vertex === copy) wires.push(h);
         if (wires.length === 0 || wires.some((h) => h.face || h.twin!.face)) continue;

@@ -624,8 +624,10 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const shellsBefore = distance > 0 ? closedShellVolumes(mesh) : [];
             // A face that bounds no solid (a profile left after its revolve
             // is undone or refused) is laid out as a slab either way: a push
-            // gains at most the slab, |distance| times the face's area.
-            const slab = findSolidShells(mesh).solids.some((s) => s.has(face.id)) ? 0 : Math.abs(distance) * computeFaceSurfaceArea(mesh, face);
+            // gains at most the slab: |distance| times the larger of the face's areas before and
+            // after (a curved face thickened along its normals grows on its convex side, linearly).
+            const free = !findSolidShells(mesh).solids.some((s) => s.has(face.id));
+            const areaBefore = free ? computeFaceSurfaceArea(mesh, face) : 0;
             doc.operandsCross = doc.crossing.has(mesh);
             const judged = step.op === 'push' ? 'push' : step.mode === 'move' || step.mode === 'wall' ? step.mode : null;
             const pushed = doc.judge && judged && !doc.operandsCross ? pushBefore(mesh, face, distance, doc.frameSeed++, judged) : null;
@@ -642,6 +644,9 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
                 const joined = distance > 0 && closedShellVolumes(mesh).length < shellsBefore.length;
                 const floor = joined ? Math.max(...shellsBefore) : before;
                 if (distance > 0 && after < floor - tol) return [`pull lost volume: ${floor} -> ${after}${joined ? ' (joined a solid beside it)' : ''}`];
+                const moved = free && result.ok ? ((result.value as { ids?: string[] } | undefined)?.ids ?? []).map((id) => mesh.faces.get(id)) : [];
+                const areaAfter = moved.reduce((a, f) => Math.max(a, f ? computeFaceSurfaceArea(mesh, f) : 0), 0);
+                const slab = free ? Math.abs(distance) * Math.max(areaBefore, areaAfter) : 0;
                 if (distance < 0 && after > before + slab + VOLUME_REL * Math.max(doc.scale ** 3, before + slab)) {
                     return [slab ? `push of a free face gained more than its slab: ${before} + ${slab} -> ${after}` : `push gained volume: ${before} -> ${after}`];
                 }

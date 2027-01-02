@@ -61,8 +61,9 @@ function boxOfSoup(s: Soup): { lo: P3; hi: P3 } | null {
 
 const diagonalOf = (b: { lo: P3; hi: P3 }) => len(sub(b.hi, b.lo));
 
-function volumeBreak(what: string, want: number, got: number, rel = SIZE_REL): string[] {
-    const tol = rel * Math.max(1, Math.abs(want), Math.abs(got));
+function volumeBreak(what: string, want: number, got: number, rel = SIZE_REL, scale = 0): string[] {
+    // `scale`: the largest of the numbers `want` was summed from, whose rounding a difference keeps.
+    const tol = rel * Math.max(1, Math.abs(want), Math.abs(got), scale);
     return Math.abs(got - want) > tol ? [`${what}: volume ${got}, its numbers give ${want}`] : [];
 }
 
@@ -164,10 +165,14 @@ function mirrorBoxBreaks(before: MirrorBefore, after: { lo: P3; hi: P3 }): strin
  */
 export interface PushBefore {
     a: Soup;
+    /** The other solids of the mesh, where the step cuts only the face's own (a push in or a move): a point in them stays. */
+    others: Soup | null;
     prism: Soup;
     va: number;
     /** The volume the step's numbers give when the prism meets nothing but the face and the mesh holds one solid, else `null`. */
     want: number | null;
+    /** The larger of the two volumes `want` is summed from. */
+    scale: number;
     /** The prism meets nothing but the face. */
     clear: boolean;
     distance: number;
@@ -269,9 +274,16 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
         return true;
     })();
     // Solids that overlap one another count their shared part twice in `va`: the volume is judged only for one solid.
-    const solids = findSolidShells(mesh).solids.length;
+    const shells = findSolidShells(mesh).solids, solids = shells.length;
     const alone = sheet ? solids <= 1 : solids === 1;
-    return { a, prism, va, want: clear && alone ? va + (sheet ? 1 : Math.sign(distance)) * swept : null, clear, distance, seed, what };
+    // A push in (or a move) cuts only the face's own solid: another solid, even one lying on it, is left as it stands.
+    const own = !sheet && distance < 0 && solids > 1 ? shells.find((shell) => shell.has(face.id)) : undefined;
+    const rest = own ? new Set(shells.filter((shell) => shell !== own).flatMap((shell) => [...shell])) : null;
+    return {
+        a: own ? faceSoup(mesh, own) : a, others: rest ? faceSoup(mesh, rest) : null, prism, va,
+        // A push in that reaches the back within the tolerance lands on it and takes the solid away: never less than nothing.
+        want: clear && alone ? Math.max(0, va + (sheet ? 1 : Math.sign(distance)) * swept) : null, scale: Math.max(va, swept), clear, distance, seed, what,
+    };
 }
 
 /**
@@ -284,7 +296,7 @@ export function pushBreaks(before: PushBefore, mesh: HalfEdgeMesh): string[] {
     const r = closedSoup(mesh);
     const kind = before.what === 'wall' || before.distance > 0 ? 'unite' : 'subtract';
     const name = before.what === 'push' ? (before.distance > 0 ? 'pull' : 'push') : before.what;
-    const out = membershipBreaks(kind, before.a, before.prism, r, { seed: before.seed }).map((m) => m.replace(`${kind} membership`, `${name} membership (A the ${before.what === 'wall' ? 'solids beside it' : 'solid'}, B the prism the face sweeps)`));
-    if (before.want !== null) out.push(...volumeBreak(`${name} of ${before.distance} whose prism meets nothing but its face`, before.want, kernelVolume(mesh)));
+    const out = membershipBreaks(kind, before.a, before.prism, r, { seed: before.seed, ...(before.others && { kept: before.others }) }).map((m) => m.replace(`${kind} membership`, `${name} membership (A the ${before.what === 'wall' ? 'solids beside it' : 'solid'}, B the prism the face sweeps)`));
+    if (before.want !== null) out.push(...volumeBreak(`${name} of ${before.distance} whose prism meets nothing but its face`, before.want, kernelVolume(mesh), SIZE_REL, before.scale));
     return out;
 }
