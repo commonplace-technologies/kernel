@@ -15,7 +15,10 @@ import { copyOwnTolerances, keepTolerancesInForce, scopedToModel } from './Model
 import type { MeshHistory } from './commands/MeshHistory';
 import { parseBecame } from './verbs/BecameSince';
 import { say, sentences } from './messages/say';
-import type { HalfEdge } from './half-edge/HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh, Vertex } from './half-edge/HalfEdgeMesh';
+import { MergeController } from './controller/MergeController';
+import { planarFacesAt, refreshFlatSurface } from './controller/EraseSurgery';
+import { joinCircleArcsAt } from './half-edge/JoinCircleArcs';
 import { diffSavedModels, type SavedMeshForm } from './verbs/ModelDiff';
 import type { VerbBecame } from './verbs/VerbBecame';
 
@@ -117,7 +120,11 @@ export function loadModel(document: unknown, options?: LoadOptions & {
 /**
  * A new model holding just `entityIds` of `model`, under the ids they
  * have there: a face with its edges and corners, an edge (either half)
- * with its ends, a vertex. `model` is left unchanged. The new model has
+ * with its ends, a vertex. An edge that a line or arc left out had split
+ * where it ended is whole again in the copy, as erasing that line or arc
+ * leaves it; the healed edge has one of its pieces' ids. A corner named in
+ * `entityIds` is kept, and the edge stays split there. `model` is left
+ * unchanged. The new model has
  * a history of its own (or `options.history`, shared with other models).
  * `{ ok: false, error }` when `entityIds` is empty (`invalid-operands`)
  * or an id names nothing in `model` (`unknown-entity`).
@@ -188,8 +195,33 @@ export function extract(model: Model, operands: {
     }
     if (drop.size > 0) copy.deleteEntities(drop);
     copyOwnTolerances(mesh, copy);
+    healLeftOut(mesh, copy, drop, new Set(ids));
     if (options.history) storeHistory(copy, options.history);
     return { ok: true, model: modelOf(copy) };
+}
+
+/**
+ * An edge of the copy that something left out of it (a line or arc that
+ * ended on it) had split is whole again, as erasing that line or arc heals
+ * it: straight or curved (kernel issue
+ * https://github.com/commonplace-technologies/kernel/issues/1797). Only a
+ * corner that lost an edge to the copy is read, and not one named in
+ * `named`.
+ */
+function healLeftOut(mesh: HalfEdgeMesh, copy: HalfEdgeMesh, drop: ReadonlySet<string>, named: ReadonlySet<string>): void {
+    const corners = new Set<string>();
+    for (const id of drop) {
+        const h = mesh.halfEdges.get(id);
+        if (h && copy.vertices.has(h.vertex.id) && !named.has(h.vertex.id)) corners.add(h.vertex.id);
+    }
+    if (corners.size === 0) return;
+    const ends = [...corners].map((id) => copy.vertices.get(id)).filter((v): v is Vertex => v !== undefined);
+    // A flat face that gets its fourth edge back re-derives its quad-ruled
+    // descriptor, as in any erase (ADR-003).
+    const healed = new Set(ends.flatMap((v) => planarFacesAt(copy, v)));
+    new MergeController(copy).mergeCollinearEdges(corners);
+    joinCircleArcsAt(copy, ends);
+    for (const f of healed) refreshFlatSurface(copy, f);
 }
 
 function sinceOf(version: string, became: VerbBecame, edits: readonly MeshEdit[] | null): MeshSince {

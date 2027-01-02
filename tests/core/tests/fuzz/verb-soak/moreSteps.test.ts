@@ -49,11 +49,9 @@ describe('verb fuzzer — the verbs added in 2027', () => {
         expect(outcomes.get('patch/ok')).toBe(2);
     }, 120_000);
 
-    // Undo then redo of draw.points gives the points new ids (https://github.com/commonplace-technologies/kernel/issues/1752).
-    // Pinned as it is: when it is fixed this fails, and the pin becomes `expect(failure).toBeNull()`.
-    it('redo of drawn points does not yet give back the same document', async () => {
+    // Undo then redo of draw.points gives the points back under their ids (https://github.com/commonplace-technologies/kernel/issues/1752).
+    it('redo of drawn points gives back the same document', async () => {
         const { failure } = await runVerbSequence([{ op: 'sketch', shape: 2, at: [2, 2, 1], a: [-1, 1, 0], b: [0, 0, 0], radius: 1, host: null }], { undoRedo: true });
-        expect(failure?.kind).toBe('redo');
-        expect(failure?.messages).toEqual(['redo did not restore the result']);
+        expect(failure && `${failure.kind}: ${failure.messages.join(' | ')}`).toBeNull();
     }, 60_000);
 });

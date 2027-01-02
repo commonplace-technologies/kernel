@@ -10,6 +10,7 @@
 // site serves at /corpus/, in the house style) and summary.md (the same,
 // for the job summary). GITHUB_SHA, GITHUB_SERVER_URL, GITHUB_REPOSITORY and
 // GITHUB_RUN_ID name the commit and the run, when set.
+import { bspCount, bspCountLine, bspCountTotalLine } from './bspCount.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,10 +52,17 @@ for (const f of files) {
                 if (o.status !== 'ok') t.notPassing.push({ id: c.id, step, status: o.status, detail: o.detail ?? '' });
             }
         }
+        t.outcomes = [...(t.outcomes ?? []), ...s.outcomes];
         bySuite.set(s.suite, t);
     }
 }
 const suites = [...bySuite.values()].sort((a, b) => a.suite.localeCompare(b.suite));
+// The BSP engine's answers, a line a suite and one for the night, for the scoreboard that reads this job's log.
+const sha = env.GITHUB_SHA ?? null;
+const bsp = suites.map((s) => bspCount(s.outcomes));
+const bspLines = [...suites.map((s, k) => bspCountLine('corpus', s.suite, sha, bsp[k])), bspCountTotalLine('corpus', sha, bsp)];
+for (const l of bspLines) console.log(l);
+for (const s of suites) delete s.outcomes;
 for (const s of suites) {
     const m = JSON.parse(readFileSync(join(ROOT, 'test-models/corpus', s.suite, 'manifest.json'), 'utf8'));
     Object.assign(s, { title: m.title ?? s.suite, homepage: m.homepage, credit: m.credit ?? m.license ?? '' });
@@ -151,4 +159,6 @@ ${sections}
 writeFileSync(join(outDir, 'index.html'), html);
 cpSync(join(ROOT, 'vendor/design-system/tokens'), join(outDir, 'house/tokens'), { recursive: true });
 cpSync(join(ROOT, 'vendor/design-system/fonts'), join(outDir, 'house/fonts'), { recursive: true });
+// The same lines for the nightly comment on the BSP count issue.
+writeFileSync(join(outDir, 'bsp-count.txt'), `${bspLines.join('\n')}\n`);
 console.log(`corpus report: ${suites.length} suites, ${suites.reduce((a, s) => a + s.cases, 0)} cases, ${suites.reduce((a, s) => a + s.regressed.length, 0)} regressed`);

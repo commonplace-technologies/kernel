@@ -18,7 +18,8 @@ import { loadRadialRing } from '../half-edge/RadialRingCore';
 import { activeAuthoringCamera, makeTracedLineage } from '../half-edge/TracedTopologyStamp';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { RECTANGLE_CODES } from './verbCodes';
-import { VERB_OPERAND_REL } from '../math/tolerances/other';
+import { VERB_MIN_EXTENT_LINEAR, VERB_OPERAND_REL } from '../math/tolerances/other';
+import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import { say, sentences } from '../messages/say';
 import { pointTouchNotice } from './pointTouchNotice';
 
@@ -94,7 +95,20 @@ function cornersOf(params: DrawRectangleParams): RectangleCorners {
     const p1 = p0.clone().addScaledVector(u, width);
     const p3 = p0.clone().addScaledVector(v, depth);
     const p2 = p1.clone().addScaledVector(v, depth);
-    return [p0, p1, p2, p3];
+    const c: RectangleCorners = [p0, p1, p2, p3];
+    checkSidesPastWeld(c);
+    return c;
+}
+
+/**
+ * Refuse a side no longer than the weld at the rectangle's own size (the
+ * floor `draw.cuboid` holds a height to): welded, it would leave a line
+ * and no face.
+ */
+function checkSidesPastWeld([p0, p1, , p3]: RectangleCorners): void {
+    const shortest = Math.min(p0.distanceTo(p1), p0.distanceTo(p3));
+    const weld = toleranceContext.withOperand(operandExtentOf([p0, p1, p3]), () => toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR));
+    if (!(shortest > weld)) throw new VerbOperandError(say('degenerate-rectangle', { why: 'side' }));
 }
 
 /** Refuse four corners that are not a rectangle (the tool only ever commits one). */
@@ -105,6 +119,7 @@ function checkRectangle([p0, p1, p2, p3]: RectangleCorners): void {
     if (!(a.length() > REL_TOL * size) || !(b.length() > REL_TOL * size)) {
         throw new VerbOperandError(say('degenerate-rectangle', { why: 'side' }));
     }
+    checkSidesPastWeld([p0, p1, p2, p3]);
     const fourth = p1.clone().add(b);
     if (fourth.distanceTo(p2) > REL_TOL * size || Math.abs(a.dot(b)) > REL_TOL * a.length() * b.length()) {
         throw new VerbOperandError(say('not-a-rectangle'));
