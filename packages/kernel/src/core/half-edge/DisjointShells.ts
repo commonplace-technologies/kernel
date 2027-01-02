@@ -24,7 +24,7 @@
  */
 
 import { Vector3 } from '../math/linear';
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { halfEdgeToMeshGL, meshGLToHalfEdge } from './MeshGLConverter';
 import { aabbOverlap, type AABB } from './VolumeClassifier';
 import { growBoxByEdge } from './FaceBounds';
@@ -318,6 +318,21 @@ function copyWithout(mesh: HalfEdgeMesh, drop: (copy: HalfEdgeMesh) => Set<strin
     const ids = drop(copy);
     if (ids.size > 0) copy.deleteEntities(ids);
     return copy;
+}
+
+/**
+ * The faces of the closed shells of `mesh` (`findSolidShells`), in the
+ * mesh's order: the faces {@link solidPartOf} keeps, for a read of the
+ * shells that leaves the mesh as it is (a signed volume summed over their
+ * corners) instead of copying them.
+ * @internal
+ */
+export function closedShellFaceList(mesh: HalfEdgeMesh): Face[] {
+    const ids = new Set<string>();
+    for (const shell of findSolidShells(mesh).solids) for (const id of shell) ids.add(id);
+    const out: Face[] = [];
+    for (const [id, face] of mesh.faces) if (ids.has(id)) out.push(face);
+    return out;
 }
 
 /**
