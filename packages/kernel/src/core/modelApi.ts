@@ -121,7 +121,8 @@ export function loadModel(document: unknown, options?: LoadOptions & {
  * have there: a face with its edges and corners, an edge (either half)
  * with its ends, a vertex. An edge that a line or arc left out had split
  * where it ended is whole again in the copy, as erasing that line or arc
- * leaves it; the healed edge has one of its pieces' ids. `model` is left
+ * leaves it; the healed edge has one of its pieces' ids. A corner named in
+ * `entityIds` is kept, and the edge stays split there. `model` is left
  * unchanged. The new model has
  * a history of its own (or `options.history`, shared with other models).
  * `{ ok: false, error }` when `entityIds` is empty (`invalid-operands`)
