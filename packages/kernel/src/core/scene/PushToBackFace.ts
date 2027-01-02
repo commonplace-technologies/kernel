@@ -12,9 +12,9 @@ import { Box3, Vector3 } from '../math/linear';
 import { hypot2 } from '../math/hypot';
 import { ANGULAR_RESOLUTION_SQ, APPROXIMATION_REL } from '../math/tolerances/basis';
 import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
-import { findSolidShells } from '../half-edge/DisjointShells';
+import { closedShellOf } from '../half-edge/DisjointShells';
 import { isFlatFace } from '../half-edge/FlatFace';
-import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { offsetFaceNormal } from '../half-edge/OffsetFaceBoundary';
 import { shellClassifier } from '../half-edge/ExactSolidClassify';
 
@@ -44,7 +44,7 @@ export function pushAtLonePartBack(
     pastToo: boolean,
 ): { kind: 'emptied'; ids: Set<string> } | ({ kind: 'past' } & PastBack) | null {
     if (!(distance < 0) || (shear && shear.lengthSq() > 0) || !isFlatFace(mesh, face)) return null;
-    const part = readPartBehind(mesh, face, solids);
+    const part = readPartBehind(mesh, face);
     if (!part) return null;
     // Seen along the push, every point lies in the face: in its outline, and in no hole of it (a cup's floor
     // lies under its rim's hole, and the rim's sweep leaves it).
@@ -64,8 +64,8 @@ interface PartBehind { ids: Set<string>; points: Vector3[]; far: number; tol: nu
  * the face's plane. Else `null`.
  * @internal
  */
-export function partBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): PartBehind | null {
-    const part = readPartBehind(mesh, face, solids);
+export function partBehind(mesh: HalfEdgeMesh, face: Face): PartBehind | null {
+    const part = readPartBehind(mesh, face);
     return part?.alone ? part : null;
 }
 
@@ -74,15 +74,24 @@ export function partBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonl
  * {@link PartBehind}, with the shell, and whether it stands alone (every half-edge at its corners runs
  * between two of its faces). Else `null`.
  */
-function readPartBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonly ReadonlySet<string>[]): (PartBehind & { shell: ReadonlySet<string>; alone: boolean }) | null {
-    const shell = solids().find((s) => s.has(face.id));
+function readPartBehind(mesh: HalfEdgeMesh, face: Face): (PartBehind & { shell: ReadonlySet<string>; alone: boolean }) | null {
+    // The face's own shell, read outward from it, not from every shell of the model (kernel issue 1175).
+    const shell = closedShellOf(mesh, face);
     if (!shell) return null;
 
     const ids = new Set<string>(shell);
     const corners = new Set<string>();
     let alone = true;
-    for (const h of mesh.halfEdges.values()) {
-        if (!h.face || !shell.has(h.face.id)) continue;
+    // The shell's half-edges are its faces' loops: read them there, not
+    // in a walk of every half-edge of the model (kernel issue 1175).
+    const own: HalfEdge[] = [];
+    for (const id of shell) {
+        const f = mesh.faces.get(id);
+        if (!f) continue;
+        own.push(...mesh.getFaceHalfEdges(f, 'outer'));
+        for (let i = 0; i < f.innerLoops.length; i++) own.push(...mesh.getFaceHalfEdges(f, i));
+    }
+    for (const h of own) {
         if (!h.twin?.face || !shell.has(h.twin.face.id) || h.radialNext) alone = false;
         ids.add(h.id);
         corners.add(h.vertex.id);
@@ -96,8 +105,7 @@ function readPartBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonly R
 
     // The part's points: its corners and its curved edges sampled.
     const points: Vector3[] = [];
-    for (const h of mesh.halfEdges.values()) {
-        if (!ids.has(h.id)) continue;
+    for (const h of own) {
         if (h.curve.type === 'line') points.push(h.vertex.position);
         else points.push(...edgeDrawPolyline(h, mesh));
     }
@@ -192,12 +200,12 @@ const PAST_BACK_GRID = 12;
  * leaves the plan to answer: it cuts them and leaves them, as before the decision of 2026-12-23.
  */
 function pastWholePart(mesh: HalfEdgeMesh, face: Face, distance: number, part: PartBehind & { shell: ReadonlySet<string> }, seen: ReturnType<typeof footprint>, solids: readonly ReadonlySet<string>[]): PastBack | null {
-    const { n, origin, tol, far, shell } = part;
+    const { n, origin, tol, far } = part;
     // A hair short of the far end: a push that lands on the back cuts through.
     const reach = -distance - 4 * tol;
     if (!(reach > tol) || reach < far - 4 * tol) return null;
     const carry = n.clone().multiplyScalar(-reach);
-    if (otherSolidInSweep(mesh, solids, shell, face, carry, tol)) return null;
+    if (otherSolidInSweep(mesh, solids, face, carry, tol)) return null;
     const ends = seen.grid(PAST_BACK_GRID).map((p) => p.add(carry));
     if (ends.length === 0) return null;
     const depth = (p: Vector3) => -p.clone().sub(origin).dot(n);
@@ -247,11 +255,11 @@ function pastWholePart(mesh: HalfEdgeMesh, face: Face, distance: number, part: P
     return { what: 'emptied', back: far, stops: stops.filter((d) => d >= far - 4 * tol) };
 }
 
-/** Does a closed solid other than `shell` reach into the box the push of `face` by `carry` sweeps? */
-function otherSolidInSweep(mesh: HalfEdgeMesh, solids: readonly ReadonlySet<string>[], shell: ReadonlySet<string>, face: Face, carry: Vector3, tol: number): boolean {
+/** Does a closed solid other than the one `face` bounds reach into the box the push of `face` by `carry` sweeps? */
+function otherSolidInSweep(mesh: HalfEdgeMesh, solids: readonly ReadonlySet<string>[], face: Face, carry: Vector3, tol: number): boolean {
     const corners = mesh.getFaceVertices(face, 'outer').map((v) => v.position);
     const swept = new Box3().setFromPoints([...corners, ...corners.map((p) => p.clone().add(carry))]).expandByScalar(-tol);
-    return solids.some((ids) => ids !== shell && [...ids].some((id) => {
+    return solids.some((ids) => !ids.has(face.id) && [...ids].some((id) => {
         const f = mesh.faces.get(id);
         if (!f) return false;
         const box = new Box3().setFromPoints(mesh.getFaceVertices(f, 'outer').map((v) => v.position));

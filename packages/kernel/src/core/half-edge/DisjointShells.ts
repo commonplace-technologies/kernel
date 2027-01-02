@@ -24,7 +24,7 @@
  */
 
 import { Vector3 } from '../math/linear';
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { halfEdgeToMeshGL, meshGLToHalfEdge } from './MeshGLConverter';
 import { aabbOverlap, type AABB } from './VolumeClassifier';
 import { growBoxByEdge } from './FaceBounds';
@@ -289,6 +289,45 @@ export function findSolidShells(mesh: HalfEdgeMesh): SolidShells {
     }
     if (open.size > 0) hasSketch = true;
     return { solids: [...byRoot.values()], hasSketch };
+}
+
+/**
+ * The closed shell of `mesh` that holds `face`, as {@link findSolidShells}
+ * gives it (the same face ids, in the mesh's order), or `null` when the
+ * face's shell is open. Read from the face outward across twins, not from
+ * every half-edge of the model, so it costs the shell's size (kernel
+ * issue 1175). A face loop that does not close falls back to the whole
+ * read.
+ * @internal
+ */
+export function closedShellOf(mesh: HalfEdgeMesh, face: Face): Set<string> | null {
+    if (!mesh.faces.has(face.id)) return null;
+    const seen = new Set<string>([face.id]);
+    const todo: Face[] = [face];
+    let open = false;
+    try {
+        while (todo.length > 0) {
+            const f = todo.pop()!;
+            const loops = [mesh.getFaceHalfEdges(f, 'outer')];
+            for (let i = 0; i < f.innerLoops.length; i++) loops.push(mesh.getFaceHalfEdges(f, i));
+            for (const loop of loops) {
+                for (const h of loop) {
+                    const across = h.twin?.face && mesh.faces.has(h.twin.face.id) ? h.twin.face : null;
+                    if (!across) { open = true; continue; }
+                    if (seen.has(across.id)) continue;
+                    seen.add(across.id);
+                    todo.push(across);
+                }
+            }
+        }
+    } catch {
+        return findSolidShells(mesh).solids.find((s) => s.has(face.id)) ?? null;
+    }
+    if (open) return null;
+    // The mesh's order, as the whole read gives it (a walk of the face ids alone).
+    const out = new Set<string>();
+    for (const id of mesh.faces.keys()) if (seen.has(id)) out.add(id);
+    return out;
 }
 
 /**

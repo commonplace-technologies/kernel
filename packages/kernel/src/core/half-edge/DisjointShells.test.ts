@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
-import { findDisjointFaceShells, findSolidShells, shellsHaveAnyOverlap, solidShellsKeepingIds, splitDisjointShells } from './DisjointShells';
+import { closedShellOf, findDisjointFaceShells, findSolidShells, shellsHaveAnyOverlap, solidShellsKeepingIds, splitDisjointShells } from './DisjointShells';
 import { loadKernel } from '../kernelLoad';
 import { meshDifference } from '../bsp/MeshBoolean';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
@@ -283,5 +283,28 @@ describe('shellsHaveAnyOverlap — curved shells are bounded by their edges, not
         addCuboidShell(together, { min: new Vector3(0, 0, 0), max: new Vector3(4, 4, 2) });
         addCylinder(together, new Vector3(5, 2, 0), 2, 3);
         expect(shellsHaveAnyOverlap(together)).toBe(true);
+    });
+});
+
+describe('closedShellOf', () => {
+    it('gives the shell findSolidShells gives, in its order, and null for an open one', () => {
+        const m = new HalfEdgeMesh();
+        for (let k = 0; k < 5; k++) addCuboidShell(m, { min: new Vector3(3 * k, 0, 0), max: new Vector3(3 * k + 2, 1, 2) });
+        // A loose square drawn off the boxes: an open sheet of one face.
+        const corners = [[0, 5], [1, 5], [1, 6], [0, 6]].map(([x, y]) => m.addVertex(new Vector3(x, y, 0)));
+        for (let i = 0; i < 4; i++) sketchDrawSegment(m, corners[i], corners[(i + 1) % 4]);
+        // A box with a square drawn on its top: the top's face holds an inner face, still one closed shell.
+        addCuboidShell(m, { min: new Vector3(0, 10, 0), max: new Vector3(4, 14, 4) });
+        const onTop = [[1, 11], [3, 11], [3, 13], [1, 13]].map(([x, y]) => m.addVertex(new Vector3(x, y, 4)));
+        for (let i = 0; i < 4; i++) sketchDrawSegment(m, onTop[i], onTop[(i + 1) % 4]);
+        const whole = findSolidShells(m).solids;
+        expect(whole).toHaveLength(6);
+        const inSolid = new Set(whole.flatMap((s) => [...s]));
+        for (const s of whole) {
+            for (const id of s) expect([...closedShellOf(m, m.faces.get(id)!)!]).toEqual([...s]);
+        }
+        const loose = [...m.faces.values()].filter((f) => !inSolid.has(f.id));
+        expect(loose).toHaveLength(1);
+        expect(closedShellOf(m, loose[0])).toBeNull();
     });
 });

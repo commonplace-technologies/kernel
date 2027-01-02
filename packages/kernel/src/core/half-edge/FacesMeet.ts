@@ -335,29 +335,38 @@ function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: Readon
     // Shells: faces joined across edges that two faces use, no more. A
     // sheet standing on an edge (a fin, a skin joined to a solid) is a
     // shell of its own, as are two solids a drawn sheet joins: shells may
-    // pass through each other (ADR-034 row 4).
-    const parent = new Map<Face, Face>();
+    // pass through each other (ADR-034 row 4). Read the first time a pair
+    // needs it: most pairs a push reads share an edge or stand apart, and
+    // the read walks every half-edge of the model (kernel issue 1175).
+    let parent: Map<Face, Face> | null = null;
     const find = (f: Face): Face => {
+        const p = parent!;
         let r = f;
-        while (parent.get(r) !== undefined && parent.get(r) !== r) r = parent.get(r)!;
-        parent.set(f, r);
+        while (p.get(r) !== undefined && p.get(r) !== r) r = p.get(r)!;
+        p.set(f, r);
         return r;
     };
-    const uses = new Map<string, Face[]>();
-    for (const h of mesh.halfEdges.values()) {
-        if (!h.face || !h.twin) continue;
-        const a = h.vertex.id, b = h.twin.vertex.id;
-        const key = a < b ? `${a}|${b}` : `${b}|${a}`;
-        const list = uses.get(key);
-        if (list) list.push(h.face);
-        else uses.set(key, [h.face]);
-    }
-    for (const list of uses.values()) {
-        if (list.length !== 2) continue;
-        const a = find(list[0]), b = find(list[1]);
-        if (a !== b) parent.set(a, b);
-    }
-    const shellOf = (r: FaceRead): Face => find(r.face);
+    const readShells = (): void => {
+        parent = new Map<Face, Face>();
+        const uses = new Map<string, Face[]>();
+        for (const h of mesh.halfEdges.values()) {
+            if (!h.face || !h.twin) continue;
+            const a = h.vertex.id, b = h.twin.vertex.id;
+            const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+            const list = uses.get(key);
+            if (list) list.push(h.face);
+            else uses.set(key, [h.face]);
+        }
+        for (const list of uses.values()) {
+            if (list.length !== 2) continue;
+            const a = find(list[0]), b = find(list[1]);
+            if (a !== b) parent.set(a, b);
+        }
+    };
+    const sameShell = (f: FaceRead, g: FaceRead): boolean => {
+        if (parent === null) readShells();
+        return find(f.face) === find(g.face);
+    };
     reads.sort((x, y) => x.lo.x - y.lo.x);
     const pairs: [string, string][] = [];
     for (let i = 0; i < reads.length; i++) {
@@ -366,8 +375,9 @@ function crossingPairs(mesh: HalfEdgeMesh, opts: { band?: number; faces?: Readon
             const g = reads[j];
             const pad = corner + f.sag + g.sag;
             if (g.lo.x - pad > f.hi.x) break;
-            if (!overlaps(f, g, pad) || shellOf(f) !== shellOf(g)) continue;
+            if (!overlaps(f, g, pad)) continue;
             if ([...f.edges].some((h) => g.edges.has(h))) continue;
+            if (!sameShell(f, g)) continue;
             // A corner of both: a vertex they share, or two at one point.
             const shared = [...f.vertices].filter((v) => g.vertices.has(v)
                 || [...g.vertices].some((w) => w.position.distanceTo(v.position) <= corner + vertexTolerance(v) + vertexTolerance(w)));
