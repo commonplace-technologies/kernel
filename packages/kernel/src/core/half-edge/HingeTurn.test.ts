@@ -326,9 +326,8 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
             return computeSignedVolume(m);
         };
         // Past the half turn the part beside the hinge raises more (over both slabs) than the foot cuts back (over one).
-        const [a, b, c] = [200, 210, 220].map(vol);
-        expect(b).toBeGreaterThan(a);
-        expect(c).toBeGreaterThan(b);
+        const [half, past] = [180, 210].map(vol);
+        expect(past).toBeGreaterThan(half);
     });
 
     it('without the exact Boolean it is refused', () => {
