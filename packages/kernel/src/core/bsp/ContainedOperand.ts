@@ -118,9 +118,17 @@ function liesWithin(inner: HalfEdgeMesh, outer: HalfEdgeMesh): boolean {
     // No wall of the outer solid runs through the inner one.
     const inInner = shellClassifier(inner);
     const soup = emitCoreSoup(outer, OUTER_SAMPLE_DEVIATION);
+    // Its triangles' centroids as well as their corners: a wall whose every edge lies on the inner solid's boundary
+    // can still cross its inside (the underside of a head over a groove, a prism pushed across the groove and into
+    // the head: ABC 00068511), and only a point inside the wall says so.
+    const at = (k: number) => new Vector3(soup.positions[3 * k], soup.positions[3 * k + 1], soup.positions[3 * k + 2]);
+    const samples: Vector3[] = [];
+    for (let k = 0; 3 * k < soup.positions.length; k++) samples.push(at(k));
+    for (let t = 0; t + 2 < soup.tris.length; t += 3) {
+        samples.push(at(soup.tris[t]).add(at(soup.tris[t + 1])).add(at(soup.tris[t + 2])).multiplyScalar(1 / 3));
+    }
     const inside: Vector3[] = [];
-    for (let i = 0; i < soup.positions.length; i += 3) {
-        const p = new Vector3(soup.positions[i], soup.positions[i + 1], soup.positions[i + 2]);
+    for (const p of samples) {
         const c = inInner(p);
         if (c.kind !== 'classified') return false;
         if (c.side === 'in') inside.push(p);
