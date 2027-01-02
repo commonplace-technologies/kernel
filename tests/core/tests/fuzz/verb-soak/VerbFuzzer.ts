@@ -624,11 +624,8 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const shellsBefore = distance > 0 ? closedShellVolumes(mesh) : [];
             // A face that bounds no solid (a profile left after its revolve
             // is undone or refused) is laid out as a slab either way: a push
-            // gains at most the slab, |distance| times the face's area. A
-            // curved face is thickened along its normals, so the slab's far
-            // face is larger on the face's convex side; on a developable face
-            // the area changes linearly through the slab, so the slab holds
-            // at most |distance| times the larger of the face's two areas.
+            // gains at most the slab: |distance| times the larger of the face's areas before and
+            // after (a curved face thickened along its normals grows on its convex side, linearly).
             const free = !findSolidShells(mesh).solids.some((s) => s.has(face.id));
             const areaBefore = free ? computeFaceSurfaceArea(mesh, face) : 0;
             doc.operandsCross = doc.crossing.has(mesh);
