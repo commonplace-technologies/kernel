@@ -289,8 +289,9 @@ function snapCurveEnds(ring: readonly HalfEdge[], gone: Vertex, keep: Vertex, to
  * Weld `gone` into `keep`: the ring of `gone` goes into the gap of
  * `keep`'s. `goneRing` and `keepRing` are their rings cut at the gap
  * ({@link openFan}).
+ * @internal
  */
-function spliceFans(mesh: HalfEdgeMesh, gone: Vertex, keep: Vertex, goneRing: HalfEdge[], keepRing: HalfEdge[]): void {
+export function spliceFans(mesh: HalfEdgeMesh, gone: Vertex, keep: Vertex, goneRing: HalfEdge[], keepRing: HalfEdge[]): void {
     snapCurveEnds(goneRing, gone, keep, activeWeldTolerance());
     for (const h of goneRing) h.twin!.vertex = keep;
     const merged = [...keepRing, ...goneRing];
