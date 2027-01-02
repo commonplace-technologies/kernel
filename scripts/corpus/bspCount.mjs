@@ -5,7 +5,8 @@
 
 /**
  * The BSP engine's calls over a suite's cases (the worker's `bsp`), with
- * the exact engine's refusals that sent it there, most first.
+ * the exact engine's refusals that sent it there, most first; `cases`
+ * counts the cases it answered at least once.
  */
 export function bspCount(outcomes) {
     let cases = 0, alone = 0, fallback = 0, refused = 0;
@@ -20,9 +21,12 @@ export function bspCount(outcomes) {
     };
     for (const c of outcomes) {
         if (!c.bsp) continue;
-        cases++;
+        const answered = c.bsp.alone + tally(by, c.bsp.fallback);
+        // A case counts where the BSP engine answered at least once (as the fuzz count does), not where the exact
+        // engine only refused.
+        if (answered > 0) cases++;
         alone += c.bsp.alone;
-        fallback += tally(by, c.bsp.fallback);
+        fallback += answered - c.bsp.alone;
         refused += tally(refusedBy, c.bsp.refused);
     }
     const sorted = (m) => [...m].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1));
