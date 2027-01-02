@@ -48,6 +48,7 @@ import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
 import { faceMeetsSheetInside, loopPolygon } from '../half-edge/SheetCrossesFace';
 import { takesSheet } from '../half-edge/SheetOnSharedEdge';
+import { joinedIslands, loopFrom, loopHoldsOnly, loopOf } from './LoopWalk';
 import { withShellClosure } from '../half-edge/ShellClosure';
 import { tryOnMesh } from '../half-edge/LiveSpeculation';
 
@@ -866,59 +867,6 @@ function turnLooseRings(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], inFace: R
 /** Whether a face of the plane `ctx` read stands at `v`. */
 function faceOfPlaneAt(mesh: HalfEdgeMesh, v: Vertex, ctx: Adoption): boolean {
     return collectVertexFans(v, mesh.loopWalkBound(), 'faceOfPlaneAt').some((fan) => fan.some((h) => h.face !== null && ctx.planeFaceIds.has(h.face.id)));
-}
-
-/** `loop` (a face loop in order) rotated to start at `first`. */
-function loopFrom(loop: readonly HalfEdge[], first: HalfEdge): HalfEdge[] {
-    const i = loop.indexOf(first);
-    return i <= 0 ? [...loop] : [...loop.slice(i), ...loop.slice(0, i)];
-}
-
-/**
- * The loops of `loop`'s halves other than the one through `outline`, by
- * their `.next` walks: one root each. `closed` is false if a walk leaves
- * `loop` or does not close (the caller then takes the face off again).
- */
-function joinedIslands(loop: readonly HalfEdge[], outline: HalfEdge): { closed: boolean; roots: HalfEdge[] } {
-    const on = new Set(loop);
-    const seen = new Set<HalfEdge>();
-    const closes = (root: HalfEdge): boolean => {
-        let h: HalfEdge | null = root;
-        let k = 0;
-        while (h && on.has(h) && !seen.has(h) && k < loop.length) {
-            seen.add(h);
-            h = h.next;
-            k++;
-            if (h === root) break;
-        }
-        return h === root && k > 0;
-    };
-    const roots: HalfEdge[] = [];
-    let closed = closes(outline);
-    for (const h of loop) {
-        if (!closed || seen.has(h)) continue;
-        closed = closes(h);
-        roots.push(h);
-    }
-    return { closed, roots };
-}
-
-/** The half-edges of the closed `.next` walk from `root`. */
-function loopOf(root: HalfEdge): HalfEdge[] {
-    const out = [root];
-    for (let h = root.next!; h !== root; h = h.next!) out.push(h);
-    return out;
-}
-
-/** Does the `.next` walk from `root` close within `bound` steps, every half of it on `face`? */
-function loopHoldsOnly(face: Face, root: HalfEdge, bound: number): boolean {
-    let h: HalfEdge | null = root;
-    let closed = false;
-    for (let k = 0; !closed && h && h.face === face && k < bound; k++) {
-        h = h.next;
-        closed = h === root;
-    }
-    return closed;
 }
 
 /** Does every loop of every other face at `corners` still hold only that face's halves? */
