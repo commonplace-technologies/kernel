@@ -16,6 +16,7 @@
  * @internal
  */
 
+import * as libm from '../math/fdlibm';
 import { STORED_NUMBER_FLOOR, STORED_WEIGHT_MIN } from '../math/tolerances/halfEdge';
 import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
@@ -124,11 +125,43 @@ function walkStored(value: unknown, key: string, reach: number, depth: number): 
         }
         return null;
     }
+    const conic = (value as Record<string, unknown>).type === 'arc' || (value as Record<string, unknown>).type === 'ellipse';
     for (const [k, v] of Object.entries(value)) {
-        const p = walkStored(v, k, reach, depth + 1);
+        // A conic's center and axes may lie far out: a plane nearly along a cylinder's axis cuts an ellipse millions of model-sizes across. What it reaches is read below.
+        const p = walkStored(v, k, conic ? MAX_COORDINATE : reach, depth + 1);
         if (p) return p;
     }
-    return knotsProblem(value as Record<string, unknown>);
+    return conic ? conicProblem(value as Record<string, unknown>, reach) : knotsProblem(value as Record<string, unknown>);
+}
+
+/** A stored `[x, y, z]`, or `null` when it is not three numbers. */
+function xyz(v: unknown): [number, number, number] | null {
+    return Array.isArray(v) && v.length === 3 && v.every((c) => typeof c === 'number') ? v as [number, number, number] : null;
+}
+
+/**
+ * The problem with a stored arc or ellipse, its numbers known to be
+ * finite, or `null`: the curve must start within `reach` of the origin
+ * and be no longer than `reach` (its sweep times its widest radius), as
+ * the numbers of any other curve must be; its center and axes may not.
+ */
+function conicProblem(curve: Record<string, unknown>, reach: number): Problem | null {
+    const c = xyz(curve.center), start = typeof curve.startAngle === 'number' ? curve.startAngle : 0;
+    const sweep = typeof curve.sweepAngle === 'number' ? Math.abs(curve.sweepAngle) : 0;
+    let u: [number, number, number] | null, v: [number, number, number] | null;
+    if (curve.type === 'ellipse') [u, v] = [xyz(curve.axisU), xyz(curve.axisV)];
+    else {
+        const r = typeof curve.radius === 'number' ? curve.radius : 0, ref = xyz(curve.refAxis), n = xyz(curve.normal);
+        if (!ref || !n) return null;
+        u = [ref[0] * r, ref[1] * r, ref[2] * r];
+        v = [(n[1] * ref[2] - n[2] * ref[1]) * r, (n[2] * ref[0] - n[0] * ref[2]) * r, (n[0] * ref[1] - n[1] * ref[0]) * r];
+    }
+    if (!c || !u || !v) return null;
+    const radius = Math.max(Math.hypot(...u), Math.hypot(...v));
+    const at = c.map((ci, i) => ci + libm.cos(start) * u![i] + libm.sin(start) * v![i]);
+    if (sweep * radius > reach) return { unusable: shown(radius) };
+    const far = at.find((x) => Math.abs(x) > reach);
+    return far === undefined ? null : { unusable: shown(far) };
 }
 
 /**
