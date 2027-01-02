@@ -249,6 +249,26 @@ export function putVerticesOnPoles(s: ImportNurbsSurface, verts: readonly number
 }
 
 /**
+ * Does an edge of the loops `loops` run along the `v`-side `j` of `s`'s net, from one
+ * corner to the other, between vertices farther apart than `apart`? Then the side has
+ * length, and is not a pole however near its controls lie (ABC 00067825: a fillet 25 µm
+ * across, the side within the surface's closure tolerance `near`).
+ * @internal
+ */
+export function edgeAlongVSide(
+    s: ImportNurbsSurface, j: number, loops: readonly { trims: readonly { sv: number; ev: number }[] }[],
+    vertices: readonly Vec3[], near: number, apart: number,
+): boolean {
+    const p = s.controls[j], q = s.controls[(s.countU - 1) * s.countV + j];
+    if (!(dist(p, q) > apart)) return false;
+    return loops.some((l) => l.trims.some(({ sv, ev }) => {
+        if (sv < 0 || ev < 0) return false;
+        const a = vertices[sv], b = vertices[ev];
+        return dist(a, b) > apart && ((dist(a, p) <= near && dist(b, q) <= near) || (dist(a, q) <= near && dist(b, p) <= near));
+    }));
+}
+
+/**
  * The `v`-sides of the surface whose row of controls is one point (its poles), as `v` values.
  * @internal
  */
