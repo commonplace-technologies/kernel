@@ -61,6 +61,27 @@ come from are in [REFERENCES.md](REFERENCES.md).
   > software is freely granted, provided that this notice
   > is preserved.
 
+- **earcut**, Mapbox, version 3.0.2, under the ISC License:
+  `packages/kernel/src/core/math/earcut.ts` is a TypeScript copy of its
+  polygon triangulation, with a step count added so a polygon that would
+  take earcut's slowest paths stops. Its notice:
+
+  > ISC License
+  >
+  > Copyright (c) 2024, Mapbox
+  >
+  > Permission to use, copy, modify, and/or distribute this software for any purpose
+  > with or without fee is hereby granted, provided that the above copyright notice
+  > and this permission notice appear in all copies.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS" AND ISC DISCLAIMS ALL WARRANTIES WITH REGARD TO
+  > THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+  > IN NO EVENT SHALL ISC BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR
+  > CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+  > DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS
+  > ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS
+  > SOFTWARE.
+
 No other file is a port of third-party code. Where a textbook or paper also
 printed a code listing, the kernel's code was written from the mathematics.
 
@@ -80,7 +101,6 @@ into either package:
 
 | Package | License | Used for |
 |---|---|---|
-| [`earcut`](https://github.com/mapbox/earcut) | ISC, © Mapbox | Polygon triangulation |
 | [`zod`](https://github.com/colinhacks/zod) | MIT, © Colin McDonnell | Validating verb arguments |
 
 Runtime dependency of `@commonplace-technologies/kernel-3dm`, installed

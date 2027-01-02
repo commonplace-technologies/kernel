@@ -72,9 +72,9 @@ describe('the packages', () => {
     });
 
     it('fails a package whose manifest drops a dependency it imports', () => {
-        const { earcut: _, ...rest } = KERNEL.manifest.dependencies ?? {};
+        const { zod: _, ...rest } = KERNEL.manifest.dependencies ?? {};
         const without = { ...KERNEL, manifest: { ...KERNEL.manifest, dependencies: rest } };
-        expect(scanPackage(repoRoot, without).filter((l) => l.endsWith(' -> earcut')).length).toBeGreaterThan(0);
+        expect(scanPackage(repoRoot, without).filter((l) => l.endsWith(' -> zod')).length).toBeGreaterThan(0);
     });
 
     it('the kernel imports nothing from three outside its optional three.js adapter (ADR-132 §4)', () => {

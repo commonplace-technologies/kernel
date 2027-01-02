@@ -39,7 +39,7 @@
  * - Covered and uncovered pieces shorter than `ε` merge into their
  *   neighbors.
  */
-import earcut from 'earcut';
+import { earcut } from '../../math/earcut';
 import * as libm from '../../math/fdlibm';
 import { invertMatrix4 } from '../../math/PinnedThreeMath';
 import { hypot2 } from '../../math/hypot';

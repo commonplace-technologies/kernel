@@ -42,6 +42,7 @@ import { PARAM_RESOLUTION, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { SEAM_COMPLEMENT_REL, SHELL_CURVE_REFINE, SHELL_CURVE_SEEDS, SHELL_SIDE_PARAM_INSET, SHELL_SLIVER_PIECE_REL, SHELL_TRIM_EDGE_GAP_REL, SHELL_TRIM_TOLERANCE_FLOOR_REL } from '../../../math/tolerances/io';
 import { hypot3 } from '../../../math/hypot';
 import * as libm from '../../../math/fdlibm';
+import { maxOf, pushAll } from '../../../lists';
 
 /**
  * A Brep edge's curve, as rhino3dm gives it.
@@ -233,11 +234,11 @@ function arcPieces(p: Piece, sa: number, sb: number): ImportBezierN[] {
         if (f1 - f0 < UNIT_ZERO) continue;
         const q = (side % 4) as 0 | 1 | 2 | 3;
         const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
-        if (q === 0) out.push(...sidePieces(p.s, 0, lerp(u0, u1, f0), lerp(u0, u1, f1)));
-        else if (q === 1) out.push(...sidePieces(p.s, 1, lerp(v0, v1, f0), lerp(v0, v1, f1)));
+        if (q === 0) pushAll(out, sidePieces(p.s, 0, lerp(u0, u1, f0), lerp(u0, u1, f1)));
+        else if (q === 1) pushAll(out, sidePieces(p.s, 1, lerp(v0, v1, f0), lerp(v0, v1, f1)));
         else {
             const [a, b] = q === 2 ? [lerp(u1, u0, f1), lerp(u1, u0, f0)] : [lerp(v1, v0, f1), lerp(v1, v0, f0)];
-            out.push(...sidePieces(p.s, q, a, b).reverse().map(reverseBezier));
+            pushAll(out, sidePieces(p.s, q, a, b).reverse().map(reverseBezier));
         }
     }
     return out;
@@ -249,7 +250,7 @@ function arcPieces(p: Piece, sa: number, sb: number): ImportBezierN[] {
  * @internal
  */
 export function withoutSlivers(z: ImportBezierN[], a: Vec3, b: Vec3, tol: number, fitTol: number): ImportBezierN[] {
-    const reach = Math.max(...z.flatMap((q) => q.controls.map((c) => dist(c, a))));
+    const reach = maxOf(z.flatMap((q) => q.controls.map((c) => dist(c, a))));
     const band = Math.max(tol, Math.min(fitTol, SHELL_SLIVER_PIECE_REL * reach));
     const near = (q: ImportBezierN, p: Vec3) => q.controls.every((c) => dist(c, p) <= band);
     let i = 0, j = z.length;
@@ -635,7 +636,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
                 if (t.edge < 0) return null;
                 const run = runs.get(t.edge)!;
                 const along: Use[] = run.map((g) => [g, false]);
-                uses.push(...(t.rev ? along.reverse().map(([g]) => [g, true] as Use) : along));
+                pushAll(uses, (t.rev ? along.reverse().map(([g]) => [g, true] as Use) : along));
             }
             loops[fi].push(f.reversed ? uses.reverse().map(([g, r]) => [g, !r] as Use) : uses);
         }

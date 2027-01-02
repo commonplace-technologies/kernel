@@ -11,6 +11,7 @@ import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/int
 import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, refId, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { Loop2, Profile2 } from './ifcProfile';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 const TWO_PI = 2 * Math.PI;
 
@@ -342,7 +343,7 @@ export class IfcDirectrix {
                     // A segment given its own parameter length is the same piece of curve.
                     if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, sentences(say('ifc-why.composite-curve-segment-kind')));
                     const piece = this.curve(this.g.entity(s.args[2], s.type), depth + 1);
-                    out.push(...(isFalse(s.args[1]) ? reversed(piece) : piece));
+                    pushAll(out, (isFalse(s.args[1]) ? reversed(piece) : piece));
                 }
                 return out;
             }

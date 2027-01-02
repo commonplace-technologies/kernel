@@ -10,7 +10,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tagWindowPanesAsHostPatch } from './WindowPaneHostPatch';
 import { tessellateHalfEdge } from './EdgeTessellation';

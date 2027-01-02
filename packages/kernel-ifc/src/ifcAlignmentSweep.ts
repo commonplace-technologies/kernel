@@ -30,6 +30,7 @@ import { railShells } from './ifcSectioned';
 import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/internal';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/internal';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * Whether `e` (an area sweep) runs along a curve read as an alignment
@@ -101,7 +102,7 @@ export function alignmentSweepShells(g: IfcModel, profiles: IfcProfiles, curves:
             return apply(placed, [0, 1, 2].map((c) => f.p[c] + px * f.x[c] + py * f.y[c]));
         };
         const built = railShells(rail, points.map((l) => l.length), stops, tolerance, true, e.type);
-        shells.push(...built.shells);
+        pushAll(shells, built.shells);
         fitted += built.fitted;
     }
     return { shells, fitted };

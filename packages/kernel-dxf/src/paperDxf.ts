@@ -14,6 +14,7 @@ import { pageRadians, type PageBezier, type PageCurve, type PagePoint } from '@c
 import { principalAxes } from '@commonplace-technologies/kernel/internal';
 import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * The layers a page is written on, with the AutoCAD color and line type
@@ -190,7 +191,7 @@ export function paperPageDrawing(page: PageDrawing, options: { texts?: boolean; 
     for (const l of page.lines) {
         if (l.fill && l.layer !== 'registration') continue;
         const layer = place(options.layers?.line ? options.layers.line({ layer: l.layer, ...(l.degrees !== undefined ? { degrees: l.degrees } : {}), ...(l.flap ? { flap: true } : {}) }) : l.layer);
-        if (layer !== null) entities.push(...lineEntities(l, layer));
+        if (layer !== null) pushAll(entities, lineEntities(l, layer));
     }
     if (options.texts ?? true) {
         for (const t of page.texts) {

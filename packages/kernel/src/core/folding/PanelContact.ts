@@ -32,7 +32,7 @@
  *
  * @module
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH, FOLD_CONTACT_THROUGH_REST } from '../math/tolerances/folding';
 import { meetDuring, sideOf, sweepSide, triangleNormal } from './ContactSweep';

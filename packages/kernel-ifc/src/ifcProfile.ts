@@ -14,6 +14,7 @@ import { hypot2 } from '@commonplace-technologies/kernel/internal';
 import { crossesItself, profilesOverlap } from './ifcLoopCrossing';
 import { bezMapped, bezReversed, bezSweptArea, bsplineNearest, bsplineSpans, conicSpans, type Bez2 } from './ifcSpline';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export type P2 = [number, number];
@@ -571,7 +572,7 @@ export class IfcProfiles {
                     if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, sentences(say('ifc-why.composite-curve-segment-kind')));
                     let piece = this.openCurve(this.g.entity(s.args[2], s.type), depth + 1);
                     if (isFalse(s.args[1])) piece = reverseOpen(piece);
-                    out.push(...piece.slice(0, -1));
+                    pushAll(out, piece.slice(0, -1));
                     // The last point of the last segment closes the loop; drop it below.
                     if (sv === listOf(e.args[0]).at(-1)) out.push(piece[piece.length - 1]);
                 }
@@ -742,8 +743,8 @@ export class IfcProfiles {
             const segs = (pts.length - 1) / p;
             if (!Number.isInteger(segs)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.controls-not-whole-spans')));
             knots = [...Array(p + 1).fill(0)];
-            for (let k = 1; k < segs; k++) knots.push(...Array(p).fill(k));
-            knots.push(...Array(p + 1).fill(segs));
+            for (let k = 1; k < segs; k++) pushAll(knots, Array(p).fill(k));
+            pushAll(knots, Array(p + 1).fill(segs));
             if (e.type === 'IFCRATIONALBEZIERCURVE') weights = listOf(a[5]).map((w) => num(w) ?? NaN);
         } else {
             const mult = listOf(a[5]).map((x) => num(x) ?? NaN), vals = listOf(a[6]).map((x) => num(x) ?? NaN);

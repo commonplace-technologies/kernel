@@ -5,7 +5,7 @@
  * `bsp/OperandRepair.ts`, `OffsetSelfCrossing.ts`). Asked only after an
  * operation on the shell has failed, to say why.
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { hypot3 } from '../math/hypot';

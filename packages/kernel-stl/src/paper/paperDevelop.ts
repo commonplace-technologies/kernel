@@ -17,6 +17,7 @@ import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { maxOf, minOf } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export interface FlatPiece {
@@ -146,7 +147,7 @@ function unroll(top: MeshTopology, tris: number[], s: Developable): { corners: V
     const ang = (v: number): number => { let a = th.get(v); if (a === undefined) th.set(v, (a = raw(v)[0])); return a; };
     for (const t of tris) {
         const a0 = ang(m.tri[3 * t]), as = [a0, wrapNear(ang(m.tri[3 * t + 1]), a0, dev.period), wrapNear(ang(m.tri[3 * t + 2]), a0, dev.period)];
-        const lo = Math.min(...as), hi = Math.max(...as);
+        const lo = minOf(as), hi = maxOf(as);
         for (let b = Math.floor(((lo + Math.PI) / (2 * Math.PI)) * bins); b <= Math.floor(((hi + Math.PI) / (2 * Math.PI)) * bins); b++) count[((b % bins) + bins) % bins]++;
     }
     let cb = 0;
@@ -233,8 +234,8 @@ function overlaps(corners: V2[], outline?: boolean[]): boolean {
     const grid = new Map<string, number[]>();
     for (let i = 0; i < n; i++) {
         const xs = [0, 1, 2].map((c) => corners[3 * i + c][0]), ys = [0, 1, 2].map((c) => corners[3 * i + c][1]);
-        const x0 = Math.floor((Math.min(...xs) - minX) / cell), x1 = Math.floor((Math.max(...xs) - minX) / cell);
-        const y0 = Math.floor((Math.min(...ys) - minY) / cell), y1 = Math.floor((Math.max(...ys) - minY) / cell);
+        const x0 = Math.floor((minOf(xs) - minX) / cell), x1 = Math.floor((maxOf(xs) - minX) / cell);
+        const y0 = Math.floor((minOf(ys) - minY) / cell), y1 = Math.floor((maxOf(ys) - minY) / cell);
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
             const k = `${x},${y}`, g = grid.get(k);
             if (g) g.push(i); else grid.set(k, [i]);
@@ -298,7 +299,7 @@ function bisect(top: MeshTopology, tris: number[]): number[][] {
     let best = 0, axis = 0;
     for (let k = 0; k < 3; k++) {
         const vs = cs.map((c) => c[k]);
-        const span = Math.max(...vs) - Math.min(...vs);
+        const span = maxOf(vs) - minOf(vs);
         if (span > best) { best = span; axis = k; }
     }
     const sorted = cs.map((c) => c[axis]).sort((a, b) => a - b);

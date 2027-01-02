@@ -56,6 +56,7 @@ import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../../mat
 import { IMPORT_MIN_EXTENT_METERS, IO_LENGTH_FLOOR, TRIM_JOIN_REL } from '../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../math/hypot';
 import * as libm from '../../math/fdlibm';
+import { maxOf } from '../../lists';
 
 /** @internal */
 export type CheckStatus = 'pass' | 'fail' | 'info';
@@ -603,7 +604,7 @@ export function shellProblem(h: ImportShell, tol: number): string | null {
             for (const p of outer) size = Math.max(size, dist(p, outer[0]));
             if (nl > 0) {
                 const u: Vec3 = [n[0] / nl, n[1] / nl, n[2] / nl];
-                const bend = Math.max(...pts.map((p) => Math.abs((p[0] - outer[0][0]) * u[0] + (p[1] - outer[0][1]) * u[1] + (p[2] - outer[0][2]) * u[2])));
+                const bend = maxOf(pts.map((p) => Math.abs((p[0] - outer[0][0]) * u[0] + (p[1] - outer[0][1]) * u[1] + (p[2] - outer[0][2]) * u[2])));
                 if (bend > 2 * Math.max(tol, h.tolerance ?? 0) + APPROXIMATION_REL * size) return `face ${fi}: a flat face is bent by ${bend.toExponential(2)}`;
             }
         }

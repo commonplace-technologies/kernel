@@ -28,7 +28,7 @@ import { tessellateHalfEdge } from './EdgeTessellation';
 import { tagWindowPanesAsHostPatch } from './WindowPaneHostPatch';
 import { surfaceOf } from './TorsalDecal.testutil';
 import { projectPointToRuledUV } from './PointLocation';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
 

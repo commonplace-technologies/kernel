@@ -24,6 +24,7 @@ import { minimaxFit } from '../stlMinimax';
 import { subsample } from '../stlFit';
 import type { FitSurface } from '../stlSurface';
 import { libm } from '@commonplace-technologies/kernel/internal';
+import { maxOf } from '@commonplace-technologies/kernel/internal';
 
 /** @internal */
 export type Developable =
@@ -235,7 +236,7 @@ function refineCone(pt: Patch, start: Developable & { kind: 'cone' }, steps = 8)
     let x = [...start.apex, libm.acos(Math.max(-1, Math.min(1, a[2]))), libm.atan2(a[1], a[0]), start.halfAngle];
     let r = res(x), cost = r.reduce((s, v) => s + v * v, 0);
     let lambda = 0.001; // the damping a Levenberg–Marquardt run starts from (Marquardt, 1963), not a tolerance
-    const size = Math.max(RESOLUTION_REL, ...pts.map((p) => len(sub(p, start.apex))));
+    const size = Math.max(RESOLUTION_REL, maxOf(pts.map((p) => len(sub(p, start.apex)))));
     for (let it = 0; it < steps; it++) {
         const eps = [APPROXIMATION_REL * size, APPROXIMATION_REL * size, APPROXIMATION_REL * size, PAPER_ANGLE_STEP, PAPER_ANGLE_STEP, PAPER_ANGLE_STEP];
         const J = eps.map((e, k) => { const y = [...x]; y[k] += e; return res(y).map((v, i) => (v - r[i]) / e); });

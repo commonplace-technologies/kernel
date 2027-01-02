@@ -30,6 +30,7 @@ import type { Refusal } from '@commonplace-technologies/kernel/internal';
 import { refusalFields } from '@commonplace-technologies/kernel/internal';
 import type { Writable } from '@commonplace-technologies/kernel/internal';
 import { say, sentences } from '@commonplace-technologies/kernel/internal';
+import { minOf, pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * How to read: `document: false` reads the bodies alone; `select` builds
@@ -290,7 +291,7 @@ function shareOf(read: ReturnType<typeof readIfcFile>, of: number): { definition
     const load = new Array<number>(of).fill(0);
     const group = new Map<string, number>();
     for (const [r, w] of [...weight].sort((a, b) => b[1] - a[1])) {
-        const k = load.indexOf(Math.min(...load));
+        const k = load.indexOf(minOf(load));
         group.set(r, k);
         load[k] += w;
     }
@@ -473,7 +474,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             const w = wires.get(id);
             if (w) bodies.push({ id: `${id}.wires`, model: modelOf(w.mesh), open: true, matrix, sources: w.sources });
             if (!b && !w && !sweptRefused.has(id)) refused.push(notBuilt.get(id) ?? 'not built');
-            refused.push(...(sweptRefused.get(id) ?? []));
+            pushAll(refused, (sweptRefused.get(id) ?? []));
         }
         return { globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: tally, refused };
     };
@@ -544,6 +545,6 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
             detail: sentences(say('ledger.read.ifc-cuts-refused', { why: refusedCuts.map(([why, k]) => `${k} ${why}`) })) });
     }
-    ledger.push(...checksLedger);
+    pushAll(ledger, checksLedger);
     return { ok: true, schema: read.schema, elements: out, unit: kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}), ...(part ? { part } : {}) };
 }

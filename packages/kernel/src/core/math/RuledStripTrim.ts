@@ -69,7 +69,7 @@
  * @see ../bsp/TessellationGateway.ts
  */
 
-import earcut from 'earcut';
+import { earcut } from './earcut';
 import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION, UNIT_ZERO } from './tolerances/basis';
 import { UV_SLIVER_AREA_MIN } from './tolerances/math';

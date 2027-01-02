@@ -16,6 +16,7 @@ import { basisInto, findSpan } from '../../math/nurbs/NurbsCore';
 import { PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { NURBS_COEFFICIENT_MATCH, NURBS_DIFFERENCE_STEP, NURBS_EQUAL_WEIGHT_REL } from '../../math/tolerances/io';
 import { libm } from '../../math/libm';
+import { pushAll } from '../../lists';
 
 /**
  * A NURBS curve on [0, 1]: degree, full clamped knot vector, controls,
@@ -291,11 +292,11 @@ export function tangentDevelopableRailNurbs(
             // A rational Bézier is unchanged by scaling its weights: match
             // the shared control's weight.
             const r = out.weights![out.weights!.length - 1] / spans[j].weights![0];
-            out.knots.push(...Array(6).fill(breaks[j]));
-            out.controls.push(...spans[j].controls.slice(1));
-            out.weights!.push(...spans[j].weights!.slice(1).map((x) => x * r));
+            pushAll(out.knots, Array(6).fill(breaks[j]));
+            pushAll(out.controls, spans[j].controls.slice(1));
+            pushAll(out.weights!, spans[j].weights!.slice(1).map((x) => x * r));
         }
-        out.knots.push(...Array(7).fill(1));
+        pushAll(out.knots, Array(7).fill(1));
         return out;
     };
     const a = join(s0);

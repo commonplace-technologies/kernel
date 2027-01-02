@@ -42,6 +42,7 @@ import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IO_LENGTH_FLOOR, NURBS_DIFFERENCE_STEP } from '../../math/tolerances/io';
 import { hypot3 } from '../../math/hypot';
 import { libm } from '../../math/libm';
+import { maxOf, minOf } from '../../lists';
 
 /**
  * Where `he` starts: its twin's end, or, on an open face's edge saved with
@@ -555,11 +556,11 @@ export class BrepGeometry {
         const pts = [all.outer.points, ...all.innerLoops.map((l) => l.points)].flat();
         const hits = pts.map((p) => grid.reduce((best, g) => (g.p.distanceToSquared(p) < best.p.distanceToSquared(p) ? g : best)));
         let us = hits.map((h) => h.u);
-        if (closed && Math.max(...us) - Math.min(...us) > 0.5) us = us.map((u) => (u < 0.5 ? u + 1 : u));
+        if (closed && maxOf(us) - minOf(us) > 0.5) us = us.map((u) => (u < 0.5 ? u + 1 : u));
         const vs = hits.map((h) => h.v);
         const m = 2 / N;
-        const lo = (xs: number[], open: boolean) => (open ? Math.max(0, Math.min(...xs) - m) : Math.min(...xs) - m);
-        const hi = (xs: number[], open: boolean) => (open ? Math.min(1, Math.max(...xs) + m) : Math.max(...xs) + m);
+        const lo = (xs: number[], open: boolean) => (open ? Math.max(0, minOf(xs) - m) : minOf(xs) - m);
+        const hi = (xs: number[], open: boolean) => (open ? Math.min(1, maxOf(xs) + m) : maxOf(xs) + m);
         if (pts.length === 0) return { u0: 0, u1: 1, v0: 0, v1: 1 };
         const u0 = lo(us, !closed), u1 = hi(us, !closed);
         // A band the patch goes all the way round is fitted whole.

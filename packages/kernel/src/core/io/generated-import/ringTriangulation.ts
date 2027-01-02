@@ -5,8 +5,9 @@
  * unfolding of folded flat patches (`foldedTriangles.ts`).
  * @internal
  */
-import earcut from 'earcut';
+import { earcut } from '../../math/earcut';
 import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
+import { spliceAll } from '../../lists';
 
 /**
  * Put back the ring points earcut dropped. Earcut removes a ring point
@@ -48,7 +49,7 @@ export function restoreDroppedRingPoints(tris: number[], count: number, holeStar
                 const chain = forward ? [a, ...skipped, b] : [b, ...[...skipped].reverse(), a];
                 const fan: number[] = [];
                 for (let i = 0; i + 1 < chain.length; i++) fan.push(chain[i], chain[i + 1], x);
-                out.splice(t, 3, ...fan);
+                spliceAll(out, t, 3, fan);
                 break;
             }
         }

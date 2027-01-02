@@ -12,6 +12,7 @@ import { readPipeNetworks, type PipeNetworkRead } from './landXmlPipes';
 import { defaultOrigin, LandXmlFrame, readPoint, readTuples, readUnits, type UnitsProblem } from './landXmlFrame';
 import { planPieces, type PlanPiece, type PlanProblem } from './landXmlPlan';
 import { decodeXml, parseXml, XmlError, type XmlElement } from './landXmlParse';
+import { pushAll } from '@commonplace-technologies/kernel/internal';
 
 /**
  * A surface read: its definition in its own frame (meters) and where that frame stands in the file's.
@@ -264,7 +265,7 @@ function sourceData(s: XmlElement, frame: LandXmlFrame, notRead: Map<string, num
         } else if (c.name === 'DataPoints') {
             for (const list of c.children.filter((x) => x.name === 'PntList3D')) {
                 const t = readTuples(list.text, 3);
-                if (t) dataPoints.push(...t.map((x) => frame.point(x)));
+                if (t) pushAll(dataPoints, t.map((x) => frame.point(x)));
                 else add(notRead, c.name);
             }
         } else add(notRead, c.name);

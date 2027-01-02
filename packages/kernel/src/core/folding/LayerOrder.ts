@@ -32,7 +32,7 @@
  *
  * @module
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { FoldSheet } from './FoldSheet';
 import { MOUNTAIN_SIGN } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_SHRINK, FOLD_OVERLAP_REL, FOLD_STEP_ANGLE } from '../math/tolerances/folding';

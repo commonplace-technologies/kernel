@@ -62,7 +62,7 @@ import { newEntityId } from './EntityId';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { SELF_UNION_STEP_REACH, SELF_UNION_STEP_REL } from '../math/tolerances/halfEdge';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import {
     boundsNoArea, cellSheet, crossingItem, edgesBetween, faceLoops, flatGroups, groupItems, outlineFan, planeCells, to2, to3, winding2,
     type FlatGroup, type FlatPlane, type PlaneCell,

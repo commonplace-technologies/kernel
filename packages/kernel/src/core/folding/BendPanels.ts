@@ -14,7 +14,7 @@
  *
  * @module
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { FoldCrease, FoldRingEntry, FoldSheet } from './FoldSheet';
 import * as libm from '../math/fdlibm';
 

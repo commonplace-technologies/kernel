@@ -19,7 +19,7 @@
  *
  * @module
  */
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { denseSheet } from './DenseSheet';
