@@ -325,7 +325,7 @@ export function sketchValidate(ctx: Adoption, drawn: () => number = () => -1): (
     const { arr, facelessCells } = ctx;
     return (after, diff) => {
         if (!curvedStructureOk(arr, after)) return null;
-        return facelessCells ? { ...SKETCH_PLAN, voidAfter: cellsLeftOpen(ctx.beforeStructure, after, diff, facelessCells, new Set(arr.fragmentsOwnedBy(drawn()).map((f) => f.id))) } : SKETCH_PLAN;
+        return facelessCells ? { ...SKETCH_PLAN, voidAfter: cellsLeftOpen(after, diff, facelessCells, new Set(arr.fragmentsOwnedBy(drawn()).map((f) => f.id))) } : SKETCH_PLAN;
     };
 }
 

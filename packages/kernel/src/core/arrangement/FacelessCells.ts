@@ -16,13 +16,12 @@ import { dartKey, reverseDartKey } from './DartCycle';
  * @internal
  */
 export function cellsLeftOpen(
-    before: ArrangementStructure, after: ArrangementStructure, diff: CellDiff, faceless: ReadonlySet<string>,
+    after: ArrangementStructure, diff: CellDiff, faceless: ReadonlySet<string>,
     drawn: ReadonlySet<number>,
 ): Set<string> {
     const open = new Set<string>();
     if (faceless.size === 0) return open;
-    const whole = (a: Cell, b: Cell, others: readonly { cell: Cell }[]): boolean => others.every(({ cell }) => {
-        if (cell.id === a.id) return true;
+    const whole = (a: Cell, b: Cell, others: readonly Cell[]): boolean => others.every((cell) => {
         const p = interiorPoint(cell);
         return !p || !cellContains(b, p) || a.holes.some((h) => parityInside(p, h));
     });
@@ -33,8 +32,8 @@ export function cellsLeftOpen(
     }).map((r) => r.cell.id));
     for (const s of diff.survived) {
         if (!faceless.has(s.before.id) || redrawn.has(s.after.id)) continue;
-        // Not divided, and nothing beside it joined to it.
-        if (!s.changed || (whole(s.after, s.before, after.cells) && whole(s.before, s.after, before.cells))) open.add(s.after.id);
+        // Not divided (a part would be a new cell), and nothing beside it joined to it (that cell would be gone).
+        if (!s.changed || (whole(s.after, s.before, diff.created) && whole(s.before, s.after, diff.killed))) open.add(s.after.id);
     }
     return open;
 }
