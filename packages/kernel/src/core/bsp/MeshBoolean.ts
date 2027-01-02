@@ -95,7 +95,7 @@ import { joinCoincidentShells } from '../half-edge/JoinCoincidentShells';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { insideOutOperand, plainlyFacesOut } from './InsideOutOperand';
 import { resultThinnerThanWeld } from './WeldThinShells';
-import { contractSubWeldEdges } from './SubWeldEdges';
+import { contractSubWeldEdges, type SubWeldKeep } from './SubWeldEdges';
 import { foldedBackLoop } from '../half-edge/FoldedBackLoop';
 import {
     tessellateMeshForBsp,
@@ -389,14 +389,28 @@ function tryExact(
         // a needle triangle narrower than the tolerance: flipped out (`NeedleFaceFlip.ts`);
         // a tongue of a face with no width: folded (`FlatTongueFold.ts`).
         const box = (m: HalfEdgeMesh) => new Box3().setFromPoints([...m.vertices.values()].map((v) => v.position));
-        const mended = (m: HalfEdgeMesh, near: Box3): HalfEdgeMesh | null => {
+        const mended = (m: HalfEdgeMesh, near: Box3, keep: SubWeldKeep): HalfEdgeMesh | null => {
             const split = splitWarpedFlatFaces(m, near);
             const flipped = flipNeedleTriangles(split ?? m, near, toleranceContext.linear);
             const folded = foldFlatTongues(flipped ?? split ?? m, near, toleranceContext.linear) ?? flipped ?? split;
-            // An edge shorter than the weld: contracted (`SubWeldEdges.ts`).
-            return contractSubWeldEdges(folded ?? m, near, toleranceContext.linear) ?? folded;
+            // An edge shorter than the weld: contracted to one end (`SubWeldEdges.ts`).
+            return contractSubWeldEdges(folded ?? m, near, toleranceContext.linear, keep) ?? folded;
         };
-        const again = () => { const sa = mended(a, box(b)), sb = mended(b, box(a)); return sa || sb ? engine.exactBoolean(sa ?? a, sb ?? b, op) : null; };
+        const tryMended = (keep: SubWeldKeep) => {
+            const sa = mended(a, box(b), keep), sb = mended(b, box(a), keep);
+            return sa || sb ? engine.exactBoolean(sa ?? a, sb ?? b, op) : null;
+        };
+        // The older end first; the ends by place after, as ids differ between copies of one solid.
+        const again = () => {
+            let last: ReturnType<typeof tryMended> = null;
+            for (const keep of ['older', 'first', 'last'] as const) {
+                const r = tryMended(keep);
+                if (r === null) return last;
+                if (r.kind !== 'refused') return r;
+                last = r;
+            }
+            return last;
+        };
         const r2 = faceLineageListening() ? holdFaceLineage(again, (x) => x !== null && x.kind !== 'refused').value : again();
         if (r2 && r2.kind !== 'refused') return { mesh: r2.mesh, engine: { used: 'exact', exactMs: nowMs() - t0 } };
     }
