@@ -14,7 +14,9 @@
  * imprint judges everything else in, widened by the faces' own edge
  * tolerances, where the solve reads their overlap.
  */
+import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { Vector3 } from '../math/linear';
+import { hypot2 } from '../math/hypot';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { distanceToRailSurface } from './RailSurfaceDistance';
@@ -135,7 +137,10 @@ const COSURFACE_EDGE_SAMPLES = 3;
 function surfaceDistanceOf(m: HalfEdgeMesh, f: Face): ((p: Vector3) => number | null) | null {
     const s = f.surface;
     const pair = s.kind === 'host-patch' ? null : railPairOfFace(f);
-    if (pair) return (p) => offRuling(pair.rails, p);
+    if (pair) {
+        const round = revolvedRulingOf(pair.rails);
+        return round ? (p) => Math.min(offRuling(pair.rails, p), round(p)) : (p) => offRuling(pair.rails, p);
+    }
     if (s.kind === 'ruled' || s.kind === 'developable-bezier' || s.kind === 'host-patch' || s.kind === 'trimmed-rail') return (p) => distanceToRailSurface(m, f, p);
     const g = s.kind === 'trimmed-patch' ? s.patch
         : s.kind === 'nurbs-surface-bicubic' || s.kind === 'rational-bezier-bicubic-patch' || s.kind === 'tangent-developable' ? s : null;
@@ -143,6 +148,44 @@ function surfaceDistanceOf(m: HalfEdgeMesh, f: Face): ((p: Vector3) => number | 
     const ev = gridSurfaceEval(g);
     return (p) => projectToSurface(ev, p).dist;
 }
+
+/**
+ * A rail pair between two arcs about one axis whose end rulings each lie
+ * in a plane through the axis is a piece of a cylinder or cone. The
+ * distance from a point to the whole of that surface, round the axis past
+ * the arcs' ends as well as along the rulings (two walls of one cylinder
+ * that overlap in a strip round it: a hinge turn's wedge on the wall a
+ * turn before it raised); `null` for any other rail pair.
+ */
+function revolvedRulingOf(rails: Parameters<typeof projectToRailPair>[0]): ((p: Vector3) => number) | null {
+    const { railA: a, railB: b } = rails;
+    if (a.type !== 'arc' || b.type !== 'arc') return null;
+    const axis = a.normal.clone().normalize();
+    const size = Math.max(a.radius, b.radius, a.center.distanceTo(b.center));
+    const near = REVOLVED_RULING_REL * Math.max(size, Number.MIN_VALUE);
+    if (Math.abs(Math.abs(axis.dot(b.normal.clone().normalize())) - 1) > REVOLVED_RULING_REL) return null;
+    const off = (q: Vector3) => { const d = q.clone().sub(a.center); return d.sub(axis.clone().multiplyScalar(d.dot(axis))).length(); };
+    if (off(b.center) > near) return null;
+    // Each end ruling in a plane through the axis: its two ends at one angle round it.
+    for (const u of [0, 1]) {
+        const pa = railPairPoint(rails, u, 0), pb = railPairPoint(rails, u, 1);
+        const ra = pa.clone().sub(a.center), rb = pb.clone().sub(b.center);
+        ra.sub(axis.clone().multiplyScalar(ra.dot(axis)));
+        rb.sub(axis.clone().multiplyScalar(rb.dot(axis)));
+        if (ra.clone().cross(rb).length() > near * Math.max(ra.length(), rb.length()) || ra.dot(rb) < 0) return null;
+    }
+    // The generator in the half-plane (ρ, z) round the axis through A's center.
+    const zB = b.center.clone().sub(a.center).dot(axis);
+    const g = { r: b.radius - a.radius, z: zB }, len = hypot2(g.r, g.z);
+    if (!(len > 0)) return null;
+    return (p) => {
+        const d = p.clone().sub(a.center), z = d.dot(axis), rho = d.sub(axis.clone().multiplyScalar(z)).length();
+        return Math.abs((rho - a.radius) * g.z - z * g.r) / len;
+    };
+}
+
+/** How far, relative to a rail pair's size, two arcs' axes and a ruling's ends may be from one axis and one plane through it. */
+const REVOLVED_RULING_REL = RESOLUTION_REL;
 
 /** The distance from `p` to the line of the ruling nearest it on the rail pair `rails`. */
 function offRuling(rails: Parameters<typeof projectToRailPair>[0], p: Vector3): number {
