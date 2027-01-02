@@ -46,6 +46,9 @@ const PATH = [new Vector3(0, 0, 0), new Vector3(0, 0, 0.5), new Vector3(2, 0, -0
 /** A fuzz run's path (`Sweep.pinchedMiter.test.ts`): 0.5 along −x, a 132° turn back, then a second corner. */
 const PINCHED = [new Vector3(0, 0, 1), new Vector3(-0.5, 0, 1), new Vector3(0.5, -0.5, 2), new Vector3(0.5, -2, 1.5)];
 
+/** The issue's path run on past its end, then bent 0.026° aside: a corner the tangent test alone let go (#1791). */
+const BENT = [...PATH, new Vector3(4, 0, -1.5), new Vector3(8, 0.002, -3.5)];
+
 /** An arc of radius 2 turning 60° on from the issue's path, tangent to its last run, in y = 0. */
 interface Arc { center: Vector3; radius: number; turn: number; out: Vector3; along: Vector3; axis: Vector3 }
 const ARC: Arc = (() => {
@@ -172,6 +175,18 @@ describe.each(FRAMES)('a circle swept along a run too short to miter — $name',
 describe('a sweep along a run too short to miter', () => {
     it('a square: one valid solid, each run swept, the corner filled out to its miter', () => sweepsRight(FRAMES[0], 'square', PATH, 2.8314));
     it('a circle round two corners out of one plane: the same', () => sweepsRight(FRAMES[0], 'circle', PINCHED, 2.926));
+    it('a square, run on past a slight bend: the same, the bend mitered', () => sweepsRight(FRAMES[0], 'square', BENT, 2.8314 + 3 * Math.sqrt(5)));
+    it('the slight bend loses nothing: a miter keeps area times length, where a square joint left a gap of 5.6e-5', async () => {
+        const volumeOf = async (path: readonly Vector3[]) => {
+            const { ctx, mesh, profileId, pathIds } = doc(FRAMES[0], 'square', path);
+            const r = await pathSweep(ctx, pathSweepParams.parse({ profileFaceId: profileId, pathEdgeIds: pathIds }));
+            expect(r.ok).toBe(true);
+            return computeSignedVolume(mesh);
+        };
+        const straight = [...BENT.slice(0, 4), new Vector3(8, 0, -3.5)];
+        const added = BENT[4].distanceTo(BENT[3]) - straight[4].distanceTo(straight[3]);
+        expect(Math.abs(await volumeOf(BENT) - await volumeOf(straight) - added)).toBeLessThan(1e-6);
+    });
     // The runs' 2.8315 and 2.1919, and the arc's area × 2π/3 (#1780).
     it('a square, the path ended by an arc: the same, and the arc swept round its axis', () => sweepsRight(FRAMES[0], 'square', PATH, 4.926, ARC));
     it('a circle, the path ended by an arc: the same', () => sweepsRight(FRAMES[0], 'circle', PATH, 3.837, ARC));
