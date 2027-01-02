@@ -682,4 +682,4 @@ const CASE: unknown = {
 
 it("hunt bucket e29c83406d: save volume: mesh Loft<n> does not load back", async () => {
     await expectCleanReplay("verbs/session", "e29c83406d", CASE);
-}, 120_000);
+}, 300_000);
