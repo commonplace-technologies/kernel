@@ -28,7 +28,11 @@
 # trusted publisher can only be added to a package that exists, so the very
 # first version of each package is published with a short-lived token held
 # as the `npm` environment's NPM_TOKEN secret; delete that secret after the
-# first publish. With `stage` set, the versions go to npm's staging area
+# first publish. Add the trusted publisher within two days of a workflow
+# publish that uses it (npm expires one that no publish has validated), and
+# tick "Allow npm publish" under Allowed actions: a trusted publisher made
+# since September 2026 allows only `npm stage publish` by default, and a
+# direct publish is refused with "OIDC permission denied for this action". With `stage` set, the versions go to npm's staging area
 # instead and appear only when a maintainer approves them on npmjs.com.
 name: Publish
 
