@@ -34,6 +34,7 @@ import {
     type ConstraintSplit,
     type SyncPlan,
 } from './ArrangementSync';
+import { drawnInOpening } from './FacelessCells';
 import { absorbOpenings, carriesLoops, coverOpenings, placeAcrossOpenings, type AbsorbedFace } from './OpeningsTakenIn';
 import { hypot2 } from '../math/hypot';
 import * as libm from '../math/fdlibm';
@@ -169,7 +170,7 @@ function planEntangledSyncOn(
         const rep = interiorPoint(c);
         if (!rep) return null;
         const container = ctx.beforeStructure.cells.find((r) => cellContains(r.cell, rep));
-        if (container && ctx.voidCellIds.has(container.cell.id)) voidAfter.add(c.id);
+        if (container && ctx.voidCellIds.has(container.cell.id)) { if (!drawnInOpening(ctx, after, c, container)) voidAfter.add(c.id); }
         else if (container && ctx.cellFace.get(container.cell.id)) partsOfFaces.add(c.id);
     }
 
