@@ -658,10 +658,12 @@ export function makeArcEdge(
         // Nor a curved face an end of the arc is off (an arc drawn in a
         // ring cap's plane, across the cap's edge, held both ends with the
         // wall below the cap: nightly soak seed 6, 2026-11-30), nor one the
-        // arc itself runs off, both ends on its outline.
+        // arc itself runs off, both ends on its outline. (Read at more than
+        // its middle, which can be where the arc passes back through the
+        // face: kernel issue https://github.com/commonplace-technologies/kernel/issues/1912.)
         const offCurved = (f: Face): boolean => f.surface.kind !== 'planar'
             && (f.surface.kind === 'trimmed-rail' || hasRails(f.surface))
-            && (chordEndOffRailSurface(mesh, f, v1, v2) || (isArc(curve) && pointsOffRailSurface(mesh, f, [pointOnArc(curve, 0.5)])));
+            && (chordEndOffRailSurface(mesh, f, v1, v2) || (isArc(curve) && pointsOffRailSurface(mesh, f, [0.25, 0.5, 0.75].map((t) => pointOnArc(curve, t)))));
         // Nor a bent face of straight sides (a ruled quad or chain) whose
         // outline is off the arc's plane: no circle lies on it (fuzz hunt
         // bucket 8c3d4ee269, an arc along two edges of a bent face).
