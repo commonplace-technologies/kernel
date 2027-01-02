@@ -209,7 +209,10 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
     // before the turn) and across the other slab the part sweeps a sector
     // of the turn: 3 + θ/2 in all. It stops where the top lands on the wall
     // under the hinge, at 270°.
-    for (const deg of [225, 240, 270]) {
+    // Where the two parts reach alike, the half turn's raised half cylinder
+    // touches the rim of the one it cut, along the wall past the line: the
+    // turn is made at once, not from there.
+    for (const deg of [185, 200, 225, 240, 250, 265, 270]) {
         it(`past the half turn, ${deg}°: as a half turn and then the rest`, () => {
             const sweep = (deg * Math.PI) / 180;
             const mesh = new HalfEdgeMesh();
@@ -217,6 +220,8 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
             turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, sweep, 8, carver);
             expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
             expect(computeSignedVolume(mesh)).toBeCloseTo(3 + sweep / 2, 9);
+            // From the half turn the exact Boolean builds the rest only at some sweeps.
+            if (![225, 240, 270].includes(deg)) return;
             const twice = new HalfEdgeMesh();
             addPolygonPrismShell(twice, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
             turnSolidFaceOnEdge(twice, topOfL(twice), ENDS1, AXIS, Math.PI, 8, carver);
@@ -233,7 +238,7 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
     // of radius ½ across both slabs, the foot cuts one back through the half
     // disc the first half raised across its own slab. Past the half turn
     // the volume grows by (½ · ¼ · 2 − ½ · ¼) per radian.
-    for (const deg of [200, 230, 260]) {
+    for (const deg of [200, 230, 260, 269]) {
         it(`past the half turn, ${deg}°, the part beside the hinge shorter than the foot: both parts go on`, () => {
             const sweep = (deg * Math.PI) / 180;
             const mesh = new HalfEdgeMesh();
@@ -248,6 +253,28 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
             // the block reaches (x ≥ 1.5: π/2 less half the segment past ½).
             const half = 2 + Math.PI / 4 - (Math.PI / 2 - (Math.acos(0.5) - 0.5 * Math.sqrt(0.75)) / 2);
             expect(computeSignedVolume(mesh)).toBeCloseTo(half + (sweep - Math.PI) / 8, 9);
+        });
+    }
+
+    // Where the part beside the hinge reaches farther (1½) than the foot,
+    // the half turn lays it over the foot's cut: the same as the half turn
+    // and then the rest.
+    for (const deg of [200, 245]) {
+        it(`past the half turn, ${deg}°, the part beside the hinge longer than the foot: as a half turn and then the rest`, () => {
+            const sweep = (deg * Math.PI) / 180;
+            const longL = [[0.5, 0], [3, 0], [3, 1], [2, 1], [2, 2], [0.5, 2]].map(([x, y]) => new Vector3(x, y, 0));
+            const mesh = new HalfEdgeMesh();
+            addPolygonPrismShell(mesh, longL, 1);
+            turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, sweep, 8, carver);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            const twice = new HalfEdgeMesh();
+            addPolygonPrismShell(twice, longL, 1);
+            turnSolidFaceOnEdge(twice, topOfL(twice), ENDS1, AXIS, Math.PI, 8, carver);
+            const folded = [...twice.faces.values()].find((f) => f.surface.kind === 'planar'
+                && twice.getFaceVertices(f).every((v) => Math.abs(v.position.z - 1) < 1e-9))!;
+            turnSolidFaceOnEdge(twice, folded, ENDS1, AXIS, sweep - Math.PI, 8, carver);
+            expect(validateMesh(twice, '+1', { expectClosed: true })).toEqual([]);
+            expect(computeSignedVolume(mesh)).toBeCloseTo(computeSignedVolume(twice), 9);
         });
     }
 
