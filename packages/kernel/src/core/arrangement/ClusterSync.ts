@@ -10,7 +10,7 @@
  * is described there.
  * @internal
  */
-import { drawnInOpening } from './FacelessCells';
+import { drawnInOpening } from './DrawnInOpening';
 import { CHECK_LOCAL_READS, boxAround, halfEdgesNearBox } from '../half-edge/LocalReach';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
