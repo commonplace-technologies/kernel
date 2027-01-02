@@ -141,32 +141,76 @@ export function fillRoundFeet(mesh: HalfEdgeMesh, drawn: HalfEdge[]): HalfEdge[]
  */
 export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], touching = false): HalfEdge[] | null {
     let best: HalfEdge[] | null = null;
-    for (const he of drawn) {
-        if ((he.face && he.twin!.face) || he.rotationNext === he || he.twin!.rotationNext === he.twin) continue;
-        const a = he.twin!.vertex.position, b = he.vertex.position;
-        const tol = planeTolerance(mesh, [a, b]);
-        const frames = wirePlaneCandidates(mesh, he.twin!.vertex, he.vertex, tol);
-        if (Math.abs(a.z) <= tol && Math.abs(b.z) <= tol) frames.push(SKETCH_FRAME);
-        // (Its own plane, for an arc; for a line, that of an arc it is the chord of.)
-        const arc = [he, ...collectVertexRing(he.vertex, mesh.loopWalkBound(), 'loopNeedingCorners').filter((h) => h.vertex === he.twin!.vertex)].find((h) => h.curve.type === 'arc')?.curve;
-        if (arc?.type === 'arc') frames.push(buildPlaneFrame(canonicalizePlaneNormal(arc.normal.clone().normalize()), a));
-        for (const frame of frames) {
-            for (const side of [he, he.twin!].filter((h) => !h.face)) {
-                for (const f of [frame, buildPlaneFrame(frame.normal.clone().negate(), frame.origin)]) {
-                    const held: Held = { frames: [], corners: [], slits: [], apart: [], touching };
+    // (The loop beside `he`'s free side in `frame`; `through`: only one along that edge.)
+    const look = (he: HalfEdge, frame: PlaneFrame, tol: number, through: readonly HalfEdge[] | null): void => {
+        for (const side of [he, he.twin!].filter((h) => !h.face)) {
+            for (const f of [frame, buildPlaneFrame(frame.normal.clone().negate(), frame.origin)]) {
+                const read = (asOne: boolean): Held => {
+                    const held: Held = { frames: [], corners: [], slits: [], apart: [], touching: asOne };
                     try {
                         fillCellBeside(mesh, side, f, he.curve.type !== 'line', false, held, false, null);
                     } catch (e) {
                         if (!(e instanceof ArrangementRejection)) throw e;
                     }
-                    const loop = held.apart![0];
-                    if (loop && (!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)
-                        && !closesCrossedPocket(mesh, he, loop) && !faceRunsThrough(mesh, loop, f, tol)) best = loop;
-                }
+                    return held;
+                };
+                // (A plane with two edges on one line is read with them as one.)
+                let held = read(touching);
+                if (held.declined && !touching) held = read(true);
+                const loop = held.apart![0];
+                if (!loop || (through && !loop.some((h) => through.includes(h)))) continue;
+                if ((!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)
+                    && !closesCrossedPocket(mesh, he, loop) && !faceRunsThrough(mesh, loop, f, tol)) best = loop;
             }
         }
+    };
+    for (const he of drawn) {
+        const a = he.twin!.vertex.position, b = he.vertex.position;
+        const tol = planeTolerance(mesh, [a, b]);
+        if (he.face && he.twin!.face) {
+            // (With both its faces in one plane, the loop may lie in another:
+            // it is read from the open edges at its ends.)
+            const uses = halfEdgesOfEdge(he);
+            for (const { edge, frame } of openPlanesAt(mesh, he, tol)) look(edge, frame, tol, uses);
+            continue;
+        }
+        if (he.rotationNext === he || he.twin!.rotationNext === he.twin) continue;
+        const frames = wirePlaneCandidates(mesh, he.twin!.vertex, he.vertex, tol);
+        if (Math.abs(a.z) <= tol && Math.abs(b.z) <= tol) frames.push(SKETCH_FRAME);
+        // (Its own plane, for an arc; for a line, that of an arc it is the chord of.)
+        const arc = [he, ...collectVertexRing(he.vertex, mesh.loopWalkBound(), 'loopNeedingCorners').filter((h) => h.vertex === he.twin!.vertex)].find((h) => h.curve.type === 'arc')?.curve;
+        if (arc?.type === 'arc') frames.push(buildPlaneFrame(canonicalizePlaneNormal(arc.normal.clone().normalize()), a));
+        for (const frame of frames) look(he, frame, tol, null);
     }
     return best;
+}
+
+/**
+ * The edges at the ends of `he`, a straight edge between two flat faces of
+ * one plane, that are open on a side, each with the plane through it and
+ * `he`. Not that one plane: `he` has no side left there. None where the two
+ * faces meet at an angle: a loop there is a section through the solid they
+ * are faces of (the pentagon round a corner of an icosahedron).
+ */
+function openPlanesAt(mesh: HalfEdgeMesh, he: HalfEdge, tol: number): { edge: HalfEdge; frame: PlaneFrame }[] {
+    const out: { edge: HalfEdge; frame: PlaneFrame }[] = [];
+    if (he.curve.type !== 'line') return out;
+    const a = he.twin!.vertex.position, dir = he.vertex.position.clone().sub(a).normalize();
+    const [m, other] = [he.face!, he.twin!.face!].map((f) => flatFaceNormal(mesh, f));
+    if (!m || !other || Math.abs(m.dot(other)) < -AGAINST_IN_PLANE_COS) return out;
+    for (const into of [he, he.twin!]) {
+        for (const edge of collectVertexRing(into.vertex, mesh.loopWalkBound(), 'openPlanesAt')) {
+            if (edge === into.twin || (edge.face && edge.twin!.face)) continue;
+            const n = edge.curve.type === 'arc' ? edge.curve.normal.clone().normalize()
+                : dir.clone().cross(edge.vertex.position.clone().sub(into.vertex.position));
+            const off = n.length();
+            if (edge.curve.type === 'arc' ? Math.abs(n.dot(dir)) > UNIT_ZERO : off <= tol) continue;
+            canonicalizePlaneNormal(n.divideScalar(off));
+            if (Math.abs(m.dot(n)) >= -AGAINST_IN_PLANE_COS) continue;
+            out.push({ edge, frame: buildPlaneFrame(n, a) });
+        }
+    }
+    return out;
 }
 
 /**
@@ -475,8 +519,8 @@ export function fillLoopInPlane(
     return null;
 }
 
-/** The frames a fill was refused in: by a corner's ring (`frames`), by a sheet at a corner of `loop` (`corners`), or by a loose line that runs into the cell (`slits`). With `apart`, nothing is filled: it takes the loops nothing refuses but what meets them at a corner. */
-interface Held { frames: PlaneFrame[]; slits: PlaneFrame[]; corners: { frame: PlaneFrame; loop: HalfEdge[]; planeTol: number}[]; apart?: HalfEdge[][]; touching?: boolean }
+/** The frames a fill was refused in: by a corner's ring (`frames`), by a sheet at a corner of `loop` (`corners`), or by a loose line that runs into the cell (`slits`). With `apart`, nothing is filled: it takes the loops nothing refuses but what meets them at a corner. `declined`: the plane could not be read. */
+interface Held { frames: PlaneFrame[]; slits: PlaneFrame[]; corners: { frame: PlaneFrame; loop: HalfEdge[]; planeTol: number}[]; apart?: HalfEdge[][]; touching?: boolean; declined?: boolean }
 
 /**
  * The plane round `free`. Where two vertices stand at a point of it, the
@@ -588,7 +632,10 @@ function fillCellBeside(
     if (!free) return null;
     // (Two vertices at a point are read as one where the loop gets corners of its own.)
     const ctx = adoptForFill(mesh, free, frame, settle, held?.apart !== undefined, held?.touching);
-    if (!ctx) return null;
+    if (!ctx) {
+        if (held) held.declined = true;
+        return null;
+    }
     const { cycles } = ctx.beforeStructure;
     const rec = cellBeside(ctx, free);
     const ci = rec?.outerCycle ?? -1;

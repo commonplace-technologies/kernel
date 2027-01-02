@@ -8,6 +8,7 @@ import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { hypot3 } from '../math/hypot';
+import { pointInLoopDropAxis } from './PointInLoop2D';
 
 /**
  * Every loop half-edge of a face: the threaded outer loop, then each inner loop.
@@ -67,4 +68,21 @@ export function faceSize(mesh: HalfEdgeMesh, f: Face): number {
         for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], c[i]); hi[i] = Math.max(hi[i], c[i]); }
     }
     return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+}
+
+/** The axis nearest `n`, the one to drop to read a loop square to `n` in 2D. */
+function dropAxisOf(n: Vector3): 0 | 1 | 2 {
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    return ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+}
+
+/**
+ * Whether `q`, in the plane of `poly` (normal `n`), lies inside it.
+ * @internal
+ */
+export function insideLoop(poly: readonly Vector3[], n: Vector3, q: Vector3): boolean {
+    const d = dropAxisOf(n);
+    const a = d === 0 ? q.y : d === 1 ? q.z : q.x;
+    const b = d === 0 ? q.z : d === 1 ? q.x : q.y;
+    return pointInLoopDropAxis(a, b, poly, d);
 }

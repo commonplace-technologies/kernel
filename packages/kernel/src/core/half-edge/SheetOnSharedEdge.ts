@@ -83,7 +83,6 @@ import { flatFaceNormal } from './FaceRegion';
 import { densifiedLoop, vectorArea2 } from './FaceRegionLoop';
 import { editLane } from './EditLane';
 import { restoreSplitDowngrade } from './SplitDescriptorMemo';
-import { pointInLoopDropAxis } from './PointInLoop2D';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
 import { candidateLoopFoldsBack } from './FoldedBackLoop';
 import { loopSelfCrossing } from './SelfCrossingLoop';
@@ -99,6 +98,7 @@ import { fuseOntoFreeSide, weldOpenCorners } from './FaceWeld';
 import { newellVector as newellOf } from '../math/PlanarPolygon';
 import { tryOnMesh } from './LiveSpeculation';
 import { straightRunOfOutline } from './OutlineRun';
+import { insideLoop, segmentDistance } from './FaceOutlineMeasure';
 
 /**
  * What {@link closeSheetOnSharedEdges} made.
@@ -245,11 +245,6 @@ function curveInPlane(h: HalfEdge, pl: Plane): boolean {
     return Math.abs(Math.abs(arc.normal.clone().normalize().dot(pl.n)) - 1) < PAR;
 }
 
-function dropAxisOf(n: Vector3): 0 | 1 | 2 {
-    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-    return ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
-}
-
 /** Move each loose line from a copied corner (of `corners`, the loop's) that lies inside the loop `poly` onto that corner's copy. */
 function carryLooseLinesInside(
     mesh: HalfEdgeMesh, corners: readonly Vertex[], poly: readonly Vector3[], n: Vector3, band: number,
@@ -269,13 +264,6 @@ function carryLooseLinesInside(
 function wireMidpoint(mesh: HalfEdgeMesh, w: HalfEdge): Vector3 {
     const along = densifiedLoop(mesh, [w]).slice(0, -1);
     return along.length ? along[Math.floor(along.length / 2)] : w.twin!.vertex.position.clone().lerp(w.vertex.position, 0.5);
-}
-
-function insideLoop(poly: readonly Vector3[], n: Vector3, q: Vector3): boolean {
-    const d = dropAxisOf(n);
-    const a = d === 0 ? q.y : d === 1 ? q.z : q.x;
-    const b = d === 0 ? q.z : d === 1 ? q.x : q.y;
-    return pointInLoopDropAxis(a, b, poly, d);
 }
 
 /**
@@ -407,13 +395,18 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
  * (the pentagons round two corners of an icosahedron) would cross the first.
  */
 function crossesFromCornerToCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, band: number): boolean {
-    const corners = new Map<Face, number[]>();
+    const poly = loopPolygon(loop), corners = new Map<Face, number[]>();
     loop.forEach((h, i) => {
         const v = origin(h);
         for (const f of new Set(verticesAt(mesh, v.position, v).flatMap((w) => [...facesAt(mesh, w)]))) corners.set(f, [...corners.get(f) ?? [], i]);
     });
     for (const [f, at] of corners) {
-        if (!at.some((i) => at.some((j) => j - i > 1 && j - i < loop.length - 1))) continue;
+        // (The line between the two runs inside the loop and the face: not along a side of the loop.)
+        const between = (i: number, j: number): boolean => {
+            const mid = origin(loop[i]).position.clone().lerp(origin(loop[j]).position, 0.5);
+            return insideLoop(poly, pl.n, mid) && poly.every((q, k) => segmentDistance(mid, q, poly[(k + 1) % poly.length]) > band) && mesh.pointInFaceTrimmed(mid, f);
+        };
+        if (!at.some((i) => at.some((j) => j - i > 1 && j - i < loop.length - 1 && between(i, j)))) continue;
         // (A sheet of its own may pass through: neither is a section.)
         if (mesh.getFaceHalfEdges(f).every((h) => isOneFaced(h) && !edgeStoresRadialRing(h))) continue;
         const off = mesh.getFaceVertices(f).map((v) => v.position.clone().sub(pl.p).dot(pl.n));
