@@ -3,12 +3,14 @@
  * and catch ones that went the wrong distance or moved the wrong face.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { draw, offset } from '../../../../../packages/kernel/src/kernel';
+import { draw, mirror, offset } from '../../../../../packages/kernel/src/kernel';
 import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/kernelApi';
 import { setMeshPostconditionGate } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { RESOLUTION_REL } from '../../../../../packages/kernel/src/core/math/tolerances/basis';
-import { pushBefore, pushBreaks } from './stepIntent';
+import { closedSoup } from './secondJudge';
+import { FuzzDocument, runStep, type VerbStep } from './VerbFuzzer';
+import { madeVolumeBreaks, mirrorBefore, mirrorBreaks, pushBefore, pushBreaks, revolveVolume } from './stepIntent';
 
 type P3 = [number, number, number];
 
@@ -63,5 +65,72 @@ describe('push and pull', () => {
         const open = new HalfEdgeMesh();
         await draw.rectangle(meshVerbContext(open), { corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] });
         expect(pushBefore(open, [...open.faces.values()][0], 0.5, 1)).toBeNull();
+    });
+});
+
+describe('drawn sizes', () => {
+    it('a box holds width × depth × height, and one a little taller does not', async () => {
+        expect(madeVolumeBreaks('box', await box([0, 0, 0], [2, 3, 0.5]), 3)).toEqual([]);
+        expect(madeVolumeBreaks('box', await box([0, 0, 0], [2, 3, 0.505]), 3).length).toBe(1);
+    });
+    it('a revolve by its angle, and a circle by Pappus', () => {
+        expect(revolveVolume(1, 2, 1, 360, false)).toBeCloseTo(Math.PI * 3, 12);
+        expect(revolveVolume(1, 3, 2, 180, true)).toBeCloseTo(Math.PI * 1 * Math.PI * 2, 12);
+    });
+});
+
+describe('drawn sizes, through the fuzzer', () => {
+    async function judged(step: VerbStep): Promise<{ doc: FuzzDocument; intent: () => string[] }> {
+        const doc = new FuzzDocument();
+        doc.judge = true;
+        const ran = await runStep(doc, step);
+        expect(ran?.result.ok).toBe(true);
+        expect(ran?.intent).toBeDefined();
+        return { doc, intent: ran!.intent! };
+    }
+    const cylinder = (wedge: number, axis: number, height: number): VerbStep => ({ op: 'cylinder', root: false, at: [1, 2, 1], radius: 2, height, axis, wedge, jitter: 0 });
+
+    it('a whole cylinder and its wedges hold their volume, on each axis and upside down', async () => {
+        for (const [wedge, axis, height] of [[0, 0, 2], [1, 1, 3], [2, 2, -2], [3, 0, 1]]) expect((await judged(cylinder(wedge, axis, height))).intent()).toEqual([]);
+    });
+
+    it('a cylinder that comes out another size is caught', async () => {
+        const { doc, intent } = await judged(cylinder(0, 0, 2));
+        // The check reads the step's mesh when it runs: a taller cylinder drawn in its place is a wrong answer.
+        expect((await runStep(doc, cylinder(0, 0, 3)))?.result.ok).toBe(true);
+        expect(intent().length).toBe(1);
+    });
+
+    it('a revolved rectangle or circle, on the axis or off it, holds its volume at each angle', async () => {
+        for (const [inner, degrees, circle] of [[0, 360, false], [1, 90, false], [2, 180, true], [1, 270, true]] as const) {
+            expect((await judged({ op: 'revolve', inner, width: 2, height: 3, degrees, circle })).intent()).toEqual([]);
+        }
+    });
+});
+
+describe('mirror', () => {
+    it('a copy lands on the far side of the plane, and one left in place is caught', async () => {
+        const m = await box([0, 0, 0], [1, 1, 1]);
+        const before = mirrorBefore(m, [2, 0, 0], [1, 0, 0], true)!;
+        expect((await mirror(meshVerbContext(m), { plane: { origin: [2, 0, 0], normal: [1, 0, 0] }, copy: true })).ok).toBe(true);
+        expect(mirrorBreaks(before, m)).toEqual([]);
+        const unmoved = await box([0, 0, 0], [1, 1, 1]);
+        expect(mirrorBreaks(before, unmoved).length).toBe(1);
+        expect(closedSoup(m).length).toBeGreaterThan(0);
+    });
+    it('a reflection in a diagonal plane is checked corner by corner', async () => {
+        const m = await box([0, 0, 0], [2, 1, 1]);
+        const n: [number, number, number] = [Math.SQRT1_2, -Math.SQRT1_2, 0];
+        const before = mirrorBefore(m, [3, 0, 0], n, false)!;
+        expect((await mirror(meshVerbContext(m), { plane: { origin: [3, 0, 0], normal: n }, copy: false })).ok).toBe(true);
+        expect(mirrorBreaks(before, m)).toEqual([]);
+        // The same solid a little off its reflection stays inside the reflected corners' box, and is caught by its corners.
+        const shifted = await box([0, 0, 0], [2, 1, 1]);
+        expect((await mirror(meshVerbContext(shifted), { plane: { origin: [3.1, 0, 0], normal: n }, copy: false })).ok).toBe(true);
+        expect(mirrorBreaks(before, shifted).length).toBe(1);
+    });
+
+    it('a step that succeeds and leaves nothing is caught', () => {
+        expect(madeVolumeBreaks('box', new HalfEdgeMesh(), 1).length).toBe(1);
     });
 });

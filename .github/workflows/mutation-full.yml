@@ -1,0 +1,94 @@
+# Every fault the mutation script can plant in ONE file, each planted
+# once (scripts/mutation/run.mjs --all): the whole list of what no test
+# notices there, to work through. The weekly sample
+# (.github/workflows/mutation.yml) stays the measure: its fresh sample is
+# drawn by a seed nobody picks, and this list is written against, so a
+# share counted on this list is not one to quote.
+#
+# By hand only. A file of a thousand sites is some twenty runner-hours, so
+# the shards run a few at a time and leave the pull-request checks their
+# runners.
+#
+# Each shard's verdicts are in its log, on the line that begins VERDICTS,
+# and in its artifact.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Mutation (whole file)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: The file's name in scripts/mutation/targets.json
+        default: validator
+      shards:
+        description: Shards the file's sites are shared between
+        default: '12'
+      parallel:
+        description: Shards that run at once
+        default: '4'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-full-${{ inputs.target }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target: ${{ steps.read.outputs.target }}
+      shards: ${{ steps.read.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          TARGET: ${{ inputs.target }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          node -e "
+            const t = require('./scripts/mutation/targets.json').targets.find((x) => x.name === process.env.TARGET);
+            if (!t) { console.error('no target named ' + process.env.TARGET); process.exit(1); }
+            const n = Number(process.env.SHARDS);
+            if (!Number.isInteger(n) || n < 1 || n > 64) { console.error('shards: a whole number from 1 to 64'); process.exit(1); }
+            console.log('target=' + JSON.stringify(t));
+            console.log('shards=' + JSON.stringify(Array.from({ length: n }, (_, i) => (i + 1) + '/' + n)));
+          " >> "$GITHUB_OUTPUT"
+
+  shard:
+    needs: plan
+    name: ${{ fromJSON(needs.plan.outputs.target).name }} ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Plant the faults
+        env:
+          FILE: ${{ fromJSON(needs.plan.outputs.target).file }}
+          TESTS: ${{ join(fromJSON(needs.plan.outputs.target).tests, ',') }}
+          SHARD: ${{ matrix.shard }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          node scripts/mutation/run.mjs "$FILE" --all --shard "$SHARD" --workers 4 \
+            --out mutation-out ${TESTS:+--tests "$TESTS"}
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-full-${{ strategy.job-index }}
+          path: mutation-out
+          retention-days: 14
+          if-no-files-found: ignore
