@@ -58,7 +58,7 @@ import { meshEffectiveHoleCount } from './FaceRegion';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, spliceRings, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from './DisjointShells';
+import { closedShellFaceList, findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from './DisjointShells';
 import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
 import { outgoingEdgeDirection } from './FanGeometry';
@@ -2206,7 +2206,7 @@ export const RADIAL_EDGE_OPS = {
     addEdgeUse, partUnlinkedGroups, linkRing, radialSense, reconcileFans, fanForDirection, settleRadialRings, resortEdgeRing, resortAndPair,
     otherUsesRunningAs, splitOtherUses, otherUsesThrough, mergeOneUse,
     radialCounts, radialCells, checkRadialCounts, partCountViolations, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
-    closedWithAttachedSheets, closedShellFaces, closedShellsCopy, splitAttachedSheets, carryAttachedSheets,
+    closedWithAttachedSheets, closedShellFaces, closedShellsCopy, closedShellFaceList, splitAttachedSheets, carryAttachedSheets,
     joinOverlap, pairAs, refanByFaces,
 };
 

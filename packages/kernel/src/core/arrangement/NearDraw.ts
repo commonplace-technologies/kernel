@@ -6,7 +6,7 @@
  * Split out of `ClusterAdoption.ts` (the file-size cap).
  * @internal
  */
-import { CHECK_LOCAL_READS, boxAround, halfEdgesAt, halfEdgesNearBox, inMeshOrder, verticesNearBox } from '../half-edge/LocalReach';
+import { CHECK_LOCAL_READS, boxAround, cellsNearBox, halfEdgesAt, halfEdgesNearBox, inMeshOrder, verticesNearBox } from '../half-edge/LocalReach';
 import { JournalMap, type JournalReader } from '../half-edge/KernelJournal';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -143,6 +143,13 @@ function loopVertices(face: Face): Vertex[] {
     return out;
 }
 
+/**
+ * The fewest vertices a model has before {@link verticesNearDrawLocal}
+ * reads a plane whole instead of a slab through it: on a smaller one a
+ * slab's cells cost little, and the pieces far from the draw are not built.
+ */
+const WHOLE_PLANE_READ_MIN = 4096;
+
 /** The most steps {@link loopVertices} walks a loop that does not close. */
 const LOOP_WALK_BOUND = 1 << 20;
 
@@ -258,7 +265,11 @@ function verticesNearDrawLocal(
     // finds every such piece; the narrower is read (on a long façade, the
     // band across its height, not its length). What each has read so far:
     const read: [[number, number], [number, number]] = [[Infinity, -Infinity], [Infinity, -Infinity]];
+    // Whether every vertex in the plane has been read (and so every piece
+    // built): nothing is left for a band to find.
+    let readEvery = false;
     const readBand = (): boolean => {
+        if (readEvery) return true;
         const across = (box[2] - box[0]) * (ext[3] - ext[1]) <= (box[3] - box[1]) * (ext[2] - ext[0]) ? 0 : 1;
         const lo = box[across] - tol, hi = box[across + 2] + tol;
         const done = read[across];
@@ -267,6 +278,19 @@ function verticesNearDrawLocal(
             ? [lo, Math.min(ext[1], box[1]) - tol, hi, Math.max(ext[3], box[3]) + tol]
             : [Math.min(ext[0], box[0]) - tol, lo, Math.max(ext[2], box[2]) + tol, hi];
         const { min, max } = worldBoxOf(frame, band, tol);
+        const slabBox = slabOf(min, max, frame.normal, bounds);
+        if (readFaces && mesh.vertices.size >= WHOLE_PLANE_READ_MIN && cellsNearBox(mesh, ...slabBox) > mesh.vertices.size) {
+            // On a large model, the slab holds more cells than the model
+            // has vertices (the plane of a large solid's side, whose slab
+            // runs through the whole solid: a line on it, kernel issue
+            // 1378): every vertex in the plane is read instead, and every
+            // piece built. The pieces taken are those the bands would have
+            // found, as the walk of the whole mesh takes
+            // ({@link verticesNearDraw}).
+            readEvery = true;
+            for (const v of mesh.vertices.values()) if (!pieceOf.has(v) && v.halfEdge && onPlane(v)) build(v);
+            return true;
+        }
         const vs = readBox(min, max);
         // A face off the plane joins the corners it has in the plane into
         // one piece, which crosses the band along the face's chord with
@@ -275,7 +299,7 @@ function verticesNearDrawLocal(
         // 93cfbdc164). The face's loop runs from one side of the band to
         // the other, so it has an edge in the slab the band sweeps along
         // the plane's normal: those faces are read too.
-        const slab = readFaces ? readFaces(...slabOf(min, max, frame.normal, bounds)) : [];
+        const slab = readFaces ? readFaces(...slabBox) : [];
         if (vs && slab) {
             read[across] = [Math.min(done[0], lo), Math.max(done[1], hi)];
             for (const v of vs) if (!pieceOf.has(v) && v.halfEdge && onPlane(v)) build(v);
@@ -342,6 +366,12 @@ interface NearDrawMemo {
     readonly answers: Map<string, NearDraw>;
     /** The bands read ({@link verticesNearBox}), by their box: questions about one panel read the same band. */
     readonly bands: Map<string, readonly Vertex[] | null>;
+    /**
+     * The slabs read ({@link facesNearBox}), by their box, kept the same
+     * way: a slab across a large connected solid holds most of its faces
+     * (kernel issue 1378), and each plane a draw ranks reads it again.
+     */
+    readonly slabs: Map<string, readonly Face[] | null>;
 }
 
 const nearDrawMemos = new WeakMap<HalfEdgeMesh, NearDrawMemo>();
@@ -365,16 +395,17 @@ export function verticesNearDrawRemembered(
     }
     let memo = nearDrawMemos.get(mesh);
     if (!memo) {
-        memo = { reader: mesh.journal.listen(), moves: -1, cellSize: NaN, indexEdits: -1, answers: new Map(), bands: new Map() };
+        memo = { reader: mesh.journal.listen(), moves: -1, cellSize: NaN, indexEdits: -1, answers: new Map(), bands: new Map(), slabs: new Map() };
         nearDrawMemos.set(mesh, memo);
     }
     const read = memo.reader.read();
     if (read.untracked || read.entities.length > 0 || memo.moves !== mesh.journal.positionWrites
         || memo.cellSize !== mesh.spatialIndex.cellSize || memo.indexEdits !== mesh.spatialIndex.edits
         || memo.answers.size >= NEAR_DRAW_MEMO_SIZE
-        || memo.bands.size >= NEAR_DRAW_MEMO_SIZE) {
+        || memo.bands.size >= NEAR_DRAW_MEMO_SIZE || memo.slabs.size >= NEAR_DRAW_MEMO_SIZE) {
         memo.answers.clear();
         memo.bands.clear();
+        memo.slabs.clear();
         memo.moves = mesh.journal.positionWrites;
         memo.cellSize = mesh.spatialIndex.cellSize;
         memo.indexEdits = mesh.spatialIndex.edits;
@@ -401,18 +432,30 @@ export function verticesNearDrawRemembered(
         readNow.set(at, vs);
         return vs;
     };
-    const answer = verticesNearDrawLocal(mesh, frame, onPlane, near, tol, readBox);
+    const slabs = memo.slabs;
+    const slabsNow = new Map<string, readonly Face[] | null>();
+    const readFaces = (min: Vector3, max: Vector3): readonly Face[] | null => {
+        const at = `${min.x},${min.y},${min.z},${max.x},${max.y},${max.z}`;
+        const kept = slabsNow.get(at) ?? slabs.get(at);
+        if (kept !== undefined) return kept;
+        const faces = facesNearBox(mesh, min, max);
+        slabsNow.set(at, faces);
+        return faces;
+    };
+    const answer = verticesNearDrawLocal(mesh, frame, onPlane, near, tol, readBox, readFaces);
     if (mesh.spatialIndex.edits !== memo.indexEdits || mesh.spatialIndex.cellSize !== memo.cellSize) {
         // The read settled the index (its first query since an edit files
         // the edit), part way through: nothing kept stands, this answer
         // included. The next read is of the index as it now is.
         memo.answers.clear();
         bands.clear();
+        slabs.clear();
         memo.indexEdits = mesh.spatialIndex.edits;
         memo.cellSize = mesh.spatialIndex.cellSize;
         return answer;
     }
     for (const [at, vs] of readNow) bands.set(at, vs);
+    for (const [at, faces] of slabsNow) slabs.set(at, faces);
     if (answer && !answer.curved) memo.answers.set(key, answer);
     return answer;
 }
