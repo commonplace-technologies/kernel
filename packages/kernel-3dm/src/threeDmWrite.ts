@@ -30,6 +30,7 @@ import { writeEntry as entry } from '@commonplace-technologies/kernel/internal';
 import { say, sentences } from '@commonplace-technologies/kernel/internal';
 import { STEP_EXPORT_TOLERANCE_REL, STEP_EXPORT_TOLERANCE_FLOOR } from '@commonplace-technologies/kernel/internal';
 import { loadRhino3dm } from './rhino3dmLoad';
+import { flipSlivers } from './sliverFlips';
 
 /** @internal */
 export interface ThreeDmWriteOptions {
@@ -292,8 +293,11 @@ function earDiagonals(pts: readonly Vector3[], n: Vector3): [number, number][] {
 function rhinoMesh(rh: any, mesh: HalfEdgeMesh, faces: readonly Face[], world: Matrix4): any {
     const ids = new Set(faces.map((f) => f.id));
     const report = { gridFaceIds: new Set<string>() } as MeshGLGridReport;
-    const soup = halfEdgeToMeshGL(mesh, 0, ids, undefined, report);
+    const soup = halfEdgeToMeshGL(mesh, 0, ids, new Map(faces.map((f, i) => [f.id, i])), report);
     const pos = report.positions ?? Array.from(soup.vertProperties);
+    // No slivers: two of neighboring faces can lie back to back, and a reader leaves both out.
+    const t = Array.from(soup.triVerts);
+    flipSlivers(t, pos, soup.faceID!);
     const out = new rh.Mesh();
     const q = new Vector3();
     // One vertex where the triangles of two faces meet at one point, so a closed mesh is written closed.
@@ -312,7 +316,6 @@ function rhinoMesh(rh: any, mesh: HalfEdgeMesh, faces: readonly Face[], world: M
     }
     // A placement that mirrors turns each triangle inside out: its corners are written the other way round.
     const mirrors = world.determinant() < 0;
-    const t = soup.triVerts;
     for (let i = 0; i < t.length; i += 3) {
         const a = at[t[i]], b = at[t[i + 1]], c = at[t[i + 2]];
         if (a === b || b === c || c === a) continue;
