@@ -42,7 +42,7 @@ function problem(edit: (s: StoredSurface) => void): string | null {
     return writtenGeometryProblem(doc as unknown as Record<string, unknown>);
 }
 
-const holds = (value: string) => new RegExp(`^The surface of face \\S+ holds ${value.replace(/[.+-]/g, '\\$&')} where it needs a finite number in range`);
+const holds = (value: string) => new RegExp(`^The surface of face \\S+ holds ${value.replace(/[\\^$.*+?()[\]{}|-]/g, '\\$&')} where it needs a finite number in range`);
 const LEFT_OUT = /^The surface of face \S+ leaves out a number it needs/;
 
 describe('the load check: a stored NURBS surface as the kernel writes it', () => {
