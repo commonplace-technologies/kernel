@@ -5,7 +5,9 @@
  * conic family, and a tangent developable), `regrain`, `merge`,
  * `annotate`, `insert`, `foldLayers`, `foldCurvedCrease`, `section`, and
  * drawing an ellipse, a curve and points (loose, or on a face they
- * imprint). `VerbFuzzer.ts` runs them with every check it makes of the
+ * imprint). And `sweep-path`: a sweep along an arc, a line and an arc, or
+ * lines that bend very slightly (`sweepPath.ts`), which the grid sweep in
+ * `VerbFuzzer.ts` never draws. `VerbFuzzer.ts` runs them with every check it makes of the
  * other steps (validity, refusals that change nothing, undo and redo, paper);
  * the checks particular to a step are here.
  *
@@ -33,12 +35,15 @@ import {
     regrain,
     saveModel,
     section,
+    sweep,
     type VerbResult,
 } from '../../../../../packages/kernel/src/kernel';
 import { modelOf } from '../../../../../packages/kernel/src/core/Model';
 import { meshOf } from '../../../../../packages/kernel/src/core/half-edge/ModelTable';
 import { unfoldFaces } from '../../../../../packages/kernel/src/core/analysis/Unfolding';
 import type { FuzzDocument } from './VerbFuzzer';
+import { madeVolumeBreaks } from './stepIntent';
+import { sweepPathPlan } from './sweepPath';
 
 type P3 = [number, number, number];
 
@@ -49,6 +54,11 @@ const p = (x: number, y: number, z: number): P3 => [x, y, z];
  * @internal
  */
 export type MoreStep =
+    /**
+     * A square or circle `size` grid steps wide swept, centered, along an arc, a line and an arc
+     * joined tangent (and a line after), or lines that bend very slightly: see `sweepPath.ts`.
+     */
+    | { op: 'sweep-path'; size: number; circle: boolean; kind: number; tangent: number; side: number; radius: number; degrees: number; lead: number; bend: number; legs: number }
     /** `what`: 0 a face, 1 an edge, 2 a vertex, picked by `index` in the document's order. */
     | { op: 'erase'; what: number; index: number }
     /** An edge fillet of radius `radius / 8` grid steps, or (`corner`) a corner fillet of two edges of one mesh. */
@@ -102,6 +112,14 @@ const len = fc.integer({ min: 1, max: 6 });
  * @internal
  */
 export const arbMoreStep: fc.Arbitrary<MoreStep> = fc.oneof(
+    {
+        weight: 2,
+        arbitrary: fc.record({
+            op: fc.constant('sweep-path' as const), size: fc.integer({ min: 1, max: 2 }), circle: fc.boolean(), kind: fc.nat({ max: 2 }),
+            tangent: fc.nat({ max: 4 }), side: fc.nat({ max: 3 }), radius: fc.integer({ min: 2, max: 5 }), degrees: fc.constantFrom(30, 90, 135, 180),
+            lead: fc.nat({ max: 2 }), bend: fc.integer({ min: -5, max: 5 }), legs: fc.integer({ min: 2, max: 4 }),
+        }),
+    },
     { weight: 3, arbitrary: fc.record({ op: fc.constant('erase' as const), what: fc.nat({ max: 2 }), index }) },
     { weight: 3, arbitrary: fc.record({ op: fc.constant('fillet' as const), edge: index, radius: fc.integer({ min: 1, max: 8 }), corner: fc.boolean(), other: index }) },
     { weight: 1, arbitrary: fc.record({ op: fc.constant('patch' as const), size: fc.tuple(len, len), lift: fc.tuple(small, small, small, small), divide: fc.boolean(), nudge: fc.boolean() }) },
@@ -193,7 +211,7 @@ function keepsArea(doc: FuzzDocument, mesh: Parameters<typeof unfoldFaces>[0], a
     };
 }
 
-type Ran = { result: VerbResult<unknown>; check?: () => string[] } | null;
+type Ran = { result: VerbResult<unknown>; check?: () => string[]; intent?: () => string[] } | null;
 
 const NONE = { vertices: [], halfEdges: [], faces: [] };
 
@@ -407,6 +425,38 @@ export async function runMoreStep(doc: FuzzDocument, step: MoreStep): Promise<Ra
             if (!doc.cm.canRedo()) return null;
             doc.cm.redo();
             return { result: read() };
+        }
+        case 'sweep-path': {
+            const plan = sweepPathPlan(step, G);
+            const path = doc.newContext('Sweep');
+            const ctx = doc.ctx(path);
+            const s = plan.half;
+            const drawn = step.circle
+                ? await draw.circle(ctx, { center: P(0, 0, 0), radius: s, normal: p(0, 0, 1) })
+                : await draw.rectangle(ctx, { corners: [P(-s, -s, 0), P(s, -s, 0), P(s, s, 0), P(-s, s, 0)] });
+            const faceId = drawn.created.faces[0];
+            if (!drawn.ok || !faceId) return { result: drawn };
+            const halfEdges: string[] = [];
+            for (const piece of plan.pieces) {
+                if (piece.kind === 'arc') {
+                    const made = await draw.arc(ctx, { center: P(...piece.center), start: P(...piece.start), normal: piece.normal, sweepDegrees: piece.degrees });
+                    if (!made.ok) return { result: made };
+                    halfEdges.push(...made.created.halfEdges);
+                    continue;
+                }
+                const made = await draw.line(ctx, { points: piece.points.map((q) => P(...q)), closed: piece.kind === 'ring' });
+                if (!made.ok) return { result: made };
+                if (piece.kind === 'ring') {
+                    // A closed line makes a face: erase it, so that only the wire is left to sweep along.
+                    const erased = await erase(ctx, { entityIds: made.created.faces });
+                    if (!erased.ok) return { result: erased };
+                    halfEdges.push(...made.value.halfEdgeIds);
+                } else halfEdges.push(...made.created.halfEdges);
+            }
+            const mesh = doc.lastMesh;
+            doc.markVerb();
+            const result = await sweep(ctx, { profileFaceId: faceId, pathEdgeIds: halfEdges }, { position: 'center' });
+            return { result, intent: () => madeVolumeBreaks(`sweep along ${plan.what}`, mesh, plan.volume) };
         }
         case 'sketch': {
             const faces = doc.faces();
