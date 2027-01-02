@@ -72,6 +72,8 @@ function facesAt(v: Vertex): Face[] {
  */
 export function joinCircleArcsAt(mesh: HalfEdgeMesh, vertices: Iterable<Vertex>): number {
     let joined = 0;
+    // The half-edges ending at each vertex, counted once when first needed: a join leaves every other vertex's count as it was.
+    let heads: Map<Vertex, number> | null = null;
     for (const v of vertices) {
         if (!mesh.vertices.has(v.id) || !v.halfEdge) continue;
         const ring = collectWholeVertexRing(v, 'joinCircleArcsAt');
@@ -82,9 +84,11 @@ export function joinCircleArcsAt(mesh: HalfEdgeMesh, vertices: Iterable<Vertex>)
         const into = threaded ?? ring[0].twin!, out = threaded ? v.halfEdge : ring[1];
         const as = joinedThrough(v, into, out);
         if (!as) continue;
-        let heads = 0;
-        for (const h of mesh.halfEdges.values()) if (h.vertex === v && ++heads > 2) break;
-        if (heads !== 2) continue; // another fan meets here
+        if (!heads) {
+            heads = new Map();
+            for (const h of mesh.halfEdges.values()) heads.set(h.vertex, (heads.get(h.vertex) ?? 0) + 1);
+        }
+        if (heads.get(v) !== 2) continue; // another fan meets here
         const chain = new Set([into.id, out.id]);
         const all = [into, into.twin!, out, out.twin!];
         const tol = Math.max(into.tol ?? 0, out.tol ?? 0);
