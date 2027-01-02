@@ -4,7 +4,8 @@
  * for rule 20 (coplanar fold).
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { hasRails, isRuledChain } from './FaceSurface';
+import { hasRails, isRuledChain, type FaceSurface } from './FaceSurface';
+import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
 import { meshStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
 
 /** The mesh a scoped validator view (`ScopedValidation.ts`) stands for. */
@@ -49,12 +50,18 @@ export function mayBeFlat(face: Face): boolean {
 
 /**
  * The faces of open paper sheets: components (faces joined across edges)
- * with an edge that has a face on one side only, every edge straight and
- * every face flat (planar or ruled; a face of two rails only when both
- * are straight, as `CoincidentFaces.ts` reads paper). Rule 20 passes a
- * crease of such a sheet folded shut (±180°, ADR-123 ruling 13), as rule
- * 36 passes its stacks (`foldedStacks`). A sheet closed on itself (the
- * exterior face) is not open, so it is still read.
+ * with an edge that has a face on one side only, every edge straight or a
+ * circular arc, and every face flat (planar or ruled; a face of two rails
+ * when both are straight) or a piece of a cylinder (two arc rails of one
+ * radius on one axis, {@link cylinderRails}: paper rolled, as a solid-edge
+ * fillet rounds an edge of the sheet). Rule 20 passes a crease of such a
+ * sheet folded shut (±180°, ADR-123 ruling 13). A sheet closed on itself
+ * (the exterior face) is not open, so it is still read. Rule 36's stacks
+ * (`foldedStacks` in `CoincidentFaces.ts`) keep the narrower reading, flat
+ * faces and straight edges only: the band walls that rule was written for
+ * are curved. (Fuzz hunt bucket 5692d1768c: rounding one edge of a sheet
+ * folded shut elsewhere took the whole sheet out of this set, and its
+ * creases, unchanged, read as folds.)
  *
  * @internal
  */
@@ -71,7 +78,7 @@ export function openPaperSheetFaces(mesh: HalfEdgeMesh): Set<Face> {
     for (const h of mesh.halfEdges.values()) {
         const f = h.face;
         if (!f) continue;
-        if (h.curve.type !== 'line') notPaperFaces.push(f);
+        if (h.curve.type !== 'line' && h.curve.type !== 'arc') notPaperFaces.push(f);
         const g = h.twin?.face ?? null;
         if (g) {
             const rf = top(f), rg = top(g);
@@ -83,7 +90,8 @@ export function openPaperSheetFaces(mesh: HalfEdgeMesh): Set<Face> {
     for (const face of mesh.faces.values()) {
         const s = face.surface;
         const paper = s.kind === 'planar' || isRuledChain(s)
-            || (hasRails(s) && s.railA.curve.type === 'line' && s.railB.curve.type === 'line');
+            || (hasRails(s) && s.railA.curve.type === 'line' && s.railB.curve.type === 'line')
+            || cylinderRails(s);
         if (!paper) notPaperFaces.push(face);
     }
     const open = new Set(openFaces.map(top));
@@ -92,6 +100,24 @@ export function openPaperSheetFaces(mesh: HalfEdgeMesh): Set<Face> {
     if (open.size === 0) return result;
     for (const face of mesh.faces.values()) if (open.has(top(face))) result.add(face);
     return result;
+}
+
+/**
+ * Whether `s` is a ruled face between two circular arcs of one radius on
+ * one axis: a piece of a cylinder, which is paper rolled (developable).
+ * The radii agree, the arcs' planes are parallel, and the line between
+ * their centers runs along the axis, each to {@link APPROXIMATION_REL} of
+ * the radius or {@link ANGULAR_RESOLUTION}.
+ */
+function cylinderRails(s: FaceSurface): boolean {
+    if (s.kind !== 'ruled') return false;
+    const a = s.railA.curve, b = s.railB.curve;
+    if (a.type !== 'arc' || b.type !== 'arc') return false;
+    const r = Math.max(a.radius, b.radius);
+    if (!(r > 0) || Math.abs(a.radius - b.radius) > APPROXIMATION_REL * r) return false;
+    if (a.normal.clone().cross(b.normal).length() > ANGULAR_RESOLUTION) return false;
+    const offset = b.center.clone().sub(a.center);
+    return offset.clone().cross(a.normal).length() <= APPROXIMATION_REL * r;
 }
 
 /**
