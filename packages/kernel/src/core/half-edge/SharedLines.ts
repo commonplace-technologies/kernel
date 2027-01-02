@@ -244,6 +244,23 @@ export function splitSharedLines(mesh: HalfEdgeMesh, first?: () => void): Shared
     return shared.map((w) => splitSharedLine(mesh, w));
 }
 
+/** The ends of `lines` (each by its two ends) that an edge along the line still leaves. */
+function linesStillThere(mesh: HalfEdgeMesh, lines: readonly (readonly [Vector3, Vector3])[]): Vector3[] {
+    const tol = activeWeldTolerance();
+    const ends = lines.flatMap(([p, q]) => [[p, q], [q, p]] as const);
+    const out = new Set<Vector3>();
+    for (const h of mesh.halfEdges.values()) {
+        const from = h.twin!.vertex.position, to = h.vertex.position;
+        for (const [p, q] of ends) {
+            if (out.has(p) || from.distanceTo(p) > tol) continue;
+            // (A piece of it ends between: a straight line alone is cut so here.)
+            const between = h.curve.type === 'line' && Math.abs(to.distanceTo(p) + to.distanceTo(q) - p.distanceTo(q)) <= tol;
+            if (to.distanceTo(q) <= tol || between) out.add(p);
+        }
+    }
+    return [...out];
+}
+
 /**
  * After an edit: weld each pair that is still two coincident wires; a pair
  * one of which was erased loses the other too; any other pair (a loop
@@ -255,6 +272,7 @@ export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLine
     let changed = 0;
     const live = (h: HalfEdge) => mesh.halfEdges.get(h.id) === h;
     const freed = new Set<Vertex>();
+    const gone: [Vector3, Vector3][] = [];
     for (const { kept, copy } of pairs) {
         const k = live(kept), c = live(copy);
         if (k && c) {
@@ -265,6 +283,7 @@ export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLine
         if (!left || !isDetachedWire(left)) continue;
         // One copy erased: the line was erased. Its tip goes with it.
         const ends = [left.twin!.vertex, left.vertex];
+        gone.push([ends[0].position.clone(), ends[1].position.clone()]);
         const tip = ends.find((v) => tipOf(mesh, v, left));
         if (tip) mesh.deleteEntities(new Set([tip.id]));
         else mesh.deleteEntities(new Set([left.id, left.twin!.id]));
@@ -277,13 +296,18 @@ export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLine
     if (freed.size > 0) {
         const bare = new Set(freed);
         for (const h of mesh.halfEdges.values()) bare.delete(h.vertex);
-        const gone = [...bare].filter((v) => mesh.vertices.get(v.id) === v);
-        if (gone.length > 0) mesh.deleteEntities(new Set(gone.map((v) => v.id)));
+        const loose = [...bare].filter((v) => mesh.vertices.get(v.id) === v);
+        if (loose.length > 0) mesh.deleteEntities(new Set(loose.map((v) => v.id)));
         // An end the line split an edge at is whole again, as erasing any
         // line that ended on an edge leaves it (kernel issue
         // https://github.com/commonplace-technologies/kernel/issues/1797):
         // the other sheet's side, where only its copy of the line met it.
-        const ends = [...freed].filter((v) => !bare.has(v) && mesh.vertices.get(v.id) === v);
+        // Not at the end of a line that is still there, whole or in pieces,
+        // which the edit made again under other ids (a draw that divides
+        // the sheet it lies in): nothing was erased, and a corner drawn
+        // there stays.
+        const drawnAgain = linesStillThere(mesh, gone);
+        const ends = [...freed].filter((v) => !bare.has(v) && mesh.vertices.get(v.id) === v && !drawnAgain.some((p) => p.distanceTo(v.position) <= activeWeldTolerance()));
         if (ends.length > 0) {
             // A flat face that gets its fourth edge back re-derives its
             // quad-ruled descriptor, as in any erase (ADR-003).
