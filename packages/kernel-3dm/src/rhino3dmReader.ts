@@ -50,6 +50,7 @@ import { say, sentences, weldPoints } from '@commonplace-technologies/kernel/int
 import { type ImportNurbsCurve } from '@commonplace-technologies/kernel/internal';
 import { assembleShell, type ShellEdgeCurve } from '@commonplace-technologies/kernel/internal';
 import { loadRhino3dm } from './rhino3dmLoad';
+import { damagedChunkAt, readMemoryCap, withMemoryCap } from './rhino3dmGuard';
 import { modernModule } from './rhino3dmModern';
 import { readOnBrepTrimTable, type OnBrepTrimTable } from './openNurbsBrepTrims';
 import type { ImportDefinition, ImportShell, ImportSurfaceFace, ImportFace, ImportInstance, ImportIR, ImportLengthUnit, Vec3 } from '@commonplace-technologies/kernel/internal';
@@ -954,14 +955,43 @@ export function rhinoFileToImportIR(file: RhinoFile3dm, rh: Rhino3dmModule): Thr
  * @internal
  */
 export async function readThreeDm(bytes: Uint8Array): Promise<ThreeDmRead> {
+    const damaged = damagedChunkAt(bytes);
+    if (damaged !== null) throw new ThreeDmDamaged(damaged);
     const rh = modernModule(await loadRhino3dm());
-    const file = rh.File3dm.fromByteArray(bytes);
-    if (!file) throw new Error('rhino3dm could not parse the file');
-    try {
-        return rhinoFileToImportIR(file, rh);
-    } finally {
-        deleteQuietly(file);
-    }
+    const cap = readMemoryCap(bytes.length);
+    const { value, capped } = withMemoryCap(cap, () => {
+        const file = rh.File3dm.fromByteArray(bytes);
+        if (!file) return null;
+        try {
+            return rhinoFileToImportIR(file, rh);
+        } catch (e) {
+            return e instanceof Error ? e : new Error(String(e));
+        } finally {
+            deleteQuietly(file);
+        }
+    });
+    if (capped) throw new ThreeDmTooLarge(cap);
+    if (value === null) throw new Error('rhino3dm could not parse the file');
+    if (value instanceof Error) throw value;
+    return value;
+}
+
+/**
+ * The file's chunks stop fitting together at byte `at` ({@link damagedChunkAt}).
+ * @internal
+ */
+export class ThreeDmDamaged extends Error {
+    readonly at: number;
+    constructor(at: number) { super(); this.name = 'ThreeDmDamaged'; this.at = at; }
+}
+
+/**
+ * Reading the file asked rhino3dm for more than `cap` bytes of memory ({@link readMemoryCap}).
+ * @internal
+ */
+export class ThreeDmTooLarge extends Error {
+    readonly cap: number;
+    constructor(cap: number) { super(); this.name = 'ThreeDmTooLarge'; this.cap = cap; }
 }
 
 /**
