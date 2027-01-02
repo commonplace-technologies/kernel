@@ -31,6 +31,7 @@ import { ArrangementRejection } from './ArrangementRejection';
 import { dartKey, reverseDartKey } from './DartCycle';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
+import { enclosingFaceCandidates } from '../half-edge/FaceBoxIndex';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { newFace } from '../half-edge/KernelJournal';
@@ -47,6 +48,8 @@ import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
 import { faceMeetsSheetInside, loopPolygon } from '../half-edge/SheetCrossesFace';
 import { takesSheet } from '../half-edge/SheetOnSharedEdge';
+import { withShellClosure } from '../half-edge/ShellClosure';
+import { tryOnMesh } from '../half-edge/LiveSpeculation';
 
 /**
  * Each loop a plain line closed, filled from the arrangement of a plane
@@ -89,6 +92,42 @@ export function fillDrawnLoops(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], c
             if (oneSide && !side.face && mesh.halfEdges.get(side.id) === side) fillFreeLoop(mesh, side, true);
         }
     }
+}
+
+/** Whether `h` is open on both sides, with another edge at each end. */
+const leftOpen = (h: HalfEdge): boolean => !h.face && !h.twin?.face && h.rotationNext !== h && h.twin?.rotationNext !== h.twin;
+
+/**
+ * `drawn`, a plane's sync done. A piece another edge meets at each end, which
+ * the sync left open on both sides: another plane may hold a loop it closes.
+ * @internal
+ */
+export function fillLeftOpen(mesh: HalfEdgeMesh, drawn: HalfEdge[]): HalfEdge[] {
+    const open = drawn.filter(leftOpen);
+    if (open.length > 0) fillDrawnLoops(mesh, open);
+    return drawn;
+}
+
+/**
+ * The last look at a draw: a piece left open in a face may close a loop round
+ * the foot of a wall standing there, which the sync of the face's plane does
+ * not read. Only a piece in a face: a loop in the mouth of a hole through a
+ * solid stays open. The mesh is as it was unless a face is made.
+ * @internal
+ */
+export function fillRoundFeet(mesh: HalfEdgeMesh, drawn: HalfEdge[]): HalfEdge[] {
+    const inFace = (h: HalfEdge): boolean => {
+        const mid = h.vertex.position.clone().lerp(h.twin!.vertex.position, 0.5);
+        return (enclosingFaceCandidates(mesh, mid) ?? [...mesh.faces.values()]).some((f) => faceMayContainPoint(mid, f) && mesh.pointInFaceTrimmed(mid, f));
+    };
+    const ids = drawn.filter((h) => mesh.halfEdges.get(h.id) === h && leftOpen(h) && inFace(h)).map((h) => h.id);
+    if (ids.length === 0) return drawn;
+    const filled = tryOnMesh(mesh, [], (m) => {
+        const faces = m.faces.size;
+        withShellClosure(m, () => fillDrawnLoops(m, ids.map((id) => m.halfEdges.get(id)!)));
+        return m.faces.size > faces ? true : null;
+    });
+    return filled ? drawn.map((h) => mesh.halfEdges.get(h.id) ?? h) : drawn;
 }
 
 /**
@@ -552,7 +591,10 @@ function fillCellBeside(
     const { cycles } = ctx.beforeStructure;
     const rec = cellBeside(ctx, free);
     const ci = rec?.outerCycle ?? -1;
-    if (!rec || ctx.cellFace.get(rec.cell.id) || (!curved && rec.holeCycles.length > 0)) return null;
+    // (Parted from the loop's corners, a sheet's foot of more than one edge
+    // is lines in the cell, both sides of each on one cycle: no hole.)
+    const onlyLines = (hc: number): boolean => { const k = new Set(cycles[hc].map(dartKey)); return cycles[hc].every((d) => k.has(reverseDartKey(d))); };
+    if (!rec || ctx.cellFace.get(rec.cell.id) || (!curved && !rec.holeCycles.every((hc) => parted && onlyLines(hc)))) return null;
     // Its holes. One with a face on both sides of every edge (a solid's
     // cap inside a circle drawn round it, the cap's rim also the wall's)
     // is left to the imprint on commit, which nests the cap in the new
