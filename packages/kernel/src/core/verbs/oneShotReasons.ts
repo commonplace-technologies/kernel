@@ -11,7 +11,7 @@ export const MERGE_TRIANGLES_REASON = 'Select two or more adjacent triangles to 
 /** @internal */
 export const MERGE_PAIR_REASON = 'Select one edge between two triangles.';
 /** @internal */
-export const FLIP_GRAIN_REASON = 'Select one or more four-sided faces.';
+export const FLIP_GRAIN_REASON = 'Select one or more four-sided faces whose four edges are straight.';
 /** @internal */
 export const PROPAGATE_GRAIN_REASON = 'Select one face.';
 /** @internal */
