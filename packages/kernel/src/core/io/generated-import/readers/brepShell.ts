@@ -204,11 +204,16 @@ function perimeterUV(p: Piece, s: number): [number, number] {
 }
 const perimeterPoint = (p: Piece, s: number): Vec3 => { const [u, v] = perimeterUV(p, s); return nurbsSurfacePoint(p.s, u, v); };
 
-/** Where on a piece's boundary `q` is, and how far from it; a corner within `snap` of it is taken as its place. */
-function onPerimeter(p: Piece, q: readonly number[], snap = 0): { s: number; d: number } {
+/**
+ * Where on a piece's boundary `q` is, and how far from it; a corner within `snap` of it is taken as its place.
+ * Farther than `aim`, each side is searched again more finely: a side that turns back on itself many times (the
+ * spherical spiral's sweep, 541 parameter units of turns) passes near a point between the first samples, which
+ * then lead to the wrong turn.
+ */
+function onPerimeter(p: Piece, q: readonly number[], snap = 0, aim = Infinity): { s: number; d: number } {
     let best = { s: 0, d: Infinity };
     for (let side = 0; side < 4; side++) {
-        const r = closestOnCurve((f) => perimeterPoint(p, side + Math.min(f, 1 - SHELL_SIDE_PARAM_INSET)), q, 0, 1);
+        const r = closestOnCurve((f) => perimeterPoint(p, side + Math.min(f, 1 - SHELL_SIDE_PARAM_INSET)), q, 0, 1, 32, aim);
         if (r.d < best.d) best = { s: side + r.t, d: r.d };
     }
     // At a corner (within the parameter's resolution or `snap`, or one the sides' inset stops short of): the
@@ -642,7 +647,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         const on: { w: number; s: number }[] = [];
         for (const w of faceVerts[p.face]) {
             // A vertex a thousandth of the file's tolerance from a corner is at it.
-            const r = onPerimeter(p, V[w], tol * SHELL_TRIM_TOLERANCE_FLOOR_REL);
+            const r = onPerimeter(p, V[w], tol * SHELL_TRIM_TOLERANCE_FLOOR_REL, fitTol);
             if (r.d <= fitTol) on.push({ w, s: r.s });
         }
         on.sort((a, b) => a.s - b.s);
@@ -656,7 +661,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
             const g = candidates.find((x) => {
                 const e = G[x];
                 if (!((e.from === a.w && e.to === b.w) || (e.from === b.w && e.to === a.w))) return false;
-                const r = onPerimeter(p, e.mid);
+                const r = onPerimeter(p, e.mid, 0, fitTol);
                 if (r.d > fitTol) return false;
                 const s = r.s < sa - PARAM_RESOLUTION ? r.s + 4 : r.s;
                 return s > sa && s < sb;
