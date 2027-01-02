@@ -86,11 +86,11 @@ McNeel publishes openNURBS's example files: 153 `.3dm` files from Rhino 1 to Rhi
 
 Each file that read was written back out with `write3dm` and read again with `read3dm`:
 
-- **116 files were written** (the five slowest to read were left out of this run). openNURBS's validity tests passed every Brep written; no Brep was left out. Two loose edges, bounding no face, were left out of one file, and the ledger said so.
-- **93 came back the same**: the same bodies, every exact face exact again, every closed body closed, and volumes equal to one part in a million.
-- **8 more came back within 0.1% in volume.** Each holds a body that the first read brought in as facets; read again, its facets are joined and collapsed a little differently.
-- **15 did not come back whole.** Six are copies of one model, the Rhino logo from Rhino 1 to 7, with a flat face that the first read left a hair off its plane and that has holes: it is written on a plane with tolerant edges, and read back, its body is open. Three are copies of a spiral swept around a sphere whose first section nearly closes to a point: the file is valid, but the reader brings two of its Breps back as facets. The other six are bodies that came in as facets or meshes; written back, the reader leaves a few of their many thousand facets out, and a body that was closed comes back open.
-- **Most files write in under half a second** (median 0.43 s; 97 of 116 under 5 s). The largest, with tens of thousands of facets written as Brep faces, take up to a minute and a quarter.
+- **122 files were written.** One more, a wheel, ran out of memory on a 16 GB machine before it was written. Edges that bound no face were left out of two files (2 edges in one, 85 in the other), and the ledger said so: a `.3dm` Brep holds only the edges of its faces.
+- **103 came back the same**: the same bodies, every exact face exact again, every closed body closed, and volumes equal to one part in a million.
+- **13 more came back within 0.1% in volume.** Each holds a body that the first read brought in as facets; read again, its facets are joined and collapsed a little differently.
+- **6 did not come back whole.** Each holds a body that the first read brought in as facets. In three (a fluted cup, a drill and a solid handle), the body is written as a mesh: a face that the reader joined from many facets is split into triangles again, and a few thin triangles fold back over their neighbors. Read again, those are left out, and the body is open. In two (a disk brake and a phone), the body comes back closed when it is written alone. In the disk brake, another body's faces stray from their planes, which raises the file's one tolerance thirtyfold, and at that tolerance the small body's facets are joined differently and it opens. The sixth, the SubD Rhino logo from Rhino 6, comes back closed, but its smallest bodies move by up to 0.4% in volume.
+- **Most files write in under half a second** (in an earlier run of 116 files: median 0.43 s; 97 under 5 s). The largest, with tens of thousands of facets written as Brep faces, take up to a minute and a quarter.
 
 ## Where it may differ from Rhino
 
