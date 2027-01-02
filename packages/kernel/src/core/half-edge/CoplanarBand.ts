@@ -14,6 +14,7 @@
  * imprint judges everything else in, widened by the faces' own edge
  * tolerances, where the solve reads their overlap.
  */
+import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { Vector3 } from '../math/linear';
 import { hypot2 } from '../math/hypot';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
@@ -184,7 +185,7 @@ function revolvedRulingOf(rails: Parameters<typeof projectToRailPair>[0]): ((p: 
 }
 
 /** How far, relative to a rail pair's size, two arcs' axes and a ruling's ends may be from one axis and one plane through it. */
-const REVOLVED_RULING_REL = 1e-9;
+const REVOLVED_RULING_REL = RESOLUTION_REL;
 
 /** The distance from `p` to the line of the ruling nearest it on the rail pair `rails`. */
 function offRuling(rails: Parameters<typeof projectToRailPair>[0], p: Vector3): number {
