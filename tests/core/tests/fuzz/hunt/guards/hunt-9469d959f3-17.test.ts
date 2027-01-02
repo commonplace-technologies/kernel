@@ -17,7 +17,7 @@ const CASE_D: unknown = {"steps":[{"op":"box","root":true,"at":[1,0,2],"size":[4
 
 it("hunt bucket 9469d959f3 (17a): push suspect-refusal: push/cannot-build (a sheet drawn through a corner of four curved faces left a face of no area)", async () => {
     await expectCleanReplay("verbs/revolve-push", "9469d959f3", CASE_A);
-}, 120_000);
+}, 240_000); // 75 s on a CI runner, over 120 s on a busy one
 
 it("hunt bucket 9469d959f3 (17b): push suspect-refusal: push/cannot-build (a sweep along a path with a short run)", async () => {
     await expectCleanReplay("verbs/random", "9469d959f3", CASE_B);
