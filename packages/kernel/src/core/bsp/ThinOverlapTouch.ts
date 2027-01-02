@@ -110,18 +110,20 @@ export function thinOverlapTouch(
     const vb = inA(pb.vertices);
     if (!shallow(vb)) return null;
     // Measured once no corner lies deep, which settles most pairs: a freeform part's volume can take a minute (ABC 00069097).
-    if (!(computeSignedVolume(a) > 0) || !(computeSignedVolume(b) > 0)) return null;
+    const volumeA = computeSignedVolume(a), volumeB = computeSignedVolume(b);
+    if (!(volumeA > 0) || !(volumeB > 0)) return null;
     const ca = inB(pa.corners());
     if (!shallow(ca)) return null;
     const cb = inA(pb.corners());
     if (!shallow(cb)) return null;
-    const aWithin = va.within && ca.within, bWithin = vb.within && cb.within;
     const common = intersect(a, b);
     if (common === null) return null;
-    if (common !== 'empty') {
-        const areas = [a, b].map((m) => computeMassProperties(m).shells.reduce((s, r) => s + r.area, 0));
-        if (!(computeSignedVolume(common) <= band * Math.min(...areas))) return null;
-    }
+    const [areaA, areaB] = [a, b].map((m) => computeMassProperties(m).shells.reduce((s, r) => s + r.area, 0));
+    if (common !== 'empty' && !(computeSignedVolume(common) <= band * Math.min(areaA, areaB))) return null;
+    // Within the other only when it is a skin itself: what lies within the other is in their intersection, which is a
+    // skin. Every sampled point on the other's boundary says nothing more: a ring that fills a groove, its faces on the
+    // groove's floor, wall and (to within the weld) its roof, has no point inside the part (ABC 00068511).
+    const aWithin = va.within && ca.within && volumeA <= band * areaA, bWithin = vb.within && cb.within && volumeB <= band * areaB;
     if (op === 'intersection') return 'empty';
     if (op === 'difference') return aWithin ? 'empty' : copyOf(a);
     if (bWithin) return copyOf(a);

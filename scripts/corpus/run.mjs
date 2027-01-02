@@ -27,6 +27,7 @@
 // the case ("<id>") or the step ("<id> <step>") with why; a step that does
 // better is listed as improved. CORPUS_SUMMARY=<file> writes every outcome
 // as JSON; with GITHUB_STEP_SUMMARY set, a report goes into the job's summary.
+import { bspCount } from './bspCount.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -189,32 +190,6 @@ function compare(run, record, notRun = {}) {
         }
     }
     return { regressed, improved, held };
-}
-
-/**
- * The BSP engine's calls over a suite's cases (the worker's `bsp`), with
- * the exact engine's refusals that sent it there, most first.
- */
-function bspCount(outcomes) {
-    let cases = 0, alone = 0, fallback = 0, refused = 0;
-    const by = new Map(), refusedBy = new Map();
-    const tally = (into, counts) => {
-        let total = 0;
-        for (const [why, n] of Object.entries(counts ?? {})) {
-            total += n;
-            into.set(why, (into.get(why) ?? 0) + n);
-        }
-        return total;
-    };
-    for (const c of outcomes) {
-        if (!c.bsp) continue;
-        cases++;
-        alone += c.bsp.alone;
-        fallback += tally(by, c.bsp.fallback);
-        refused += tally(refusedBy, c.bsp.refused);
-    }
-    const list = (m) => [...m].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).map(([w, n]) => `${w} ${n}`).join(', ');
-    return { calls: alone + fallback, cases, alone, fallback, why: list(by), refused, refusedWhy: list(refusedBy) };
 }
 
 function writeRecord(suite, run, record) {

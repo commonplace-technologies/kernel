@@ -19,6 +19,9 @@
  * a copy erased takes the other with it, since they were one line.
  * @internal
  */
+import { MergeController } from '../controller/MergeController';
+import { joinCircleArcsAt } from './JoinCircleArcs';
+import { makeQuadRuledSurface } from './FaceSurface';
 import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -272,9 +275,28 @@ export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLine
     // no edge does in any erase (#1794: the other sheet's edges at it were
     // erased in the same step). One pass over the half-edges for them all.
     if (freed.size > 0) {
-        for (const h of mesh.halfEdges.values()) freed.delete(h.vertex);
-        const bare = [...freed].filter((v) => mesh.vertices.get(v.id) === v);
-        if (bare.length > 0) mesh.deleteEntities(new Set(bare.map((v) => v.id)));
+        const bare = new Set(freed);
+        for (const h of mesh.halfEdges.values()) bare.delete(h.vertex);
+        const gone = [...bare].filter((v) => mesh.vertices.get(v.id) === v);
+        if (gone.length > 0) mesh.deleteEntities(new Set(gone.map((v) => v.id)));
+        // An end the line split an edge at is whole again, as erasing any
+        // line that ended on an edge leaves it (kernel issue
+        // https://github.com/commonplace-technologies/kernel/issues/1797):
+        // the other sheet's side, where only its copy of the line met it.
+        const ends = [...freed].filter((v) => !bare.has(v) && mesh.vertices.get(v.id) === v);
+        if (ends.length > 0) {
+            // A flat face that gets its fourth edge back re-derives its
+            // quad-ruled descriptor, as in any erase (ADR-003).
+            const healed = new Set<Face>();
+            for (const h of mesh.halfEdges.values()) {
+                if (h.face?.surface.kind === 'planar' && ends.includes(h.vertex)) healed.add(h.face);
+            }
+            new MergeController(mesh).mergeCollinearEdges(new Set(ends.map((v) => v.id)));
+            joinCircleArcsAt(mesh, ends);
+            for (const f of healed) {
+                if (mesh.faces.has(f.id) && f.surface.kind === 'planar') f.surface = makeQuadRuledSurface(mesh.getFaceEdges(f, 'outer'));
+            }
+        }
     }
     return changed;
 }

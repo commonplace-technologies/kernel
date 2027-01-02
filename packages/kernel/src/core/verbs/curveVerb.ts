@@ -44,7 +44,7 @@ export function drawCurveStep(
     lineage: EntityLineage,
 ): { command: SnapshotCommand; committed: boolean; produced: HalfEdge[] } | null {
     const [p0, , , p3] = controls;
-    if (p0.distanceTo(p3) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) return null;
+    if (!endsPastWeld(controls)) return null;
     const curve: BezierCurve = {
         type: 'bezier-cubic',
         controls: controls.map((p) => p.clone()) as [Vector3, Vector3, Vector3, Vector3],
@@ -68,6 +68,17 @@ export function drawCurveStep(
     }), sentences(say('step.draw-curve')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
+}
+
+/**
+ * Whether the curve's ends lie farther apart than the weld (ends at
+ * exactly the weld are joined, as `findVertexAt` reads it) the curve is
+ * drawn with, read off its control net (as {@link drawCurveStep} welds):
+ * ends closer than that would be welded into one, leaving no edge.
+ */
+function endsPastWeld(controls: BezierCurve['controls']): boolean {
+    const weld = toleranceContext.withOperand(operandExtentOf(controls), () => toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR));
+    return controls[0].distanceTo(controls[3]) > weld;
 }
 
 /**
@@ -134,7 +145,7 @@ export function drawCurve(ctx: MeshVerbContext, params: DrawCurveParams, run?: V
                 throw new VerbOperandError(say('invalid-operands#not-finite'));
             }
             const controls = params.controls.map((p) => new Vector3(...p)) as [Vector3, Vector3, Vector3, Vector3];
-            if (controls[0].distanceTo(controls[3]) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) {
+            if (!endsPastWeld(controls)) {
                 throw new VerbOperandError(say('zero-chord'));
             }
             return { mesh, controls };

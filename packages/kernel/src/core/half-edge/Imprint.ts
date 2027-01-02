@@ -716,9 +716,9 @@ function planCurve(
     if (!at0) { plan.skipped.push('curve-unsplittable'); return; }
     // 1. On the surface.
     const onTol = Math.max(tol, TOLERANCES.railSurfaceIncidenceRel * host.scale);
-    for (let i = 0; i < ON_FACE_SAMPLES; i++) {
-        if (!(surfaceGap(host, at0(i / (ON_FACE_SAMPLES - 1))) <= 64 * onTol)) { plan.skipped.push('off-face'); return; }
-    }
+    const on = Array.from({ length: ON_FACE_SAMPLES }, (_, i) => at0(i / (ON_FACE_SAMPLES - 1)));
+    if (!on.every((p) => surfaceGap(host, p) <= 64 * onTol)) { plan.skipped.push('off-face'); return; }
+    const aPoint = on.every((p) => p.distanceTo(ic.start) <= tol); // a loop this small bounds nothing (a face touching this one at a corner); a cut this short may still cross a sliver
     // Step 1 judged how far the curve is off the surface (`onTol`); the loop test only places it, so on a flat host it
     // reads the sample on the plane it reads the corners on: a stretch ending on a tolerant edge runs off the plane by
     // more than the test's band (NIST CTC 02), and an imported face's corners tilt off its plane (ABC 0007 00077510).
@@ -735,7 +735,7 @@ function planCurve(
         const real = found.cuts;
         if (real.length === 0) {
             const mid = at0(0.5);
-            if (inside(mid)) plan.islands.push({ curve: ic, inside: mid });
+            if (!aPoint && inside(mid)) plan.islands.push({ curve: ic, inside: mid });
             else plan.skipped.push('outside-face');
             return;
         }
@@ -784,11 +784,11 @@ function planCurve(
         const kindOf = (p: { cut: Cut | null }): EndKind => (!p.cut ? 'free' : p.cut.outer ? 'outer' : 'hole');
         if (a.cut && b.cut && a.point.distanceTo(b.point) <= tol && !sidesApart(a.cut.side, b.cut.side, a.point, b.point, tol)) {
             // A loop that meets the boundary once. Round a closed band it
-            // divides the band in two (`splitBand`: two bands, or two
-            // trimmed pieces); elsewhere it only touches the boundary.
+            // divides the band in two (`splitBand`: two bands, or two trimmed pieces); elsewhere it only touches the boundary.
             const petal = closed && a.t <= 0 && b.t >= 1;
             const band = host.kind === 'rails' && host.closedBand && host.patchOf === undefined;
-            if (band && !(petal && bandWinding(mesh, host, { curve: ic, inside: mid }) === 0)) plan.bands.push({ curve: ic, inside: mid });
+            if (aPoint) plan.skipped.push('on-boundary');
+            else if (band && !(petal && bandWinding(mesh, host, { curve: ic, inside: mid }) === 0)) plan.bands.push({ curve: ic, inside: mid });
             // A whole loop through one vertex of the boundary, inside the
             // face (the second loop of a figure of eight, through the
             // point the first is cut at: OCCT ZE8): the region it bounds
