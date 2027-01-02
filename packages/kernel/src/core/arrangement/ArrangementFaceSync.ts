@@ -127,7 +127,7 @@ import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
 import { checkPlainDivide, sharedFlatFaceAreas } from './PlainDivide';
 import { tryClusterDraw, tryClusterDrawCurve, tryFaceDraw } from './ClusterSync';
-import { fillDrawnLoops, fillLoopInPlane, loopNeedingCorners, noteIfClosing, wirePlaneCandidates } from './LoopFill';
+import { fillDrawnLoops, fillLeftOpen, fillLoopInPlane, fillRoundFeet, loopNeedingCorners, noteIfClosing, wirePlaneCandidates } from './LoopFill';
 import { probeOnMesh, tryOnMesh } from '../half-edge/LiveSpeculation';
 import { tryArrangementDraw, tryArrangementDrawCurve } from './SketchPlaneDraw';
 import { resortFreeWireCorner } from '../half-edge/FreeWireCorner';
@@ -179,6 +179,8 @@ export function sketchDrawSegmentReport(
     if (removed > 0) out.drawn = out.drawn.filter((h) => mesh.halfEdges.get(h.id) === h);
     fillLoopsAtFreedCorners(mesh, corners);
     if (opts.join !== false) pairClosedShell(mesh, out.sheet ? [out.sheet.face, ...faces] : faces);
+    // (Last, a loop in a face round the foot of a wall standing there, which the sync of the face's plane does not read.)
+    out.drawn = fillRoundFeet(mesh, out.drawn);
     return out;
 }
 
@@ -238,13 +240,7 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // draw among wires in another plane — a wall drawn edge by edge —
     // adopts that plane as a sketch plane.
     const planeRouted = tryWirePlaneDraw(mesh, v1, v2);
-    if (planeRouted !== null) {
-        // A piece another edge meets at each end, which the plane's sync left
-        // open on both sides: another plane may hold a loop it closes.
-        const open = planeRouted.filter((h) => !h.face && !h.twin?.face && h.rotationNext !== h && h.twin?.rotationNext !== h.twin);
-        if (open.length > 0) fillDrawnLoops(mesh, open);
-        return planeRouted;
-    }
+    if (planeRouted !== null) return fillLeftOpen(mesh, planeRouted);
     // A line that divides a face together with the foot of a sheet standing
     // in it: the sheet lifted off, the face divided, the sheet set back.
     const lifted = drawWithLiftedFeet(mesh, v1, v2, (m, a, b) => drawSegmentOnRoute(m, a, b, newDrawSession()));
