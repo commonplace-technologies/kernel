@@ -86,6 +86,29 @@ describe('mergeContactRuns', () => {
         expect(mergeContactRuns(line.at, circle.at, pair, tol)).toHaveLength(2);
     });
 
+    describe('where the circle stands still at the touch', () => {
+        // The circle standing still at the touch point for t in [0.5, 0.52], as a curve two surfaces share does
+        // through the span its trace gives a seam crossing; the line is read as the second curve.
+        const at = (s: number) => circle.at(s);
+        const still = { at: (t: number) => at(t < 0.5 ? t : t <= 0.52 ? 0.5 : 0.5 + (t - 0.52) / 0.96) };
+        const rootOn = (x: number, gap: number, tA: number): CurveCrossing => ({ point: new Vector3(x, 0, 0), tA, tB: (x + 1) / 2, tangent: true, gap });
+        const after = (x: number) => 0.52 + (Math.asin(x) / 2) * 0.96;
+
+        it('reads a root at the still span and one past it as one touch', () => {
+            // Halfway along both curves' parameters the circle is still at the touch, 3e-4 off the line's halfway
+            // point but on the line (a loft's section touching a box's edge: fuzz hunt fb9ff3ce53, run 115).
+            const pair = [rootOn(0, 0, 0.5), rootOn(6e-4, 1.8e-7, after(6e-4))];
+            const out = mergeContactRuns(still.at, line.at, pair, tol, { A: still, B: line, reach });
+            expect(out).toHaveLength(1);
+            expect(out[0].point.x).toBe(0);
+        });
+
+        it('keeps two roots at either end of the still span, one point read twice, as two', () => {
+            const pair = [rootOn(0, 0, 0.5), rootOn(4.2e-6, 1e-11, after(4.2e-6))];
+            expect(mergeContactRuns(still.at, line.at, pair, tol, { A: still, B: line, reach })).toHaveLength(2);
+        });
+    });
+
     it('keeps a run the curves never part from (a shared stretch) as it is', () => {
         const other = { at: (t: number) => new Vector3(-1 + 2 * t, 1e-7, 0) };
         const run = [root(-0.2, 1e-7), root(0, 1e-7), root(0.2, 1e-7)];

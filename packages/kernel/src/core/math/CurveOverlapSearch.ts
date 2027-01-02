@@ -366,7 +366,10 @@ function apartAlong(atA: (t: number) => Vector3, atB: (t: number) => Vector3, al
         const [p, q] = [run[k], run[k + 1]];
         for (const [at, t0, t1] of [[atA, p.tA, q.tA], [atB, p.tB, q.tB]] as const) {
             const m = at((t0 + t1) / 2);
-            if (m.distanceTo(at(t0)) <= tol / 2 || m.distanceTo(at(t1)) <= tol / 2) return false;
+            // Standing still: the middle on an end (within an eighth of the chord), the two roots one point read
+            // twice. Farther apart than two tolerances the curve moves between them, whatever it does on the way.
+            const chord = at(t0).distanceTo(at(t1));
+            if (chord <= 2 * tol && Math.min(m.distanceTo(at(t0)), m.distanceTo(at(t1))) <= chord / 8) return false;
         }
     }
     return true;
@@ -389,7 +392,9 @@ function apartAlong(atA: (t: number) => Vector3, atB: (t: number) => Vector3, al
  * stretch about the square root of twice the tolerance times the
  * curvature radius, there 11 tolerances) and did where a rigid move had
  * rounded it apart. Two roots are joined when the curves meet within
- * `tol` halfway between them, in both parameters. Two tangent roots that
+ * `tol` halfway between them, in both parameters, or (given the curves)
+ * `A` halfway between them lies within `tol` of `B`: a curve that stands
+ * still at the touch is there while `B`'s halfway point is not. Two tangent roots that
  * close, the curves within the tolerance all the way between and parting
  * on both sides, are one touch at the tolerance's resolution, and read so
  * in every frame; without the curves a pair stays two. A run the curves do
@@ -401,7 +406,8 @@ export function mergeContactRuns(
     curves?: { A: CurvePoints; B: CurvePoints; reach: number },
 ): CurveCrossing[] {
     const joined = (p: CurveCrossing, q: CurveCrossing): boolean =>
-        atA((p.tA + q.tA) / 2).distanceTo(atB((p.tB + q.tB) / 2)) <= tol;
+        atA((p.tA + q.tA) / 2).distanceTo(atB((p.tB + q.tB) / 2)) <= tol
+        || (curves !== undefined && projectOnto(curves.B, atA((p.tA + q.tA) / 2)).dist <= tol);
     const out: CurveCrossing[] = [];
     for (let i = 0; i < roots.length;) {
         let j = i;
