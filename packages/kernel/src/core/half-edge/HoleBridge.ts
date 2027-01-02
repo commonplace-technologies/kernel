@@ -56,6 +56,8 @@
  * refused by `makeFaceEdge` step 2c.
  */
 import { Vector3 } from '../math/linear';
+import { linkNext, setInnerLoops, setLoopRoot } from './LinkSplice';
+import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { arcTangentAt, pointOnArc } from '../math/ArcMath';
@@ -435,6 +437,62 @@ export function bridgedHoleLoops(mesh: HalfEdgeMesh, face: Face, he: HalfEdge): 
         if (loop.includes(twin)) b = i;
     }
     return a !== null && b !== null && a !== b ? [a, b] : null;
+}
+
+/**
+ * The loop of `face` that holds both `he` and its twin, when one does
+ * (`-1` is the outline): a line across an opening that became a slit once
+ * another line joined its two loops ({@link unbridgeLoops}).
+ * @internal
+ */
+export function slitLoop(mesh: HalfEdgeMesh, face: Face, he: HalfEdge): number | null {
+    const twin = he.twin;
+    if (!twin || he.face !== face || twin.face !== face) return null;
+    const starts: [number, HalfEdge | null][] = [[-1, face.outerLoop], ...face.innerLoops.map((h, i): [number, HalfEdge] => [i, h])];
+    for (const [i, start] of starts) {
+        const loop = cycleOf(mesh, start);
+        if (loop?.includes(he) && loop.includes(twin)) return i;
+    }
+    return null;
+}
+
+/**
+ * Take `he` and its twin, both on the loop `slitLoop` found, out of it (the
+ * caller deletes the pair). A slit to a dead end leaves one loop; one that
+ * reached an island leaves the island a loop of its own, which is returned
+ * (kept as a loop of the face) for the caller to place by its region.
+ * @internal
+ */
+export function unthreadSlit(mesh: HalfEdgeMesh, face: Face, he: HalfEdge, loop: number): HalfEdge | null {
+    const twin = he.twin!;
+    releaseFromRing(he);
+    releaseFromRing(twin);
+    const p = he.prev!;
+    const s = twin.next!;
+    const keep = he.next!;
+    const q = twin.prev!;
+    let island: HalfEdge | null = null;
+    let root = p;
+    if (keep === twin) {
+        linkNext(p, s);
+        writeRingFromThreading([p]);
+    } else if (s === he) {
+        // The slit walked the other way round: twin, then he.
+        root = q;
+        linkNext(q, keep);
+        writeRingFromThreading([q]);
+    } else {
+        linkNext(p, s);
+        linkNext(q, keep);
+        writeRingFromThreading([p, q]);
+        island = keep;
+    }
+    setLoopRoot(face, loop + 1, root);
+    // The island is a loop of the face again, so a later line on it is
+    // found; the caller's region rebuild places it (outline or hole).
+    if (island) setInnerLoops(face, [...face.innerLoops, island]);
+    invalidateFaceSimpleCache(mesh, face);
+    return island;
 }
 
 /**
