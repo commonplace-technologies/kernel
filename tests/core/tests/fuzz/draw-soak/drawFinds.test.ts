@@ -683,7 +683,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     {
         // Filled-area drawing 50: a triangle closed over rectangles and a
         // standing arc. Its last side was drawn as a line only, the region
-        // left unfilled (10 faces).
+        // left unfilled (10 faces). The standing arc closes on its chord too.
         name: "a triangle closed over rectangles beside a standing arc",
         steps: [
             { op: 'lines', points: [[0, 2, 0], [2, 2, 0], [2, 5, 0], [0, 5, 0], [0, 2, 0]] },
@@ -695,7 +695,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
             { op: 'lines', points: [[1, 2, 0], [1.75, 1.5, 0]] },
             { op: 'lines', points: [[0, 2, 0], [1, 2, 0], [1, 6, 0], [0, 2, 0]] },
         ],
-        faces: 11,
+        faces: 12,
     },
 ];
 
