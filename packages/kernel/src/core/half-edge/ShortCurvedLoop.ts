@@ -17,6 +17,8 @@
  */
 
 import { Vector3 } from '../math/linear';
+import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
+import { FACE_PLANARITY } from '../math/tolerances/halfEdge';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
@@ -165,8 +167,11 @@ export function curvedHolesInPlane(
  *
  * An imported part is placed only to within the tolerances its file's edges
  * and corners were given: a hole no farther off the plane (`normal`) than
- * the widest of them (`placed`, read once per model by the caller) lies on it (NIST FTC 11: lettering cut 3.75 microns
- * off its plate, in a file that misses by up to 21).
+ * the widest of them (`placed`, read once per model by the caller) lies on it
+ * (NIST FTC 11: lettering cut 3.75 microns off its plate, in a file that
+ * misses by up to 21). The flatness band comes on top, and is read from the
+ * highest and lowest corners of the outer loop, which need not be quite flat
+ * either (Thingi10K 295749, 110717: corners in single precision).
  * @internal
  */
 export function holesOffFlatFace(
@@ -188,8 +193,10 @@ export function holesOffFlatFace(
         if (skip[li]) return;
         const points = rings[li] ?? curvedLoopRing(edges) ?? edges.map((e) => e.vertex.position);
         if (points.length === 0 || inPlane(points.map((position) => ({ position })))) return;
-        const within = placed();
-        if (!points.every((p) => Math.abs(n.dot(p) - n.dot(at)) <= within)) off.push(li);
+        const outer = outerEdges.map((e) => e.vertex.position), heights = outer.map((p) => n.dot(p) - n.dot(at));
+        const within = placed() + facePlanarityBand(scaleFor([...outer, ...points]), FACE_PLANARITY, FACE_PLANARITY);
+        const lo = Math.min(...heights) - within, hi = Math.max(...heights) + within;
+        if (!points.every((p) => { const h = n.dot(p) - n.dot(at); return h >= lo && h <= hi; })) off.push(li);
     });
     return off;
 }
