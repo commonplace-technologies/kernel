@@ -347,16 +347,18 @@ function solveChart(mesh: HalfEdgeMesh, h: HalfEdge, band: number, solved?: Pick
  * on a patch the chart's own `(u, v)` on that patch as its trim (a cubic
  * piece through each pair of nodes; the old trim, measured again, where
  * that does not lie closer), its tolerance measured against the new curve.
+ * @internal
  */
-function applyChart(mesh: HalfEdgeMesh, h: HalfEdge, chart: PatchIntersectionCurve, band: number): PatchIntersectionCurve {
+export function applyChart(mesh: HalfEdgeMesh, h: HalfEdge, chart: PatchIntersectionCurve, band: number): PatchIntersectionCurve {
     const twin = h.twin!;
     h.curve = chart;
     twin.curve = chart;
     for (const f of [h.face, twin.face]) if (f) keptPlanes?.delete(f);
     const forward = chart.points[0].distanceTo(twin.vertex.position) <= chart.points[0].distanceTo(h.vertex.position);
     [h, twin].forEach((half, side) => {
-        const s = half.face!.surface;
-        if (s.kind !== 'trimmed-patch') return;
+        // A build that left a face out (an import's kept shell, after its trial) may reuse the chart on its other side.
+        const s = half.face?.surface;
+        if (s?.kind !== 'trimmed-patch') return;
         const along = sampleHalfEdgeUniform(half, TIGHTEN_SAMPLES, mesh);
         const measured = (t: ParametricTrimCurve | undefined) => {
             const dev = t ? trimDeviation(s.patch, t, along) : Infinity;
