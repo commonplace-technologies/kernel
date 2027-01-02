@@ -42,6 +42,8 @@ planted faults that some test noticed, on the main branch:
 | `stlRead.ts` | Reads STL files | 48% |
 | `FacesMeet.ts` | Finds faces that pass through each other | 43% |
 
+Measured on 1 January 2027 at commit 8737ba1, with seed 1661426798.
+
 A planted fault that no test notices is not always a missing test, but it
 usually is. For the validator we planted a separate sample of 100 faults
 and sorted every one that went unnoticed, by rules written down before the
