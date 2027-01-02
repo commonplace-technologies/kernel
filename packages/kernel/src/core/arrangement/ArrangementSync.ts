@@ -36,7 +36,7 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointInLoop2D, type Point2D } from '../half-edge/PointInLoop2D';
 import { Arrangement2D, type ArrangementStructure, type CellDiff, type DartRec } from './Arrangement2D';
-import { joinedFace, keptFaces, noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
+import { joinedFace, keptFaces, fragmentsHad, noteArrangementLineage, noteFragmentLineage, splitSourceFace } from './SplitSourceFace';
 import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
@@ -586,6 +586,7 @@ function reconcile(
         if (v.halfEdge && isDead(v.halfEdge)) setOutgoing(v, members.find((m) => !isDead(m)) ?? v.halfEdge);
     }
     unlinkDeadUses(deadHalves, ringBound, 'arrangementSync/reconcile');
+    const had = fragmentsHad(fragToHe);
     for (const [fid, he] of [...fragToHe]) {
         if (liveFragIds.has(fid)) continue;
         const twin = he.twin!;
@@ -605,6 +606,7 @@ function reconcile(
             ? mesh.createHalfEdgePair(va, vb, endingAtVertices(liftCurve(f.curve, ctx.frame ?? SKETCH_FRAME), va, vb))
             : mesh.createHalfEdgePair(va, vb);
         fragToHe.set(f.id, h1);
+        if (had) noteFragmentLineage(arr, had, f.id, h1);
     }
 
     // 3. Threading — mirror the arrangement's dart cycles verbatim.

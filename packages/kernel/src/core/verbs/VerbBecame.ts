@@ -72,6 +72,31 @@ export interface HalfEdgeBecame {
 }
 
 /**
+ * One vertex an edit touched: a corner of the model. The kinds read as
+ * for a face: `kept` is a corner the edit moved, `split` a corner parted
+ * from the one in `from` (where two sheets shared it), `merged` a corner
+ * that two or more were welded into, `made` a new corner and `removed` one
+ * gone, such as a corner that heals when the line that made it is erased.
+ *
+ * @since 2027-Q1
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface VertexBecame {
+    /** The vertex's id after the edit; for `removed`, the id it had. */
+    readonly vertex: string;
+    /** What happened to it. */
+    readonly kind: FaceBecameKind;
+    /** The ids, from before the edit, of the vertices it came from. */
+    readonly from: readonly string[];
+    /**
+     * The ids in `from` that name vertices of the other solid, on the
+     * lines of a Boolean; absent otherwise.
+     */
+    readonly fromOther?: readonly string[];
+}
+
+/**
  * One body an edit touched. A body is a connected piece of the model
  * (`KernelQuery.bodies()`), named by its oldest face's id (`BodyRecord.id`).
  * The kinds read as for a face:
@@ -100,9 +125,9 @@ export interface BodyBecame {
 }
 
 /**
- * What became of the faces and half-edges an edit touched: one line each,
- * not saved in the model. One the edit left alone has no line; one it
- * only moved or reshaped is `kept`. Vertices have none.
+ * What became of the faces, half-edges and vertices an edit touched: one
+ * line each, not saved in the model. One the edit left alone has no line;
+ * one it only moved or reshaped is `kept`.
  *
  * It is one edit's answer. A host that wants ancestry over many edits
  * chains the lines. The ids they name are kept: a save and a load keep
@@ -122,6 +147,8 @@ export interface VerbBecame {
     readonly faces: readonly FaceBecame[];
     /** One line per half-edge the edit cut, joined, made, removed, moved or reshaped. */
     readonly halfEdges: readonly HalfEdgeBecame[];
+    /** One line per vertex the edit parted, welded, made, removed or moved. */
+    readonly vertices: readonly VertexBecame[];
     /**
      * One line per body the edit cut, joined, made or removed, or whose
      * id it changed. A body the edit only changed in place has no line.
@@ -134,13 +161,14 @@ export interface VerbBecame {
  * @internal
  */
 export function becameNothing(): VerbBecame {
-    return { faces: [], halfEdges: [], bodies: [] };
+    return { faces: [], halfEdges: [], vertices: [], bodies: [] };
 }
 
 /** Ids, by kind of entity. */
 interface IdsByKind {
     readonly faces: readonly string[];
     readonly halfEdges: readonly string[];
+    readonly vertices: readonly string[];
 }
 
 /**
@@ -153,6 +181,7 @@ interface IdsByKind {
 export interface VerbOperandIds {
     readonly faces: ReadonlySet<string>;
     readonly halfEdges: ReadonlySet<string>;
+    readonly vertices: ReadonlySet<string>;
     readonly original?: ReadonlyMap<string, string>;
     /** The entities came from the model itself (a mirrored copy): `from` names them, and no line has `fromOther`. */
     readonly sameModel?: true;
@@ -241,6 +270,8 @@ export function readBecame(
         faces: linesOf(log, (id) => mesh.faces.has(id), created.faces, removed.faces, operands?.faces, operands?.original, reshapedFaces, operands !== null)
             .map(({ id, kind, from, fromOther }): FaceBecame => (fromOther && !operands?.sameModel ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
         halfEdges: halfEdges.map(({ id, kind, from, fromOther }) => (fromOther && !operands?.sameModel ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from })),
+        vertices: linesOf(log.vertices, (id) => mesh.vertices.has(id), created.vertices, removed.vertices, operands?.vertices, operands?.original, new Set(shape?.vertices ?? []), operands !== null)
+            .map(({ id, kind, from, fromOther }): VertexBecame => (fromOther && !operands?.sameModel ? { vertex: id, kind, from, fromOther } : { vertex: id, kind, from })),
     };
 }
 

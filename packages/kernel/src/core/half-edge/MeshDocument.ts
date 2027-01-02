@@ -107,7 +107,7 @@ export interface ModelDocument {
 export interface MeshSince {
     /** The version ({@link ModelDocument.version}) the model was copied from. */
     readonly version: string;
-    /** What became of that version's faces, edges and bodies, as one edit's `became` says it. */
+    /** What became of that version's faces, edges, corners and bodies, as one edit's `became` says it. */
     readonly became: VerbBecame;
     /**
      * The edits since that version, oldest first: each verb's name and the

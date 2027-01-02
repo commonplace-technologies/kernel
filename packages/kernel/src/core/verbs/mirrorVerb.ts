@@ -218,6 +218,7 @@ export function mirror(ctx: MeshVerbContext, params: MirrorRun, run?: VerbRunOpt
             taken = {
                 faces: new Set([...target.faces.keys()].filter((id) => !before.has(id))),
                 halfEdges: new Set([...original.keys()].filter((id) => target.halfEdges.has(id))),
+                vertices: new Set([...original.keys()].filter((id) => target.vertices.has(id))),
                 original,
                 sameModel: true,
             };

@@ -210,8 +210,9 @@ export class Arrangement2D {
     private readonly segments = new Map<SegmentId, { a: Pt; b: Pt; curve?: Curve2D }>();
     /** ADR-108 K6: live curved fragments (0 ⇒ every line-only code path, byte for byte). */
     private curvedCount = 0;
-    /** ADR-108 K6: fragment id → the pieces it was split into (lineage, this arrangement's life). */
+    /** ADR-108 K6: fragment id → the pieces it was split into; `cameFrom`, the other way, also healed (signed `-` where reversed). */
     private readonly splitInto = new Map<number, number[]>();
+    private readonly cameFrom = new Map<number, number[]>();
     /** ADR-108 K6: inserted curve → its spans in curve order. */
     private readonly curveChains = new Map<SegmentId, ChainSpan[]>();
     /** ADR-108 K6: set when K1 refused a pair; the arrangement is then not trustworthy. */
@@ -930,10 +931,12 @@ export class Arrangement2D {
 
     private liveDescendants(id: number): Fragment[] {
         const f = this.fragments.get(id);
-        if (f) return [f];
-        const kids = this.splitInto.get(id);
-        if (!kids) return [];
-        return kids.flatMap((k) => this.liveDescendants(k));
+        return f ? [f] : (this.splitInto.get(id) ?? []).flatMap((k) => this.liveDescendants(k));
+    }
+
+    /** The fragments `id` was cut or healed from, signed `-` where one ran the other way; none for a fragment drawn as it is. */
+    sourcesOf(id: number): readonly number[] {
+        return this.cameFrom.get(id) ?? [];
     }
 
     private onFragmentInterior(g: Fragment, v: Pt, tol: number): boolean {
@@ -1027,6 +1030,7 @@ export class Arrangement2D {
         const f1 = this.createFragment(f.a, v.id, new Set(f.owners), c1);
         const f2 = this.createFragment(v.id, f.b, new Set(f.owners), c2);
         this.splitInto.set(f.id, [f1.id, f2.id]);
+        this.cameFrom.set(f1.id, [f.id]).set(f2.id, [f.id]);
         this.deleteFragment(f);
         return [f1, f2];
     }
@@ -1068,28 +1072,24 @@ export class Arrangement2D {
      * {@link removeFragments}' heal pass.
      */
     private healCollinearPassThrough(vid: number): void {
-        const w = this.vertices.get(vid);
-        if (!w) return; // already GC'd by the deletions
+        const w = this.vertices.get(vid); // gone when GC'd by the deletions
         const inc = this.incidence.get(vid);
-        if (!inc || inc.size !== 2) return;
+        if (!w || !inc || inc.size !== 2) return;
         const [g, h] = [...inc].map((fid) => this.fragments.get(fid));
-        if (!g || !h) return;
-        if (g.curve || h.curve) return; // ADR-108 K6: curves are not healed (as the legacy eraser)
+        if (!g || !h || g.curve || h.curve) return; // ADR-108 K6: curves are not healed (as the legacy eraser)
         const p = this.vertices.get(g.a === vid ? g.b : g.a);
         const q = this.vertices.get(h.a === vid ? h.b : h.a);
         if (!p || !q || p.id === q.id) return;
         if (orient2d(p, w, q) !== 0) return;
         if (!strictlyBetween(p, q, w)) return;
         const owners = new Set<SegmentId>([...g.owners, ...h.owners]);
-        this.createFragment(p.id, q.id, owners);
+        this.cameFrom.set(this.createFragment(p.id, q.id, owners).id, [g.a === p.id ? g.id : -g.id, h.b === q.id ? h.id : -h.id]);
         this.deleteFragment(g);
         this.deleteFragment(h); // w drops to degree 0 → GC'd here
     }
 
     private findFragmentBetween(a: number, b: number): Fragment | null {
-        const inc = this.incidence.get(a);
-        if (!inc) return null;
-        for (const fid of inc) {
+        for (const fid of this.incidence.get(a) ?? []) {
             const f = this.fragments.get(fid);
             if (f && !f.curve && ((f.a === a && f.b === b) || (f.a === b && f.b === a))) return f;
         }

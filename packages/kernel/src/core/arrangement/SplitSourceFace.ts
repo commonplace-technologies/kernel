@@ -3,9 +3,9 @@
  * can give a split face's new parts its tags and hidden flag (ADR-128 D2;
  * Hide and Show), as `rebuildFaceRegion` does for the parts it makes.
  */
-import type { Face } from '../half-edge/HalfEdgeMesh';
-import { cellContains, interiorPoint, type ArrangementStructure, type Cell, type CellDiff } from './Arrangement2D';
-import { faceLineageListening, noteFaceMerged, noteFaceSplit } from '../half-edge/FaceLineage';
+import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
+import { cellContains, interiorPoint, type Arrangement2D, type ArrangementStructure, type Cell, type CellDiff } from './Arrangement2D';
+import { faceLineageListening, noteFaceMerged, noteFaceSplit, noteHalfEdgeMerged, noteHalfEdgeSplit } from '../half-edge/FaceLineage';
 import { joinedFaceSource } from '../half-edge/FaceSource';
 
 /**
@@ -130,4 +130,47 @@ export function keptFaces(
         if (best) out.set(best.id, face);
     }
     return out;
+}
+
+/**
+ * The half-edge of each fragment before the reconcile deletes the dead
+ * ones, for {@link noteFragmentLineage}; `null` when no edit listens.
+ * @internal
+ */
+export function fragmentsHad(fragToHe: ReadonlyMap<number, HalfEdge>): Map<number, HalfEdge> | null {
+    return faceLineageListening() ? new Map(fragToHe) : null;
+}
+
+/**
+ * The edge a new fragment became in the mesh (`h1`, and its twin) says what
+ * it came from: a piece of one edge the model had is `split` from it, an
+ * edge healed over two or more is `merged` from them. `had` is the
+ * fragments' half-edges before the reconcile deleted the dead ones; a
+ * fragment made and then cut or healed in the same edit is followed back
+ * to the ones the model had.
+ * @internal
+ */
+export function noteFragmentLineage(arr: Arrangement2D, had: ReadonlyMap<number, HalfEdge>, frag: number, h1: HalfEdge): void {
+    const sources: HalfEdge[] = [];
+    const seen = new Set<number>();
+    const walk = (id: number, sign: number): void => {
+        for (const s of arr.sourcesOf(id)) {
+            const at = Math.abs(s), way = Math.sign(s) * sign;
+            if (seen.has(at)) continue;
+            seen.add(at);
+            const he = had.get(at);
+            if (he) sources.push(way > 0 ? he : he.twin!);
+            else walk(at, way);
+        }
+    };
+    walk(frag, 1);
+    for (const he of sources) {
+        if (sources.length === 1) {
+            noteHalfEdgeSplit(h1, he);
+            noteHalfEdgeSplit(h1.twin!, he.twin!);
+        } else {
+            noteHalfEdgeMerged(he, h1);
+            noteHalfEdgeMerged(he.twin!, h1.twin!);
+        }
+    }
 }

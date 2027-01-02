@@ -121,7 +121,7 @@ export function insertModel(ctx: MeshVerbContext, params: InsertRun, run?: VerbR
             target.fromJSON(json);
             const back = new Map([...original].map(([fresh, id]) => [id, fresh]));
             const ids = (map: ReadonlyMap<string, unknown>) => new Set([...map.keys()].map((id) => back.get(id) ?? id));
-            taken = { faces: ids(placed.faces), halfEdges: ids(placed.halfEdges), ...(original.size > 0 ? { original } : {}) };
+            taken = { faces: ids(placed.faces), halfEdges: ids(placed.halfEdges), vertices: ids(placed.vertices), ...(original.size > 0 ? { original } : {}) };
             return undefined;
         },
     }, run);

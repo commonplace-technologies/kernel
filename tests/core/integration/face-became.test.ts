@@ -128,7 +128,7 @@ describe('became: what happened to each face an edit touched', () => {
         const read = (m: HalfEdgeMesh, log: Parameters<typeof readBecame>[1]) => {
             const created = ids(m).filter((id) => !ids(a).includes(id));
             const removed = ids(a).filter((id) => !m.faces.has(id));
-            return readBecame(m, log, { faces: created, halfEdges: [] }, { faces: removed, halfEdges: [] }, { faces: new Set(ids(b)), halfEdges: new Set() }).faces;
+            return readBecame(m, log, { faces: created, halfEdges: [], vertices: [] }, { faces: removed, halfEdges: [], vertices: [] }, { faces: new Set(ids(b)), halfEdges: new Set(), vertices: new Set() }).faces;
         };
         const u = recordFaceLineage(() => meshUnion(a, b, { exactFirst: false }));
         if (!u.value.ok) throw new Error(u.value.detail);

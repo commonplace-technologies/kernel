@@ -232,7 +232,7 @@ async function runVerb(
 /** What became of the faces and bodies an edit touched, as the kernel says it, when it says anything. */
 function becameOf(r: VerbResult<unknown>): { became: VerbResult<unknown>['became'] } | null {
     const b = r.became;
-    return b && (b.faces.length > 0 || b.halfEdges.length > 0 || b.bodies.length > 0) ? { became: b } : null;
+    return b && (b.faces.length > 0 || b.halfEdges.length > 0 || b.vertices.length > 0 || b.bodies.length > 0) ? { became: b } : null;
 }
 
 const fourPoints = z.tuple([vec3, vec3, vec3, vec3]);

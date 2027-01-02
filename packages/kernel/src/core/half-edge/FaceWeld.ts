@@ -47,6 +47,7 @@
  * Lazy: reached through `CommitImprint.ts`.
  * @internal
  */
+import { noteVertexMerged } from './FaceLineage';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
@@ -298,6 +299,7 @@ function spliceFans(mesh: HalfEdgeMesh, gone: Vertex, keep: Vertex, goneRing: Ha
     threadVertexFromRing(keep, mesh.loopWalkBound(), SITE);
     mesh.spatialIndex.remove(gone.id);
     mesh.vertices.delete(gone.id);
+    noteVertexMerged(gone, keep);
     gone.halfEdge = null;
     for (const h of goneRing) {
         for (const x of [h, h.twin!]) {

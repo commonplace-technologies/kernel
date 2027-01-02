@@ -93,7 +93,7 @@ function noMesh<T>(error: unknown): Promise<VerbResult<T, GeneralRefusalCode>> {
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },
-        became: { faces: [], halfEdges: [], bodies: [] },
+        became: { faces: [], halfEdges: [], vertices: [], bodies: [] },
     });
 }
 
@@ -212,6 +212,7 @@ function takeOperand(target: HalfEdgeMesh, other: HalfEdgeMesh): { mesh: HalfEdg
     const idsOf = (mesh: HalfEdgeMesh, original?: ReadonlyMap<string, string>): VerbOperandIds => ({
         faces: new Set(mesh.faces.keys()),
         halfEdges: new Set(mesh.halfEdges.keys()),
+        vertices: new Set(mesh.vertices.keys()),
         ...(original ? { original } : {}),
     });
     if (shared.size === 0) return { mesh: other, ids: idsOf(other) };

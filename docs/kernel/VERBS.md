@@ -51,12 +51,16 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   its own id is `kept` too: the same face, with a new shape or place.
   A face the step left alone has no line. `became.halfEdges` does the same for half-edges: where a
   line ends on an edge, that edge's two halves are `kept` and each gains
-  a `split` piece. `became.bodies` does the same for bodies, the
+  a `split` piece, and erasing the line gives each half back `merged`
+  from both pieces. `became.vertices` does the same for corners: a
+  corner the step moved is `kept`, the corner a line makes where it ends
+  on an edge is `made`, and it is `removed` when erasing the line heals
+  the edge. `became.bodies` does the same for bodies, the
   separate solids, sheets and wires in the model: a box drawn into an
   empty model is `made`, a cut that parts a solid leaves one piece `kept`
   and the other `split` from it, and a line that joins two sheets leaves
   one body `merged` from both. A body's id is the id of its oldest face.
-  A host that holds face, edge or body ids follows them through an edit
+  A host that holds face, edge, corner or body ids follows them through an edit
   with `became`. A save says what became of the ids of the version the
   model was loaded from (`since`), and `diff` reads two saves the same
   way ([Save and load](SAVE_AND_LOAD.md#since-a-version)).
