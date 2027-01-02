@@ -34,7 +34,7 @@ import {
     type ConstraintSplit,
     type SyncPlan,
 } from './ArrangementSync';
-import { drawnInOpening } from './FacelessCells';
+import { drawnInOpening } from './DrawnInOpening';
 import { absorbOpenings, carriesLoops, coverOpenings, placeAcrossOpenings, type AbsorbedFace } from './OpeningsTakenIn';
 import { hypot2 } from '../math/hypot';
 import * as libm from '../math/fdlibm';
