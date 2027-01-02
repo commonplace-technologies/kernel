@@ -1,5 +1,6 @@
 /**
- * Kernel issue 1145: an L-shaped block whose top was turned about the
+ * https://github.com/commonplace-technologies/kernel/issues/1145:
+ * an L-shaped block whose top was turned about the
  * inner corner's edge by π − 2e-6 (the hinge turn's old stopping angle)
  * lands 2e-6 over the plane of its foot. Its wall at x = 3 has a step 2e-6
  * high, beside a sliver triangle and a flat ruled strip: features finer

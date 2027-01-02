@@ -3,7 +3,9 @@
  * again. A solid can carry a step narrower than the weld a Boolean with
  * another runs at: a face turned to within 2e-6 of the plane of its
  * neighbor leaves walls 2e-6 high and a sliver triangle beside them, on a
- * part whose weld is 3e-6 (kernel issue 1145). Where the other solid's
+ * part whose weld is 3e-6
+ * (https://github.com/commonplace-technologies/kernel/issues/1145).
+ * Where the other solid's
  * faces cross such a step, the imprint lands both its edges on one vertex
  * of the other solid, which then ends seams at two vertices of this one
  * (`sew:seams-cross`).
