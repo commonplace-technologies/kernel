@@ -286,10 +286,10 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     if (!keepOut.includes(out) || !dropOut.includes(back)) return false;
     // A face whose rail this edge is would be left naming an edge no longer in the mesh. Between two
     // straight rails lying in one plane the face is that plane, and is tagged so (a turned top 2e-6
-    // over the plane of its foot, cut across by a box's side: https://github.com/commonplace-technologies/kernel/issues/1145);
-    // any other is declined.
-    const railFaces = [h, t].filter((x) => hasRails(x.face!.surface) && (x.face!.surface.railA === x || x.face!.surface.railB === x)).map((x) => x.face!);
-    if (railFaces.some((f) => !isEffectivelyPlanar(mesh, f))) return false;
+    // over the plane of its foot, cut across by a box's side: https://github.com/commonplace-technologies/kernel/issues/1145).
+    // Any other is left as it was (declining it refuses pushes that build today: ABC 00062345).
+    const railFaces = [h, t].filter((x) => hasRails(x.face!.surface) && (x.face!.surface.railA === x || x.face!.surface.railB === x)
+        && isEffectivelyPlanar(mesh, x.face!)).map((x) => x.face!);
     const moved: HalfEdge[] = [];
     for (const o of dropOut) if (o !== back && o.twin) moved.push(o, o.twin);
     const outgoing = spliceOutEdge(mesh, out, keepOut, dropOut);
