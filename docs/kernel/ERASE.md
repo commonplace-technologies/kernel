@@ -25,8 +25,8 @@ undo(model); // puts every one back, ids included
 | A face | The face goes. Its edges and corners stay: on a closed solid, the solid opens. |
 | An edge between two flat faces in one plane | The two faces become one (the inverse of drawing the line that split them). A corner left as a straight pass-through heals, so a split then an erase gives the face back. |
 | Any other edge of a face's boundary | The faces it bounds go with it; their other edges stay as lines. |
-| A line with no face on either side | The line goes; a corner left with no edge goes too. A face the line was drawn into is unchanged. |
-| A corner where two straight edges meet in line | It heals: the two edges become one, and the faces stay. |
+| A line with no face on either side | The line goes; a corner left with no edge goes too. A face the line was drawn into is unchanged. An edge the line split where it ended on it (a line, a circle, an arc, a face's side) is whole again. An arc is erased the same way. |
+| A corner where two straight edges meet in line, or two arcs of one circle | It heals: the two edges become one, and the faces stay. |
 | Any other corner | Its edges go, as above, and so does the corner. |
 
 An edge id is either half of the edge. Edges are erased first, then

@@ -166,20 +166,28 @@ export interface PushBefore {
     a: Soup;
     prism: Soup;
     va: number;
-    /** The volume the step's numbers give when the prism meets nothing but the face, else `null`. */
+    /** The volume the step's numbers give when the prism meets nothing but the face and the mesh holds one solid, else `null`. */
     want: number | null;
+    /** The prism meets nothing but the face. */
+    clear: boolean;
     distance: number;
     seed: number;
+    /** What the step was: a push, a move of one face (judged only where the prism meets nothing but the face), or a wall on a lone sheet face (always a union). */
+    what: 'push' | 'move' | 'wall';
 }
 
 /**
  * The prism a flat face sweeps along its outward normal over `distance`
  * (a pull when positive), as an outward-wound soup. `null` when the face
  * is not flat, bounds no solid, or a neighbor does not stand square to it.
+ * For a `wall`, the face must instead be a lone sheet face, bounding no
+ * solid and meeting no other face: the wall is the prism, added whichever
+ * side it is built on.
  * @internal
  */
-export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, seed: number): PushBefore | null {
-    if (!findSolidShells(mesh).solids.some((shell) => shell.has(face.id))) return null;
+export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, seed: number, what: PushBefore['what'] = 'push'): PushBefore | null {
+    const sheet = what === 'wall';
+    if (findSolidShells(mesh).solids.some((shell) => shell.has(face.id)) === sheet) return null;
     const cap = faceSoup(mesh, new Set([face.id]));
     const count = cap.length / 9;
     if (count === 0) return null;
@@ -196,7 +204,11 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
     }
     // Every neighbor square to the face: each of its triangles' normals lies across the face's.
     const neighbors = new Set<string>();
-    for (const h of mesh.getFaceHalfEdges(face, 'all')) { const g = h.twin?.face; if (!g || g === face) return null; neighbors.add(g.id); }
+    for (const h of mesh.getFaceHalfEdges(face, 'all')) {
+        const g = h.twin?.face;
+        if (sheet ? g : !g || g === face) return null;
+        if (g) neighbors.add(g.id);
+    }
     const walls = faceSoup(mesh, neighbors);
     for (let i = 0; i < walls.length / 9; i++) {
         const [a, b, c] = tri(walls, i);
@@ -250,14 +262,16 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
         const probes: P3[] = [up(mid), [mid[0] + d[0] / 2, mid[1] + d[1] / 2, mid[2] + d[2] / 2]];
         for (let i = 0; i < count; i++) for (const q of tri(cap, i)) probes.push(up(q));
         for (const q of probes) {
-            if (nearSurface(a, q, band)) { if (distance > 0) return false; continue; }
-            if ((windingNumber(a, q) > 0.5) !== (distance < 0)) return false;
+            const inward = !sheet && distance < 0;
+            if (nearSurface(a, q, band)) { if (!inward) return false; continue; }
+            if ((windingNumber(a, q) > 0.5) !== inward) return false;
         }
         return true;
     })();
     // Solids that overlap one another count their shared part twice in `va`: the volume is judged only for one solid.
-    const alone = findSolidShells(mesh).solids.length === 1;
-    return { a, prism, va, want: clear && alone ? va + Math.sign(distance) * swept : null, distance, seed };
+    const solids = findSolidShells(mesh).solids.length;
+    const alone = sheet ? solids <= 1 : solids === 1;
+    return { a, prism, va, want: clear && alone ? va + (sheet ? 1 : Math.sign(distance)) * swept : null, clear, distance, seed, what };
 }
 
 /**
@@ -265,9 +279,12 @@ export function pushBefore(mesh: HalfEdgeMesh, face: Face, distance: number, see
  * @internal
  */
 export function pushBreaks(before: PushBefore, mesh: HalfEdgeMesh): string[] {
+    // A move of a face stretches its neighbors: it is a Boolean with the prism only where the prism meets nothing else.
+    if (before.what === 'move' && !before.clear) return [];
     const r = closedSoup(mesh);
-    const kind = before.distance > 0 ? 'unite' : 'subtract';
-    const out = membershipBreaks(kind, before.a, before.prism, r, { seed: before.seed }).map((m) => m.replace(`${kind} membership`, `${before.distance > 0 ? 'pull' : 'push'} membership (A the solid, B the prism the face sweeps)`));
-    if (before.want !== null) out.push(...volumeBreak(`${before.distance > 0 ? 'pull' : 'push'} of ${before.distance} whose prism meets nothing but its face`, before.want, kernelVolume(mesh)));
+    const kind = before.what === 'wall' || before.distance > 0 ? 'unite' : 'subtract';
+    const name = before.what === 'push' ? (before.distance > 0 ? 'pull' : 'push') : before.what;
+    const out = membershipBreaks(kind, before.a, before.prism, r, { seed: before.seed }).map((m) => m.replace(`${kind} membership`, `${name} membership (A the ${before.what === 'wall' ? 'solids beside it' : 'solid'}, B the prism the face sweeps)`));
+    if (before.want !== null) out.push(...volumeBreak(`${name} of ${before.distance} whose prism meets nothing but its face`, before.want, kernelVolume(mesh)));
     return out;
 }

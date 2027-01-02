@@ -464,9 +464,16 @@ export class MergeController {
             if (isRingCorruption(e)) return false;
             throw e;
         }
+        // Only a rail itself: a corner on a hole's outline in a flat ruled
+        // quad (or anywhere off its two rails) heals like any other
+        // (kernel issue https://github.com/commonplace-technologies/kernel/issues/1797).
         for (const fan of fans) {
             for (const h of fan) {
-                for (const f of facesAroundEdge(h)) if (hasRails(f.surface)) return true;
+                for (const f of facesAroundEdge(h)) {
+                    if (!hasRails(f.surface)) continue;
+                    const { railA, railB } = f.surface;
+                    if (h === railA || h === railB || h.twin === railA || h.twin === railB) return true;
+                }
             }
         }
         return false;
