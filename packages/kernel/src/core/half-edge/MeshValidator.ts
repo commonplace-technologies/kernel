@@ -37,7 +37,7 @@ import { getCollinearOverlap, getSegmentIntersection, segmentPairWeld } from '..
 import { curvesStandApart, selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { foldedBackFaces } from './FoldedBackLoop';
 import { checkEllipseEdges, curveEndTolerance } from './CurveEndChecks';
-import { vertexCheckBand } from './TouchBand';
+import { loopTolerance, vertexCheckBand } from './TouchBand';
 export { checkEllipseEdges };
 import { pointInBoundedLoop2D, bounds2D, type Point2D } from './PointInLoop2D';
 import { ruledOuterLoopTest } from './RuledLoopContainment';
@@ -276,7 +276,7 @@ export function validateMesh(
 }
 
 function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '+1' | '-1' | undefined, opts: Parameters<typeof validateMesh>[2]): void {
-
+    let placedTolerance: number | undefined; // rule 8d: the widest tolerance in the mesh, read once, at the first hole off its plane
     // 1. Twin consistency: h.twin is not null and h.twin.twin === h
     for (const [id, h] of mesh.halfEdges) {
         if (!h.twin) {
@@ -1709,7 +1709,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                     ?? innerLoopEdges[lj].map((e) => e.vertex.position);
                 return (ringTests[lj] = other.length < 3 ? null : { ring: other, inside: planarPolygonTest(other, planeNormal) });
             };
-            if (opts?.checkHolePlanes) for (const li of holesOffFlatFace(mesh, face.surface.kind, outerEdges, !!outerCurvedRing, innerLoopEdges, shortInnerRings, developedLoop, planeNormal, (pts) => isLoopPlanar([...polyPoints.map((position) => ({ position })), ...pts], planeNormal.clone().normalize()))) errors.push(`Face ${faceId}: innerLoops[${li}] lies off the face's plane (inner loop must be contained in the face)`);
+            if (opts?.checkHolePlanes) for (const li of holesOffFlatFace(() => (placedTolerance ??= loopTolerance(mesh.halfEdges.values())), face.surface.kind, outerEdges, !!outerCurvedRing, innerLoopEdges, shortInnerRings, developedLoop, planeNormal, (pts) => isLoopPlanar([...polyPoints.map((position) => ({ position })), ...pts], planeNormal.clone().normalize()))) errors.push(`Face ${faceId}: innerLoops[${li}] lies off the face's plane (inner loop must be contained in the face)`);
             for (let li = 0; li < innerLoopEdges.length; li++) {
                 if (developedLoop[li]) continue; // rule 15(f)
                 const ring = shortInnerRings[li];

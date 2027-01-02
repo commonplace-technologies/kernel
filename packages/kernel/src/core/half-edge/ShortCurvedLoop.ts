@@ -17,8 +17,7 @@
  */
 
 import { Vector3 } from '../math/linear';
-import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { loopTolerance } from './TouchBand';
+import type { HalfEdge } from './HalfEdgeMesh';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { OWN_SIZE_DEVIATION, type ChordDeviation } from './RenderDeviation';
@@ -166,12 +165,12 @@ export function curvedHolesInPlane(
  *
  * An imported part is placed only to within the tolerances its file's edges
  * and corners were given: a hole no farther off the plane (`normal`) than
- * the widest of them lies on it (NIST FTC 11: lettering cut 3.75 microns
+ * the widest of them (`placed`, read once per model by the caller) lies on it (NIST FTC 11: lettering cut 3.75 microns
  * off its plate, in a file that misses by up to 21).
  * @internal
  */
 export function holesOffFlatFace(
-    mesh: HalfEdgeMesh,
+    placed: () => number,
     kind: string,
     outerEdges: readonly HalfEdge[],
     outerCurvedFlat: boolean,
@@ -184,13 +183,12 @@ export function holesOffFlatFace(
     const straight = outerEdges.every((e) => !e.curve || e.curve.type === 'line');
     if (kind !== 'planar' && !(kind === 'ruled' && (straight || outerCurvedFlat))) return [];
     const off: number[] = [];
-    let placed: number | undefined; // the widest tolerance in the mesh, read once a hole is off
     const at = outerEdges[0].vertex.position, n = normal.clone().normalize();
     innerLoops.forEach((edges, li) => {
         if (skip[li]) return;
         const points = rings[li] ?? curvedLoopRing(edges) ?? edges.map((e) => e.vertex.position);
         if (points.length === 0 || inPlane(points.map((position) => ({ position })))) return;
-        const within = placed ??= loopTolerance(mesh.halfEdges.values());
+        const within = placed();
         if (!points.every((p) => Math.abs(n.dot(p) - n.dot(at)) <= within)) off.push(li);
     });
     return off;
