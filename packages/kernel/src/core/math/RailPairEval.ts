@@ -295,11 +295,18 @@ export function projectToRailPair(
  * is left as the sweep finds it, for the callers that read the surface
  * there (a Skin folding over its rail reads its normal at that foot,
  * `RadialAngles`).
+ *
+ * `within`: a caller that asks only whether `p` lies within this distance
+ * gets the foot's distance when it already does, without refining the
+ * other basins (which could only find it nearer still): a validation of a
+ * curved face reads every corner and chord this way
+ * (https://github.com/commonplace-technologies/kernel/issues/1428).
  * @internal
  */
-export function distanceToRailPair(s: RailPairValue, p: Vector3): number {
-    if (circularRailPair(s, 'resolution')) return projectToRailPair(s, p).dist;
-    return Math.min(projectToRailPair(s, p).dist, projectToRailPairBySearch(s, p, undefined, OTHER_BASINS).dist);
+export function distanceToRailPair(s: RailPairValue, p: Vector3, within = -Infinity): number {
+    const foot = projectToRailPair(s, p).dist;
+    if (foot <= within || circularRailPair(s, 'resolution')) return foot;
+    return Math.min(foot, projectToRailPairBySearch(s, p, undefined, OTHER_BASINS).dist);
 }
 
 /**
@@ -393,8 +400,12 @@ export function projectToRailPairBySearch(
     // and the coarse sweep may find the other sheet. That other foot
     // gives way to the one the walk reached when both are on the surface
     // as nearly (fuzz hunt bucket 381836fe61). A foot of the same sheet
-    // is left as the sweep refined it.
-    if (near && out) {
+    // is left as the sweep refined it. (A foot within half that step of
+    // where the walk is stands: a foot nearer the walk than it lies within
+    // the whole step of it, by the triangle inequality, so none is taken,
+    // and no refinement is spent on every point of a walk:
+    // https://github.com/commonplace-technologies/kernel/issues/1428.)
+    if (near && out && 2 * outTie > RAIL_PAIR_OTHER_SHEET_STEP) {
         const r = refineProjection(s, p, Math.min(1, Math.max(0, near.u)), Math.min(1, Math.max(0, near.v)));
         const tie = Math.abs(r.u - near.u) + Math.abs(r.v - near.v);
         if (r.dist <= out.dist + tieBand && tie < outTie && Math.abs(r.u - out.u) + Math.abs(r.v - out.v) > RAIL_PAIR_OTHER_SHEET_STEP) out = r;

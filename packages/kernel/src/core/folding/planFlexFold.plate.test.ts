@@ -60,15 +60,16 @@ describe('a flexible fold with a material', () => {
                 check.begin(thick.sheet.positions);
                 expect(check.throughAt(thick.solver.positions())).toBe(false);
             }
-            expect(reached[0]).toBeGreaterThan(170);
-            expect(reached[0]).toBeLessThan(180);
-            // Slipping keeps each plate's whole thickness clear of the other
-            // (less a side its trims cut away entirely), so it stops where the
-            // plates would meet uncut: the long end's tip comes down by the
-            // short end's hinge, which is cut back there, so stopping, which
-            // tests the plates as cut, goes a little further.
-            expect(reached[1]).toBeGreaterThan(170);
-            expect(reached[1]).toBeLessThan(reached[0] + 0.01);
+            // The short end lies folded flat on the middle, its plate on the
+            // outside (face on face, plates can lie nowhere else), so the long
+            // end comes down on the short end's free tip, whole, half a unit
+            // from the long end's crease: it stops a thickness over it, at
+            // 180° − atan(t / 0.5), with stop and slip alike (slip keeps its
+            // clearance, a hair more).
+            const meets = 180 - (Math.atan2(material.thickness, 0.5) * 180) / Math.PI;
+            expect(Math.abs(reached[0] - meets)).toBeLessThan(0.01);
+            expect(Math.abs(reached[1] - meets)).toBeLessThan(0.01);
+            expect(reached[1]).toBeLessThanOrEqual(reached[0]);
         });
     }
 
