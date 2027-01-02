@@ -92,6 +92,8 @@ describe('makeDevelopable', () => {
     it.each([
         ['degenerate-ruling', { kind: 'rail' as const, rail: RAIL, family: { kind: 'cylindrical' as const, offset: [0, 0, 0] as P3 } }],
         ['degenerate-ruling', { kind: 'rail' as const, rail: RAIL, family: { kind: 'conic' as const, apex: [9, 9, 9] as P3, scale: 1 } }],
+        // Scaled by -1 the partner lies across the apex: every ruling runs through it.
+        ['degenerate-ruling', { kind: 'rail' as const, rail: [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]] as [P3, P3, P3, P3], family: { kind: 'conic' as const, apex: [0, 0, 3.5] as P3, scale: -1 } }],
         ['degenerate-rail', { kind: 'rail' as const, rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [0, 0, 0]] as [P3, P3, P3, P3], family: { kind: 'cylindrical' as const, offset: [0, 0, 1] as P3 } }],
     ])('refuses %s, nothing changed', async (code, params) => {
         const { ctx, mesh } = doc();
@@ -243,6 +245,8 @@ describe('tangentDevelopable', () => {
     it.each([
         ['coincident controls', { kind: 'tangent' as const, directrix: [[1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]] as [P3, P3, P3, P3], farDistance: 1 }],
         ['an empty ruling range', { kind: 'tangent' as const, directrix: RAIL, nearDistance: 1, farDistance: 0.5 }],
+        ['a handle on the start point', { kind: 'tangent' as const, directrix: [[0, 1.5, 0], [0, 1.5, 0], [2, 0, 0], [3, 0, 0]] as [P3, P3, P3, P3], farDistance: 0.5 }],
+        ['a handle on the end point', { kind: 'tangent' as const, directrix: [[0, 0, 0], [1, 1, 0], [3, 0, 0], [3, 0, 0]] as [P3, P3, P3, P3], farDistance: 0.5 }],
     ])('%s: refused `degenerate-directrix`, nothing changed', async (_what, params) => {
         const { ctx, mesh } = doc();
         const before = json(mesh);

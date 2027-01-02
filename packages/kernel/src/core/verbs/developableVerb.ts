@@ -178,6 +178,15 @@ export function makeDevelopable(
             } catch (e) {
                 throw new VerbOperandError(say('degenerate-ruling'), undefined, e instanceof Error ? e.message : String(e));
             }
+            // The face the rulings make, tried on a throwaway mesh: a
+            // partner the solver gives but no face can take (a negative
+            // scale puts the apex between the rails, so every ruling
+            // crosses it) is refused here, not thrown from the commit.
+            const probe = new HalfEdgeMesh();
+            const rail = probe.makeBezierEdge(probe.addVertex(curve.controls[0].clone()), probe.addVertex(curve.controls[3].clone()), curve);
+            if (!probe.makeDevelopableBezierFaceFromRail(rail, family)) {
+                throw new VerbOperandError(say('degenerate-ruling'), undefined, /* internal */ 'no developable face spans the rail and its partner');
+            }
             return { m, curve, family };
         },
         body: (_notify, { m, curve, family }) => {
@@ -317,6 +326,17 @@ export interface TangentDevelopableStepResult {
 }
 
 /**
+ * Whether the ruling at either end of the strip is shorter than a share of
+ * the weld: the directrix's tangent vanishes there (a handle on its end
+ * point), so the strip's end edge would have no length.
+ */
+function endRulingHasNoLength(directrix: BezierCurve, sRange: readonly [number, number]): boolean {
+    const [p0, p1, p2, p3] = directrix.controls;
+    const width = Math.abs(sRange[1] - sRange[0]);
+    return Math.min(p0.distanceTo(p1), p2.distanceTo(p3)) * 3 * width < zeroLength();
+}
+
+/**
  * Make the tangent developable of `directrix` over `sRange` (in the mesh's
  * own frame) as ONE {@link SnapshotCommand} named `Tangent Developable`,
  * through the W13 gate. The builder is dry-run on a throwaway mesh first,
@@ -334,7 +354,7 @@ export function tangentDevelopableStep(
     // it doesn't perturb the live mesh's spatial index even on
     // success.
     const probe = new HalfEdgeMesh();
-    if (probe.makeTangentDevelopableFace(directrix, sRange) === null) {
+    if (endRulingHasNoLength(directrix, sRange) || probe.makeTangentDevelopableFace(directrix, sRange) === null) {
         return { committed: false, degenerate: true };
     }
     const made = { face: null as Face | null };
