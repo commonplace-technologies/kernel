@@ -86,6 +86,18 @@ describe('rule 8d: a hole lifted off its flat face', () => {
         expect(problemsOf(await tolerant(1e-4))).not.toMatch(/off the face's plane/);
         expect(problemsOf(await tolerant(4e-4))).toMatch(/off the face's plane/);
     });
+    // Thingi10K 295749: corners in single precision, the hole no farther off than the outline's own corners are.
+    it('is read from the whole outline, which is flat only to the band itself', async () => {
+        const uneven = async (corner: number, dz: number) => {
+            const doc = liftHole(await plate(false), dz);
+            doc.mesh.vertices.filter((v) => Math.hypot(v.position[0] - 3, v.position[1] - 3) > 1.5)[corner].position[2] += 1e-5;
+            return doc;
+        };
+        for (const corner of [0, 1, 2, 3]) {
+            expect(problemsOf(await uneven(corner, -1e-5))).not.toMatch(/off the face's plane/);
+            expect(problemsOf(await uneven(corner, -5e-5))).toMatch(/off the face's plane/);
+        }
+    });
     it('is left out of the checks a verb or a reader runs on its own work', async () => {
         const loaded = loadModel(liftHole(await plate(false), 0.5) as never);
         if (!loaded.ok) throw new Error('not loaded');
