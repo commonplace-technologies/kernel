@@ -182,13 +182,13 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
+          # The version can be listed minutes before its tarball is served
+          # (0.2.2 and 0.2.3-pre.0: about a quarter of an hour), so wait for
+          # both, for all the packages together, at most 30 minutes.
+          deadline=$((SECONDS + 1800))
           for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-3dm kernel-3mf kernel-gltf kernel-obj kernel-civil kernel-cityjson kernel-mcp; do
-            # The version can be listed minutes before its tarball is served
-            # (0.2.2 and 0.2.3-pre.0: about a quarter of an hour), so wait for both.
-            for try in $(seq 1 45); do
-              tarball=$(npm view "@commonplace-technologies/$name@$VERSION" dist.tarball 2>/dev/null)
-              [ -n "$tarball" ] && curl -fsI "$tarball" >/dev/null && break
-              [ "$try" = 45 ] && { echo "::error::@commonplace-technologies/$name@$VERSION is not served by npm after 30 minutes"; exit 1; }
+            until tarball=$(npm view "@commonplace-technologies/$name@$VERSION" dist.tarball 2>/dev/null) && [ -n "$tarball" ] && curl -fsI "$tarball" >/dev/null; do
+              [ "$SECONDS" -ge "$deadline" ] && { echo "::error::@commonplace-technologies/$name@$VERSION is not served by npm after 30 minutes"; exit 1; }
               sleep 40
             done
           done
