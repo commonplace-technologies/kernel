@@ -48,12 +48,15 @@ describe('AddVerticesCommand', () => {
 
         mgr.execute(cmd);
         expect(mesh.vertices.size).toBe(1);
+        const ids = [...cmd.getCreatedIds()];
 
         mgr.undo();
         expect(mesh.vertices.size).toBe(0);
 
         mgr.redo();
         expect(mesh.vertices.size).toBe(1);
+        expect([...mesh.vertices.keys()]).toEqual(ids);
+        expect([...cmd.getCreatedIds()]).toEqual(ids);
     });
 
     it('handles empty specs gracefully', () => {

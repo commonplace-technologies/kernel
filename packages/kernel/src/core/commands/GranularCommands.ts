@@ -1,5 +1,5 @@
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import type { Command } from './Command';
 
 // ---------------------------------------------------------------------------
@@ -29,6 +29,8 @@ export class AddVerticesCommand implements Command {
     private mesh: HalfEdgeMesh;
     private specs: AddVertexSpec[];
     private createdIds: string[] = [];
+    /** The vertices the first run made, put back as they were on redo. */
+    private made: Vertex[] = [];
 
     /**
      * @param mesh - The half-edge mesh to mutate.
@@ -48,15 +50,18 @@ export class AddVerticesCommand implements Command {
     }
 
     execute(): void {
-        // On redo, if we already have IDs, the old vertices are gone so we
-        // create fresh ones. The IDs will differ on redo but that is acceptable
-        // for this granular command (commands downstream should not cache IDs
-        // across undo boundaries).
-        this.createdIds = [];
-        for (const spec of this.specs) {
-            const v = this.mesh.addVertex(spec.position.clone(), { point: spec.point });
-            this.createdIds.push(v.id);
+        // On redo, put back the vertices the first run made, ids and all,
+        // so ids a caller kept from the first run (the verb's result, a
+        // saved document) name the same points after undo and redo.
+        if (this.made.length > 0) {
+            for (const v of this.made) {
+                this.mesh.vertices.set(v.id, v);
+                this.mesh.spatialIndex.insert({ id: v.id, position: v.position, type: 'vertex' });
+            }
+        } else {
+            for (const spec of this.specs) this.made.push(this.mesh.addVertex(spec.position.clone(), { point: spec.point }));
         }
+        this.createdIds = this.made.map((v) => v.id);
     }
 
     undo(): void {
