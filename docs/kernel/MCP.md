@@ -28,9 +28,11 @@ goes to standard error.
 
 **One call at a time.** The command answers messages in the order they
 arrive, each after the one before has finished, because an edit must see the
-edit before it. A `notifications/cancelled` does not stop a call that is
-running: the kernel's verbs run to the end or refuse. A host that embeds the
-server must keep this order too.
+edit before it. A `notifications/cancelled` is read as it arrives, ahead of
+the calls waiting: a call it names that has not started is dropped and gets
+no answer, as the protocol says. It does not stop a call that is running:
+the kernel's verbs run to the end or refuse. A host that embeds the server
+must keep this order too.
 
 **Protocol errors and tool errors are different.** A message the server
 cannot read is a JSON-RPC error:
@@ -144,9 +146,12 @@ An edit that ran answers with:
 | `notices` | The kernel's notices, each `{ level, code, message }`: things the agent should know that did not stop the edit. |
 | `value` | The verb's own value, where it has one, as the kernel gives it. |
 
-A **dry run** (`dryRun: true` on any edit that is one verb) runs the verb on a
-copy of the model. It answers `{ model, wouldRun: true, notices }` or the
-refusal the edit would give, and the scene does not change.
+A **dry run** (`dryRun: true`, on every edit) asks whether the edit would
+run without making it. An edit that is one verb runs the verb on a copy of
+the model. It answers `{ model, wouldRun: true, notices }` or the refusal
+the edit would give, and the scene does not change. The scene's own edits
+(`delete_model`, `set_units`, `undo`, `redo`) answer `{ wouldRun: true }`, with
+`model` when they name one, or the refusal the edit would give.
 
 ## Refusals
 
@@ -171,7 +176,7 @@ verb. The server adds these:
 
 | Code | Kind | When |
 |---|---|---|
-| `invalid-operands` | `operands` | The fields do not fit the tool's schema, or say something the tool cannot build (an axis with no length). The message names each field at fault. |
+| `invalid-operands` | `operands` | The fields do not fit the tool's schema (a field the tool does not know is refused, so a misspelled one is caught), or say something the tool cannot build (an axis with no length). The message names each field at fault. |
 | `threw` | `internal` | The tool failed inside the server or the kernel. |
 | `unknown-model` | `reference` | No model has that name. |
 | `unknown-face`, `unknown-entity` | `reference` | A read named an id the model does not have. |

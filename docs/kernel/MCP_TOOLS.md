@@ -461,6 +461,7 @@ Changes the scene; undo takes it back.
 | `rotate.degrees` | number | optional | The angle in degrees, right-handed about the axis. |
 | `about` | [x, y, z] | optional | The point the rotation turns about. Default the origin. |
 | `copyTo` | string (a model name) | optional | Make the result a new model with this name. |
+| `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### transform_entities
 
@@ -538,6 +539,7 @@ Changes the scene, and may remove what the agent made (undo brings it back).
 | Field | Type | Given | What it is |
 |---|---|---|---|
 | `model` | string | required | The model to delete. |
+| `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### undo
 
@@ -545,7 +547,9 @@ Changes the scene, and may remove what the agent made (undo brings it back).
 
 Changes the scene; undo takes it back.
 
-It takes no fields.
+| Field | Type | Given | What it is |
+|---|---|---|---|
+| `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### redo
 
@@ -553,7 +557,9 @@ It takes no fields.
 
 Changes the scene; undo takes it back.
 
-It takes no fields.
+| Field | Type | Given | What it is |
+|---|---|---|---|
+| `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### set_units
 
@@ -564,6 +570,7 @@ Changes the scene; undo takes it back.
 | Field | Type | Given | What it is |
 |---|---|---|---|
 | `units` | `mm`, `cm`, `m`, `in`, `ft` | required | The unit one scene unit stands for. Coordinates keep their numbers; exports and the paper pattern read lengths in this unit. |
+| `dryRun` | boolean | optional | Ask whether the edit would run, without making it: the scene does not change. |
 
 ### save
 

@@ -982,7 +982,7 @@ export function sweepProfileAlongPath(
         // corner a miter (`planPathStations`). A corner too tight for the
         // profile to miter without crossing its walls stays faceted.
         const plan = planExactSweep(mesh, profileFace, pathHalfEdges, frameMode)
-            ?? (askedFrame === undefined && (pathHalfEdges.some((h) => h.curve.type !== 'line' && h.curve.type !== 'arc') || profileHasCurve(mesh, profileFace))
+            ?? (askedFrame === undefined && (pathHalfEdges.some((h) => h.curve.type !== 'line') || profileHasCurve(mesh, profileFace))
                 ? planExactSweep(mesh, profileFace, pathHalfEdges, 'rotation-minimizing')
                 : null)
             ?? (askedFrame === undefined && pathHalfEdges.every((h) => h.curve.type === 'line')

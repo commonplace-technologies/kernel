@@ -15,6 +15,7 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { deflateSync } from 'node:zlib';
 import { loadKernel } from '@commonplace-technologies/kernel';
+import { callQueue } from './callQueue';
 import { Scene } from './scene';
 import { encodePng } from './render';
 import { createServer } from './server';
@@ -82,18 +83,18 @@ export async function main(argv: readonly string[]): Promise<void> {
     process.stderr.write(`commonplace-kernel-mcp: ${existsSync(session.path) ? 'opened' : 'new scene'} ${session.path}${session.editable ? '' : ' (read-only)'}\n`);
 
     const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
-    // One at a time, in order: an edit must see the edit before it.
-    let queue: Promise<void> = Promise.resolve();
+    // One at a time, in order: an edit must see the edit before it. A cancel
+    // is read as it arrives and drops the request it names if that is still waiting.
+    const queue = callQueue(async (line) => {
+        const response = await server.handleLine(line);
+        if (response) process.stdout.write(`${JSON.stringify(response)}\n`);
+        for (const note of server.takeNotifications()) process.stdout.write(`${JSON.stringify(note)}\n`);
+    });
     lines.on('line', (line) => {
-        if (line.trim() === '') return;
-        queue = queue.then(async () => {
-            const response = await server.handleLine(line);
-            if (response) process.stdout.write(`${JSON.stringify(response)}\n`);
-            for (const note of server.takeNotifications()) process.stdout.write(`${JSON.stringify(note)}\n`);
-        });
+        if (line.trim() !== '') queue.take(line);
     });
     lines.on('close', () => {
-        void queue.then(() => {
+        void queue.idle().then(() => {
             if (session.scene?.dirty) process.stderr.write('commonplace-kernel-mcp: closed with unsaved edits; the file is unchanged.\n');
         });
     });

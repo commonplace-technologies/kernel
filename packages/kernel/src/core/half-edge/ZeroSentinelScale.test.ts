@@ -30,21 +30,23 @@ describe('ZERO_LENGTH_REL: a length is zero relative to its points', () => {
         const mesh = new HalfEdgeMesh();
         const { vertex } = mesh.makeCircleEdge(center, 1e-7 * k, new Vector3(0, 0, 1));
         expect(vertex.position.distanceTo(center) / (1e-7 * k)).toBeCloseTo(1, 3);
-        // Within resolution of its center, the circle is refused.
-        expect(() => new HalfEdgeMesh().makeCircleEdge(center, 1e-10 * k, new Vector3(0, 0, 1))).toThrow(/radius/);
+        // Within the rounding of its center, the circle is refused; past it,
+        // however small beside the center's distance from the origin, drawn.
+        expect(() => new HalfEdgeMesh().makeCircleEdge(center, 1e-16 * k, new Vector3(0, 0, 1))).toThrow(/radius/);
+        expect(() => new HalfEdgeMesh().makeCircleEdge(center, 1e-10 * k, new Vector3(0, 0, 1))).not.toThrow();
     });
 
-    it.each([1e-3, 1, 1e3])('a loop at %s× the size is sampled unless its perimeter is within resolution', (k) => {
+    it.each([1e-3, 1, 1e3])('a loop at %s× the size is sampled unless its perimeter is within the rounding of its coordinates', (k) => {
         const p = sampleLoftLoopAtFraction(squareAt(k, 1e-6 * k), 0.375);
         expect(p).not.toBeNull();
         expect((p!.x - k) / (1e-6 * k)).toBeCloseTo(1, 6);
         expect((p!.y - k) / (1e-6 * k)).toBeCloseTo(0.5, 6);
-        expect(sampleLoftLoopAtFraction(squareAt(k, 1e-11 * k), 0.375)).toBeNull();
+        expect(sampleLoftLoopAtFraction(squareAt(k, 1e-16 * k), 0.375)).toBeNull();
     });
 });
 
 describe('ZERO_LENGTH_REL squared: a revolve axis is degenerate relative to its ends', () => {
-    it.each([1e-3, 1, 1e3])('a short axis at %s× the size is an axis; one within resolution is refused', (k) => {
+    it.each([1e-3, 1, 1e3])('a short axis at %s× the size is an axis; one within the rounding of its ends is refused', (k) => {
         const mesh = new HalfEdgeMesh();
         const face = handFace(mesh, [
             new Vector3(k, 0, 0), new Vector3(2 * k, 0, 0), new Vector3(2 * k, 0, k), new Vector3(k, 0, k),
@@ -52,7 +54,7 @@ describe('ZERO_LENGTH_REL squared: a revolve axis is degenerate relative to its 
         const origin = new Vector3(0, 0, 0);
         const short = planRevolve(mesh, { kind: 'face', face }, { origin, direction: new Vector3(0, 0, 1e-4 * k) });
         expect(short.ok ? 'ok' : short.reason).toBe('ok');
-        const none = planRevolve(mesh, { kind: 'face', face }, { origin: new Vector3(0, 0, k), direction: new Vector3(0, 0, 1e-11 * k) });
+        const none = planRevolve(mesh, { kind: 'face', face }, { origin: new Vector3(0, 0, k), direction: new Vector3(0, 0, 1e-16 * k) });
         expect(none.ok ? 'ok' : none.reason).toBe('degenerate-axis');
     });
 });

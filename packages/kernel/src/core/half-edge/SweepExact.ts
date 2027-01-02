@@ -306,8 +306,12 @@ export function planPathStations(
         if (!next) continue;
         const tIn = tangentIn(p);
         const tOut = tangentOut(next);
-        if (!sharp(tIn, tOut)) continue;
-        if (p.arc || next.arc || p.curve || next.curve) return null;
+        // Between two lines every bend is a corner, however slight (#1791):
+        // a bend let go unturned left the profile square to the run before
+        // it, and a closed path's frame did not come back.
+        const lines = !(p.arc || next.arc || p.curve || next.curve);
+        if (!lines && !sharp(tIn, tOut)) continue;
+        if (!lines) return null;
         // A miter: the station at the corner is the incoming placement
         // carried along the incoming run onto the bisector plane.
         const corner = p.to;
