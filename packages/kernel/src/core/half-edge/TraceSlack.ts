@@ -23,6 +23,7 @@ import { cachedFaceModel } from '../math/FaceModelCache';
 import { coordinateFloor, magnitudeFor } from '../math/ScaleRelativeTolerance';
 import { BOOLEAN_BAND_COORDINATE_REL } from '../math/tolerances/halfEdge';
 import { Vector3 } from '../math/linear';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Face `f`'s unit normal at its `(u, v)` (its plane's, when it is solved
@@ -41,11 +42,19 @@ function sideOf(mesh: HalfEdgeMesh, f: Face, q: [number, number], mag: number): 
     return len > 0 ? { n: n.divideScalar(len), off: floor } : null;
 }
 
-/** The faces' size: the diagonal of their corners' box. */
+/**
+ * The faces' size: the diagonal of the box of their models' bounds, which
+ * hold their curved edges' spans (a whole-turn cylinder's seam corners
+ * alone span only its height).
+ */
 function sizeOf(mesh: HalfEdgeMesh, faces: readonly Face[]): number {
-    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const f of faces) for (const v of mesh.getFaceVertices(f)) { lo.min(v.position); hi.max(v.position); }
-    return Number.isFinite(lo.x) ? lo.distanceTo(hi) : 0;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const f of faces) {
+        const m = cachedFaceModel(f, { faces: mesh.faces }, faceModel, true);
+        if (typeof m === 'string') return 0;
+        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], m.bounds.lo[k]); hi[k] = Math.max(hi[k], m.bounds.hi[k]); }
+    }
+    return Number.isFinite(lo[0]) ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
 }
 
 /**
