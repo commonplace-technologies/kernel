@@ -73,8 +73,8 @@ describe('a saved version, and what became of its ids since', () => {
         await draw.line(model, { points: [[1, 0, 3], [1, 1, 3]] });
         expect(undo(model)).toBe(true);
         const v1 = copy(saveModel(model));
-        expect(v1.since).toEqual({ version: v0.version, became: { faces: [], halfEdges: [], bodies: [] }, edits: [] });
-        expect(diff(v0, v1)).toEqual({ faces: [], halfEdges: [], bodies: [] });
+        expect(v1.since).toEqual({ version: v0.version, became: { faces: [], halfEdges: [], vertices: [], bodies: [] }, edits: [] });
+        expect(diff(v0, v1)).toEqual({ faces: [], halfEdges: [], vertices: [], bodies: [] });
     });
 
     it('a save lists the edits since the version it was copied from, so a merge can run them again', async () => {

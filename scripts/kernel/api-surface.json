@@ -479,6 +479,7 @@
     "packages/kernel/src/kernel/experimental.ts VerbDocument": "experimental packages/kernel/src/core/verbs/VerbCore.ts",
     "packages/kernel/src/kernel/experimental.ts VerbOptions": "experimental packages/kernel/src/core/kernelDryRun.ts",
     "packages/kernel/src/kernel/experimental.ts VerbParamsMap": "experimental packages/kernel/src/core/kernelCanRun.ts",
+    "packages/kernel/src/kernel/experimental.ts VertexBecame": "experimental packages/kernel/src/core/verbs/VerbBecame.ts",
     "packages/kernel/src/kernel/experimental.ts View": "experimental packages/kernel/src/core/viewApi.ts",
     "packages/kernel/src/kernel/experimental.ts ViewBody": "experimental packages/kernel/src/core/viewApi.ts",
     "packages/kernel/src/kernel/experimental.ts ViewDrawing": "experimental packages/kernel/src/core/viewApi.ts",

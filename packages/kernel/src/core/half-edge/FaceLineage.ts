@@ -38,6 +38,8 @@ export interface FaceLineageLog {
     readonly madeFrom: Map<string, readonly string[]>;
     /** The same three records for half-edges: a piece of a split edge's half, a half joined into the one it extended. */
     readonly halfEdges: LineageRecords;
+    /** The same three records for vertices: a vertex parted from another, one welded into another. */
+    readonly vertices: LineageRecords;
 }
 
 /**
@@ -60,7 +62,11 @@ const open: FaceLineageLog[] = [];
  * @internal
  */
 function emptyFaceLineageLog(): FaceLineageLog {
-    return { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map(), halfEdges: { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map() } };
+    return { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map(), halfEdges: records(), vertices: records() };
+}
+
+function records(): LineageRecords {
+    return { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map() };
 }
 
 /**
@@ -203,6 +209,7 @@ export function closeStepLineage(step: StepLineage): FaceLineageLog | null {
 function passOn(from: FaceLineageLog, to: FaceLineageLog): void {
     passRecords(from, to);
     passRecords(from.halfEdges, to.halfEdges);
+    passRecords(from.vertices, to.vertices);
 }
 
 function passRecords(from: LineageRecords, to: LineageRecords): void {
@@ -247,4 +254,25 @@ export function splitRoot(log: FaceLineageLog, id: string): string {
         at = up;
     }
     return at;
+}
+
+/**
+ * Note that the vertex `piece` was parted from the vertex `from` (a
+ * corner two sheets shared, parted so each has its own).
+ * @internal
+ */
+export function noteVertexSplit(piece: { readonly id: string }, from: { readonly id: string }): void {
+    if (open.length === 0 || piece.id === from.id) return;
+    const log = open[open.length - 1].vertices;
+    if (!log.splitFrom.has(piece.id)) log.splitFrom.set(piece.id, from.id);
+}
+
+/**
+ * Note that the vertex `absorbed` was welded into `into` (two corners
+ * joined: the survivor stands for both).
+ * @internal
+ */
+export function noteVertexMerged(absorbed: { readonly id: string }, into: { readonly id: string }): void {
+    if (open.length === 0 || absorbed.id === into.id) return;
+    open[open.length - 1].vertices.mergedInto.set(absorbed.id, into.id);
 }

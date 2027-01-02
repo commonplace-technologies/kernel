@@ -145,7 +145,7 @@ function refused<T, C extends string>(code: string, message: string): VerbResult
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },
-        became: { faces: [], halfEdges: [], bodies: [] },
+        became: { faces: [], halfEdges: [], vertices: [], bodies: [] },
     };
 }
 

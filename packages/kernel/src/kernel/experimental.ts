@@ -151,7 +151,7 @@ export type { OpenSeam } from '../core/half-edge/JoinSeams';
 export type { VisibilityContext } from '../core/half-edge/KernelVisibility';
 export type { EulerPoincareCounts } from '../core/half-edge/MeshValidator';
 export type { VerbDefinition, VerbDocument } from '../core/verbs/VerbCore';
-export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
+export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame, VertexBecame } from '../core/verbs/VerbBecame';
 export type { NetCrease } from '../core/verbs/netVerb';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, REFUSAL_KINDS } from '../core/kernelShapes';
 export type { PlacedModel } from '../core/kernelShapes';

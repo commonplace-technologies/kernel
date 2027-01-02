@@ -241,7 +241,7 @@ function parseEdits(input: unknown): MeshEdit[] | null {
 }
 
 /**
- * What became of the faces, edges and bodies of `before` in `after`: two
+ * What became of the faces, edges, corners and bodies of `before` in `after`: two
  * saves of one model (`saveModel`), compared by id. A face in both that
  * changed shape is `kept`, a face only in `before` is `removed`, and one
  * only in `after` is `made`, unless `after` says what became of the ids

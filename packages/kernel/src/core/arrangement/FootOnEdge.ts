@@ -27,6 +27,7 @@
  * vertex of their own there ({@link separateFeetAtCorners}).
  * @internal
  */
+import { noteVertexSplit } from '../half-edge/FaceLineage';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { isDetachedWire, threadedSuccessor, writeFanOrder } from '../half-edge/VertexRing';
 import { collectVertexFans, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
@@ -213,6 +214,7 @@ export function separateFeetAtCorners(
         const moved = ring.filter((x) => !feet.has(x));
         const was = v.halfEdge;
         const w = mesh.addVertex(v.position);
+        noteVertexSplit(w, v);
         if (v.tol !== undefined) w.tol = v.tol;
         for (const x of [...moved, ...others]) retargetEnd(x.twin!, w);
         writeRing(feetHere);
@@ -367,6 +369,7 @@ export function partSheetsAtCorners(
         const others = fans.filter((fan) => fan !== ring).flat();
         const was = v.halfEdge;
         const w = mesh.addVertex(v.position);
+        noteVertexSplit(w, v);
         if (v.tol !== undefined) w.tol = v.tol;
         for (const x of [...moved, ...others]) retargetEnd(x.twin!, w);
         writeRing(ring.filter((x) => stays.has(x)));

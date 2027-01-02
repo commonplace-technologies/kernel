@@ -10,7 +10,7 @@
  * that; without it a new id reads `made` and an id gone reads `removed`.
  * @internal
  */
-import type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from './VerbBecame';
+import type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame, VertexBecame } from './VerbBecame';
 
 /** A saved record, keyed by id. */
 type SavedRecord = { readonly id: string; readonly [key: string]: unknown };
@@ -118,8 +118,10 @@ export function diffSavedModels(
         .map(({ id, kind, from, fromOther }): FaceBecame => (fromOther ? { face: id, kind, from, fromOther } : { face: id, kind, from }));
     const halfEdges = linesOf(ha, hb, reshapedHalves, since?.halfEdges.map((l: HalfEdgeBecame) => ({ id: l.halfEdge, kind: l.kind, from: l.from, fromOther: l.fromOther })) ?? null)
         .map(({ id, kind, from, fromOther }): HalfEdgeBecame => (fromOther ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from }));
+    const vertices = linesOf(va, vb, moved, since?.vertices.map((l: VertexBecame) => ({ id: l.vertex, kind: l.kind, from: l.from, fromOther: l.fromOther })) ?? null)
+        .map(({ id, kind, from, fromOther }): VertexBecame => (fromOther ? { vertex: id, kind, from, fromOther } : { vertex: id, kind, from }));
     const bodies: BodyBecame[] = since ? since.bodies.map((l) => ({ ...l })) : [];
-    return { became: { faces, halfEdges, bodies }, origins: since ? 'recorded' : 'ids' };
+    return { became: { faces, halfEdges, vertices, bodies }, origins: since ? 'recorded' : 'ids' };
 }
 
 interface Line {

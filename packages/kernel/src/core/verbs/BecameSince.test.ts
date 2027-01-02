@@ -9,7 +9,7 @@ import '../arrangement/ArrangementFaceSync';
 const BOX = { base: { kind: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [[number, number, number], [number, number, number], [number, number, number], [number, number, number]] }, height: 3 };
 
 const faces = (lines: readonly FaceBecame[]) => [...lines].map((l) => `${l.kind} ${l.face} <- ${l.from.join(',')}`).sort();
-const edit = (f: VerbBecame['faces'], b: VerbBecame['bodies'] = []): VerbBecame => ({ faces: f, halfEdges: [], bodies: b });
+const edit = (f: VerbBecame['faces'], b: VerbBecame['bodies'] = []): VerbBecame => ({ faces: f, halfEdges: [], vertices: [], bodies: b });
 
 describe('chaining became (pure)', () => {
     it('a piece cut from a piece is a piece of the first face', () => {
@@ -127,7 +127,7 @@ describe('a history keeps what became of the model since its base', () => {
         await draw.line(ctx, { points: [[5, 0, 0], [6, 0, 0]] });
         expect(ctx.commandManager.becameSince(mesh).untracked).toBe(true);
         ctx.commandManager.markBecameBase(mesh);
-        expect(ctx.commandManager.becameSince(mesh)).toEqual({ became: { faces: [], halfEdges: [], bodies: [] }, untracked: false });
+        expect(ctx.commandManager.becameSince(mesh)).toEqual({ became: { faces: [], halfEdges: [], vertices: [], bodies: [] }, untracked: false });
     });
 
     it('steps that fall off the undo stack stay in the chain', async () => {
@@ -189,6 +189,6 @@ describe('a diff of two saves of one model', () => {
         const mesh = new HalfEdgeMesh();
         await draw.cuboid(meshVerbContext(mesh), BOX);
         const json = mesh.toJSON() as never;
-        expect(diffSavedModels(json, json).became).toEqual({ faces: [], halfEdges: [], bodies: [] });
+        expect(diffSavedModels(json, json).became).toEqual({ faces: [], halfEdges: [], vertices: [], bodies: [] });
     });
 });

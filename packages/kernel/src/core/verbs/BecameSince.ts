@@ -12,7 +12,7 @@
  * left alone has no line, as in one edit's answer.
  * @internal
  */
-import type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from './VerbBecame';
+import type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame, VertexBecame } from './VerbBecame';
 
 /** One line of any kind of entity, by the entity's id. */
 interface AnyLine {
@@ -69,11 +69,13 @@ function cloneChain(c: Chain): Chain {
 export class BecameChain {
     private readonly faces: Chain;
     private readonly halfEdges: Chain;
+    private readonly vertices: Chain;
     private readonly bodies: Chain;
 
     constructor(from?: BecameChain) {
         this.faces = from ? cloneChain(from.faces) : emptyChain();
         this.halfEdges = from ? cloneChain(from.halfEdges) : emptyChain();
+        this.vertices = from ? cloneChain(from.vertices) : emptyChain();
         this.bodies = from ? cloneChain(from.bodies) : emptyChain();
     }
 
@@ -81,13 +83,14 @@ export class BecameChain {
     add(became: VerbBecame): this {
         addLines(this.faces, became.faces.map((l: FaceBecame) => ({ id: l.face, kind: l.kind, from: l.from, fromOther: l.fromOther })));
         addLines(this.halfEdges, became.halfEdges.map((l: HalfEdgeBecame) => ({ id: l.halfEdge, kind: l.kind, from: l.from, fromOther: l.fromOther })));
+        addLines(this.vertices, became.vertices.map((l: VertexBecame) => ({ id: l.vertex, kind: l.kind, from: l.from, fromOther: l.fromOther })));
         addLines(this.bodies, became.bodies.map((l: BodyBecame) => ({ id: l.body, kind: l.kind, from: l.from })));
         return this;
     }
 
     /** Whether no edit touched anything. */
     isEmpty(): boolean {
-        return [this.faces, this.halfEdges, this.bodies].every((c) => c.touched.length === 0 && c.origins.size === 0);
+        return [this.faces, this.halfEdges, this.vertices, this.bodies].every((c) => c.touched.length === 0 && c.origins.size === 0);
     }
 
     /** What became of each id from the base, in the five kinds of one edit's answer. */
@@ -95,6 +98,7 @@ export class BecameChain {
         return {
             faces: readChain(this.faces).map(({ id, kind, from, fromOther }): FaceBecame => (fromOther ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
             halfEdges: readChain(this.halfEdges).map(({ id, kind, from, fromOther }): HalfEdgeBecame => (fromOther ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from })),
+            vertices: readChain(this.vertices).map(({ id, kind, from, fromOther }): VertexBecame => (fromOther ? { vertex: id, kind, from, fromOther } : { vertex: id, kind, from })),
             bodies: readChain(this.bodies).map(({ id, kind, from }): BodyBecame => ({ body: id, kind, from })),
         };
     }
@@ -233,5 +237,7 @@ export function parseBecame(input: unknown): VerbBecame | null {
     const faces = lines(r.faces, 'face', (face, kind, from, other): FaceBecame => (other ? { face, kind, from, fromOther: other } : { face, kind, from }));
     const halfEdges = lines(r.halfEdges, 'halfEdge', (halfEdge, kind, from, other): HalfEdgeBecame => (other ? { halfEdge, kind, from, fromOther: other } : { halfEdge, kind, from }));
     const bodies = lines(r.bodies, 'body', (body, kind, from): BodyBecame => ({ body, kind, from }));
-    return faces && halfEdges && bodies ? { faces, halfEdges, bodies } : null;
+    // A save from before corners had lines has none.
+    const vertices = r.vertices === undefined ? [] : lines(r.vertices, 'vertex', (vertex, kind, from, other): VertexBecame => (other ? { vertex, kind, from, fromOther: other } : { vertex, kind, from }));
+    return faces && halfEdges && vertices && bodies ? { faces, halfEdges, vertices, bodies } : null;
 }

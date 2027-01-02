@@ -28,7 +28,7 @@ else console.log(loaded.error.code, loaded.error.message);
   "formatVersion": "2026-05-06",
   "tolerances": { "weld": 0.0004, "linearRatio": 1e-6, "planarityRatio": 0.01 },
   "version": "3f2c9a1e-…",
-  "since": { "version": "8b07d4c2-…", "became": { "faces": [ ... ], "halfEdges": [ ... ], "bodies": [ ... ] } },
+  "since": { "version": "8b07d4c2-…", "became": { "faces": [ ... ], "halfEdges": [ ... ], "vertices": [ ... ], "bodies": [ ... ] } },
   "mesh": { "vertices": [ ... ], "halfEdges": [ ... ], "faces": [ ... ] }
 }
 ```
@@ -39,7 +39,7 @@ else console.log(loaded.error.code, loaded.error.message);
 | `formatVersion` | The shape of `mesh`, an ISO date (`MODEL_FORMAT_VERSION`). |
 | `tolerances` | The tolerances the model was made under (`MeshTolerances`), put back on load. See [Tolerances](#tolerances). |
 | `version` | This save's own stamp, drawn anew at every `saveModel`. |
-| `since` | What became of the faces, edges and bodies of the version this model was copied from (`MeshSince`). See [Since a version](#since-a-version). |
+| `since` | What became of the faces, edges, corners and bodies of the version this model was copied from (`MeshSince`). See [Since a version](#since-a-version). |
 | `mesh` | The model's records: every vertex, half-edge and face, with the curve each edge lies on and the surface each face lies on. |
 
 The `mesh` payload is the one the host application stores under each
@@ -147,7 +147,7 @@ whose history since that version is not whole (one undone past the
 load and edited anew).
 
 `diff(before, after)` reads two saves of one model and returns what
-became of the faces, edges and bodies of `before` in `after`, in the
+became of the faces, edges, corners and bodies of `before` in `after`, in the
 same lines. When `after.since` names `before`'s version, a new face says
 what it came from (`split`, `merged`, `made`), and bodies have lines
 too; otherwise the two saves are compared by id alone, so a face in both

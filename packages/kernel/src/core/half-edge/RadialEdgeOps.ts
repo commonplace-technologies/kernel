@@ -40,6 +40,7 @@
  *
  * @module
  */
+import { noteVertexMerged } from './FaceLineage';
 import { nearestEdgeBetween } from './NearestEdgeBetween';
 import { newHalfEdge } from './KernelJournal';
 import { Vector3 } from '../math/linear';
@@ -340,6 +341,7 @@ function mergeVertexInto(mesh: HalfEdgeMesh, from: Vertex, to: Vertex): void {
     for (const h of mesh.halfEdges.values()) if (h.vertex === from) h.vertex = to;
     mesh.spatialIndex.remove(from.id);
     mesh.vertices.delete(from.id);
+    noteVertexMerged(from, to);
     if (!to.halfEdge) to.halfEdge = from.halfEdge;
     if ((from.tol ?? 0) > (to.tol ?? 0)) to.tol = from.tol; // the curves that ended at `from` end at `to` within its band (ADR-126)
 }
