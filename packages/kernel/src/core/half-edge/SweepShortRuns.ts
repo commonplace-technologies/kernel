@@ -175,7 +175,9 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     const frames: Matrix4[] = [stations.start.clone()];
     for (let k = 0; k + 1 < n; k++) {
         const moved = carry(legs[k]).multiply(frames[k]);
-        frames.push(sharp(k) ? turnAbout(to[k], te[k], ts[k + 1]).multiply(moved) : moved);
+        // Between two lines every bend turns the profile, however slight (#1791).
+        const turns = sharp(k) || (!legs[k].arc && !legs[k + 1].arc);
+        frames.push(turns ? turnAbout(to[k], te[k], ts[k + 1]).multiply(moved) : moved);
     }
     const placement = frames.map((f) => f.clone().multiply(toProfile));
 
