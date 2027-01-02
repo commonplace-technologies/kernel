@@ -92,3 +92,12 @@ it('an opening on the ground fills when its edge is drawn again', async () => {
     await line(ctx, [at(-1, -1), at(1, -1)]);
     expect(areas(ctx)).toEqual([96, 4]);
 });
+
+it('an opening on the ground stays open round a shape drawn inside it', async () => {
+    const at = planes[0][1];
+    const ctx = await opened(at);
+    await line(ctx, square(at, -0.5, -0.5, 1), true);
+    expect(areas(ctx)).toEqual([96, 1]);
+    await line(ctx, [at(3, 3), at(4, 4)]);
+    expect(areas(ctx)).toEqual([96, 1]);
+});
