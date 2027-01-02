@@ -821,6 +821,10 @@ export function keyhole(outline: readonly number[], holes: readonly (readonly nu
  * @internal
  */
 export function unbridge(face: readonly number[]): { outer: number[]; holes: number[][] } {
+    // A loop that stays on one vertex (`…a, a…`) is left whole, for the
+    // checks to refuse: in a run of one vertex every pair reads as a
+    // bridge, and taking them out one at a time is quadratic in the run.
+    if (face.some((v, k) => v === face[(k + 1) % face.length])) return { outer: [...face], holes: [] };
     let outer = [...face];
     const holes: number[][] = [];
     for (let found = true; found;) {

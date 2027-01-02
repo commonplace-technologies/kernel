@@ -214,9 +214,10 @@ export class StepGeometry {
         return e;
     }
 
+    /** A number the file states; one past what a double holds is no number this reader can use. */
     num(v: StepValue | undefined): number {
-        if (v?.k === 'num') return v.v;
-        if (v?.k === 'typed' && v.args[0]?.k === 'num') return v.args[0].v; // LENGTH_MEASURE(1.) and the like
+        const x = v?.k === 'num' ? v.v : v?.k === 'typed' && v.args[0]?.k === 'num' ? v.args[0].v : NaN; // LENGTH_MEASURE(1.) and the like
+        if (Number.isFinite(x)) return x;
         throw new StepUnsupported('number', sentences(say('step-why.not-number')));
     }
 

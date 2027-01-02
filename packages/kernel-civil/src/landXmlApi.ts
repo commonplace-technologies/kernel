@@ -5,7 +5,7 @@
  * roads and rails, and its named points.
  */
 import type { Alignment, LedgerEntry, Model, PlacedModel, ReadProgress, ReadSignal, Refusal } from '@commonplace-technologies/kernel/internal';
-import { loadKernel, ReadTicker, refusalFields, say, sentences } from '@commonplace-technologies/kernel/internal';
+import { CivilRefusal, loadKernel, ReadTicker, refusalFields, say, sentences } from '@commonplace-technologies/kernel/internal';
 import type { AlignmentProblem, AlignmentRead } from './landXmlAlignment';
 import { buildSurfaces } from './landXmlBuild';
 import { drawPlan, planCenter, type PlanProblem } from './landXmlPlan';
@@ -464,6 +464,18 @@ function readerLedger(read: Extract<ReturnType<typeof readLandXmlFile>, { ok: tr
  * @experimental — stable-by target: 2027-Q3
  */
 export async function readLandXml(file: string | Uint8Array, options: LandXmlReadOptions = {}): Promise<LandXmlReadResult> {
+    try {
+        return await readLandXmlChecked(file, options);
+    } catch (e) {
+        // A number the file holds that the civil math cannot take (one
+        // past the largest double reads as infinite): the file's fault.
+        if (e instanceof CivilRefusal) return { ok: false, ...refusalFields('unreadable', e.message) };
+        throw e;
+    }
+}
+
+/** {@link readLandXml}, which may throw a {@link CivilRefusal} for a number the file holds. */
+async function readLandXmlChecked(file: string | Uint8Array, options: LandXmlReadOptions): Promise<LandXmlReadResult> {
     await loadKernel();
     const ticker = new ReadTicker(options);
     await ticker.step('parse', 0, 1);
