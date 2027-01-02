@@ -18,17 +18,22 @@ import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
 import { addOrientedCuboidShell } from '../half-edge/CuboidBuilder';
 import { degenerateLoopAreaFloorSq } from '../half-edge/FaceDetection';
+import { chordHasNoBearing } from '../half-edge/DegeneracyErrors';
+import * as libm from '../math/fdlibm';
+import { hypot2 } from '../math/hypot';
+import { LINEAR_REL, scaleFor } from '../math/ScaleRelativeTolerance';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import {
     FULL_TURN_TOLERANCE,
+    MAX_ARC_PIECE,
     addSectorPrismShell,
+    sectorArcPoint,
     sectorRadius,
     type BaseSector,
 } from '../half-edge/SectorPrismBuilder';
 import { stampNewTopology } from '../half-edge/TracedTopologyStamp';
 import type { EntityLineage } from '../lineage';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { hypot2 } from '../math/hypot';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { CUBOID_CODES } from './verbCodes';
 import { VERB_MIN_EXTENT_LINEAR, VERB_OPERAND_REL, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
@@ -115,7 +120,7 @@ const v = (p: readonly [number, number, number]) => new Vector3(p[0], p[1], p[2]
  * `non-planar-base`, `rim-off-plane`, `invalid-sweep`.
  * @internal
  */
-export function resolveVolumeOperands(base: CuboidParams['base'], height: number): VolumeBase {
+export function resolveVolumeOperands(base: CuboidParams['base'], height: number, target?: HalfEdgeMesh): VolumeBase {
     if (!(Math.abs(height) >= toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR))) {
         throw new VerbOperandError(say('degenerate-height', { height }));
     }
@@ -149,7 +154,9 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     normal.normalize();
     const sector: BaseSector = { center: v(base.center), rim: v(base.rim), normal, sweep: base.sweepDegrees / 180 * Math.PI };
     const radius = sectorRadius(sector);
-    if (!(radius > TOLERANCES.minExtrudeDistance)) {
+    // Far from the origin a small sector's rim can lie within the center's
+    // rounding, where its side could not be drawn.
+    if (!(radius > TOLERANCES.minExtrudeDistance) || chordHasNoBearing(sector.center, sector.rim)) {
         throw new VerbOperandError(say('degenerate-base', { why: 'radius' }));
     }
     if (Math.abs(sector.rim.clone().sub(sector.center).dot(normal)) > VERB_OPERAND_REL * radius) {
@@ -158,6 +165,22 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     if (!(sector.sweep > FULL_TURN_TOLERANCE) || sector.sweep > 2 * Math.PI + FULL_TURN_TOLERANCE) {
         throw new VerbOperandError(say('invalid-sweep', { degrees: sector.sweep * 180 / Math.PI }));
     }
+    // The arc's two ends within the validator's linear tolerance (of the
+    // whole model, with this solid in it): a sector that thin has no area,
+    // and one that near a whole turn is a disc; its two straight sides
+    // would lie on each other, a fold (rule 20).
+    const gap = (turn: number) => 2 * radius * libm.sin(turn / 2);
+    // The scale rule 20 reads: the whole mesh with this solid's corners in it.
+    const corners: Vector3[] = [];
+    const pieces = Math.ceil(sector.sweep / MAX_ARC_PIECE - FULL_TURN_TOLERANCE);
+    for (const p of [sector.center, ...Array.from({ length: pieces + 1 }, (_, i) => sectorArcPoint(sector, (sector.sweep * i) / pieces))]) {
+        corners.push(p, p.clone().addScaledVector(normal, height));
+    }
+    const weld = LINEAR_REL * scaleFor([...(target?.vertices.values() ?? [])].map((p) => p.position).concat(corners));
+    if (sector.sweep < Math.PI && !(gap(sector.sweep) > weld)) {
+        throw new VerbOperandError(say('degenerate-base', { why: 'area' }));
+    }
+    if (sector.sweep > Math.PI && !(gap(2 * Math.PI - sector.sweep) > weld)) sector.sweep = 2 * Math.PI;
     return { shape: 'sector', sector };
 }
 
@@ -224,7 +247,7 @@ export function cuboid(ctx: MeshVerbContext, params: CuboidParams, run?: VerbRun
         name: sentences(say('step.draw-cuboid')),
         codes: CUBOID_CODES,
         mesh,
-        check: () => toleranceContext.withOperand(extent, () => ({ base: resolveVolumeOperands(params.base, params.height), target: mesh ?? activeMesh(ctx) })),
+        check: () => toleranceContext.withOperand(extent, () => ({ base: resolveVolumeOperands(params.base, params.height, mesh ?? activeMesh(ctx)), target: mesh ?? activeMesh(ctx) })),
         body: (_notify, { base, target }) => toleranceContext.withOperand(extent, () => ({ committed: commitSolidVolumeStep(target, ctx.commandManager, base, params.height) })),
     }, run);
 }

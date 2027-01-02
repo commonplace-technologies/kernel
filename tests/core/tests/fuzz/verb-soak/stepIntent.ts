@@ -1,20 +1,28 @@
 /**
- * A push checked against what it was asked for: the verb fuzzer's second
- * judge (`secondJudge.ts`) for pushes. The expectation comes from the
- * step's own numbers (the face and the distance it passed) and the solid
- * before the step, never from the code that made the result, so one bug
- * cannot hide in both.
+ * What a step was asked for, checked against what it made: the verb
+ * fuzzer's second judge (`secondJudge.ts`) for the steps that are not
+ * Booleans. Every expectation comes from the step's own numbers (the
+ * sizes, radius, angle, distance or plane it passed) and the solid before
+ * the step, never from the code that made the result, so one bug cannot
+ * hide in both.
  *
- * A push or pull of a flat face whose neighbors stand square to it is a
- * Boolean with the prism the face sweeps: a pull unites the solid with
- * it, a push subtracts it. The judge builds that prism from the face's own
- * triangles and the distance, and asks point membership of the result
- * (generalized winding number, as for Booleans). When the prism meets
- * nothing but the face (a pull into open space, a push that stays inside
- * the solid) and the mesh holds that one solid, the volume must change by
- * exactly the face's area times the distance. A face whose neighbors
- * lean, or a curved face, is not judged: its walls follow their own
- * surfaces.
+ * - A push or pull of a flat face whose neighbors stand square to it is a
+ *   Boolean with the prism the face sweeps: a pull unites the solid with
+ *   it, a push subtracts it. The judge builds that prism from the face's
+ *   own triangles and the distance, and asks point membership of the
+ *   result (generalized winding number, as for Booleans). When the prism
+ *   meets nothing but the face (a pull into open space, a push that stays
+ *   inside the solid) and the mesh holds that one solid, the volume must
+ *   change by exactly the face's area times the distance. A face whose
+ *   neighbors lean, or a curved face, is not judged: its walls follow
+ *   their own surfaces.
+ * - A box, cylinder or revolve in a mesh of its own must hold the volume
+ *   its numbers give (width × depth × height; the sector's angle × π r² h;
+ *   the revolve's angle × (r₁² − r₀²) h / 2 for a rectangle, or Pappus's
+ *   centroid theorem for a circle).
+ * - A mirror must put the solid where the reflection of its box says: the
+ *   box after is the reflected box (in place), or the union of the two
+ *   (a copy).
  */
 import type { Face, HalfEdgeMesh } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { findSolidShells } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
@@ -56,6 +64,98 @@ const diagonalOf = (b: { lo: P3; hi: P3 }) => len(sub(b.hi, b.lo));
 function volumeBreak(what: string, want: number, got: number, rel = SIZE_REL): string[] {
     const tol = rel * Math.max(1, Math.abs(want), Math.abs(got));
     return Math.abs(got - want) > tol ? [`${what}: volume ${got}, its numbers give ${want}`] : [];
+}
+
+/**
+ * A box, cylinder or revolve in a mesh of its own: its volume against the one its numbers give.
+ * @internal
+ */
+export function madeVolumeBreaks(what: string, mesh: HalfEdgeMesh | null, want: number): string[] {
+    if (!mesh) return [];
+    if (mesh.faces.size === 0) return [`${what} size: the step succeeded and left no faces`];
+    return volumeBreak(`${what} size`, want, kernelVolume(mesh));
+}
+
+/**
+ * The volume a revolve of a rectangle (`x0`..`x1` from the axis, `h` tall)
+ * or of the circle inscribed in it makes, over `degrees`: the revolve's
+ * angle × (r₁² − r₀²) h / 2, or by Pappus's centroid theorem for the circle.
+ * @internal
+ */
+export function revolveVolume(x0: number, x1: number, h: number, degrees: number, circle: boolean): number {
+    const t = (Math.min(Math.abs(degrees), 360) * Math.PI) / 180;
+    if (!circle) return (t / 2) * (x1 * x1 - x0 * x0) * h;
+    const r = Math.min(x1 - x0, h) / 2;
+    return Math.PI * r * r * t * ((x0 + x1) / 2);
+}
+
+/**
+ * What a mirror needs from before it: the box of the solid it reflects and its corners.
+ * @internal
+ */
+export interface MirrorBefore { box: { lo: P3; hi: P3 }; corners: P3[]; origin: P3; normal: P3; copy: boolean }
+
+/**
+ * The box of `mesh`'s solids and the plane it is about to be reflected in.
+ * @internal
+ */
+export function mirrorBefore(mesh: HalfEdgeMesh, origin: P3, normal: P3, copy: boolean): MirrorBefore | null {
+    const box = boxOfSoup(closedSoup(mesh));
+    if (!box) return null;
+    const n = len(normal);
+    const corners = [...mesh.vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z] as P3);
+    return { box, corners, origin, normal: [normal[0] / n, normal[1] / n, normal[2] / n], copy };
+}
+
+/**
+ * The solid after a mirror against the reflection of the solid before: its
+ * box against the reflected box, and every corner after against the
+ * reflected corners (and, for a copy, the corners it kept). A corner before
+ * that is off the plane must have its reflection after; one on the plane
+ * may be merged away where the copy joins the original.
+ * @internal
+ */
+export function mirrorBreaks(before: MirrorBefore, mesh: HalfEdgeMesh): string[] {
+    const after = boxOfSoup(closedSoup(mesh));
+    if (!after) return [`mirror ${before.copy ? 'copy' : 'in place'}: the step succeeded and left no solid`];
+    return [...mirrorBoxBreaks(before, after), ...mirrorCornerBreaks(before, mesh)].slice(0, 1);
+}
+
+function reflect(q: P3, origin: P3, n: P3): P3 {
+    const d = dot(sub(q, origin), n);
+    return [q[0] - 2 * d * n[0], q[1] - 2 * d * n[1], q[2] - 2 * d * n[2]];
+}
+
+function mirrorCornerBreaks(before: MirrorBefore, mesh: HalfEdgeMesh): string[] {
+    const { corners, origin, normal: n, box } = before;
+    const tol = APPROXIMATION_REL * Math.max(1, diagonalOf(box));
+    const reflected = corners.map((q) => reflect(q, origin, n));
+    const allowed = before.copy ? [...reflected, ...corners] : reflected;
+    const after = [...mesh.vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z] as P3);
+    const near = (q: P3, set: P3[]) => set.some((r) => len(sub(q, r)) <= tol);
+    const stray = after.find((q) => !near(q, allowed));
+    if (stray) return [`mirror ${before.copy ? 'copy' : 'in place'}: a corner at [${stray.map((v) => v.toPrecision(6))}] is no reflection of a corner before`];
+    const lost = reflected.find((r, i) => Math.abs(dot(sub(corners[i], origin), n)) > tol && !near(r, after));
+    if (lost) return [`mirror ${before.copy ? 'copy' : 'in place'}: no corner at [${lost.map((v) => v.toPrecision(6))}], where a corner before reflects to`];
+    return [];
+}
+
+function mirrorBoxBreaks(before: MirrorBefore, after: { lo: P3; hi: P3 }): string[] {
+    const { box, origin, normal: n } = before;
+    const lo: P3 = [Infinity, Infinity, Infinity], hi: P3 = [-Infinity, -Infinity, -Infinity];
+    for (const x of [box.lo[0], box.hi[0]]) for (const y of [box.lo[1], box.hi[1]]) for (const z of [box.lo[2], box.hi[2]]) {
+        const q = reflect([x, y, z], origin, n);
+        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); }
+    }
+    // A reflection in a diagonal plane turns the box: its corners' box is what the reflected solid's box lies within.
+    const exact = n.filter((c) => Math.abs(c) > UNIT_ZERO).length === 1;
+    if (before.copy) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], box.lo[k]); hi[k] = Math.max(hi[k], box.hi[k]); }
+    const tol = APPROXIMATION_REL * Math.max(1, diagonalOf({ lo, hi }));
+    for (let k = 0; k < 3; k++) {
+        const off = exact ? Math.max(Math.abs(after.lo[k] - lo[k]), Math.abs(after.hi[k] - hi[k])) : Math.max(lo[k] - after.lo[k], after.hi[k] - hi[k]);
+        if (off > tol) return [`mirror ${before.copy ? 'copy' : 'in place'}: the solid's box is [${after.lo.map((v) => v.toPrecision(6))}]–[${after.hi.map((v) => v.toPrecision(6))}], the reflection puts it at [${lo.map((v) => v.toPrecision(6))}]–[${hi.map((v) => v.toPrecision(6))}]`];
+    }
+    return [];
 }
 
 /**

@@ -126,6 +126,9 @@ an AI agent use them:
   are exact or refused, and why there are no general blends.
 - [`docs/limitations/`](docs/limitations/README.md): what is known not to
   work, each entry with the regression test that pins it.
+- [`docs/TESTING_NUMBERS.md`](docs/TESTING_NUMBERS.md): how the kernel is
+  tested, in numbers: coverage, planted faults and fuzzing, the weak ones
+  included.
 - [`test-models/corpus/`](test-models/corpus/README.md): the public CAD
   models the kernel is run against every night, and the record each run
   is held to.

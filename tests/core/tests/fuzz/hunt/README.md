@@ -75,7 +75,8 @@ without knowing what the steps mean. `run` returns the failure; it never
 throws for a finding. Add one line to `targets.ts`.
 
 The verb, fold and draw soaks join as `verbs/random`,
-`verbs/session`, `verbs/revolve-push`, `verbs/straddle`, `verbs/frame`
+`verbs/session`, `verbs/scale`, `verbs/survey`, `verbs/part`,
+`verbs/revolve-push`, `verbs/straddle`, `verbs/frame`
 (`../verb-soak/`), `folds/patterns` (`../fold-soak/`) and `draw/sheets`
 (`../draw-soak/`). `verbs/random` and `verbs/frame` also mix in the verbs
 of `../verb-soak/moreSteps.ts` (erase, fillet, patch, develop, regrain,
@@ -83,6 +84,11 @@ merge, annotate, insert, foldLayers, foldCurvedCrease, section, and
 drawing ellipses, curves and points), which the pull-request property
 and the nightly gate leave out. `verbs/session` runs 100 to 300 steps of
 every verb with save, reload, undo and redo between them.
+`verbs/scale`, `verbs/survey` and `verbs/part` run the random sequences
+elsewhere (`../verb-soak/place.ts`): at millimeter scale and at a
+thousandth of the size, millions of units from the origin at survey
+coordinates, and starting from a part read from a STEP file, on a grid
+sized to the part.
 Their cases differ a lot in cost: a fold, straddling or drawing case runs
 in tens of milliseconds, a revolve-push case in up to about 25 s, a random
 verb sequence can take over a minute, and a session from half a minute to

@@ -190,6 +190,16 @@ function inputSchemaOf(schema: z.ZodType): Record<string, unknown> {
     return json;
 }
 
+/**
+ * A tool's input that refuses fields it does not know, so a misspelled
+ * field (`dryrun` for `dryRun`) is an invalid operand rather than a field
+ * dropped without a word. Only the top level: a nested shape is the
+ * tool's own.
+ */
+function strictInput(schema: z.ZodType): z.ZodType {
+    return schema instanceof z.ZodObject ? schema.strict() : schema;
+}
+
 /** A zod error as sentences an agent can act on. */
 function describeIssues(error: z.ZodError): string {
     return error.issues
@@ -207,8 +217,8 @@ export class McpServer {
 
     constructor(options: ServerOptions) {
         this.options = options;
-        this.tools = new Map(options.tools.map((t) => [t.name, t]));
-        this.listedTools = options.tools.map((t) => ({
+        this.tools = new Map(options.tools.map((t) => [t.name, { ...t, input: strictInput(t.input) }]));
+        this.listedTools = [...this.tools.values()].map((t) => ({
             name: t.name,
             title: t.title,
             description: t.description,

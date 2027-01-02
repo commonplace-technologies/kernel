@@ -23,6 +23,7 @@ export type {
 } from '../core/half-edge/KernelQueryGeometry';
 export { History } from '../core/historyApi';
 export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
+export { KERNEL_VERSION } from '../core/kernelVersion';
 export type { MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
 export type {
     FrameSplice,

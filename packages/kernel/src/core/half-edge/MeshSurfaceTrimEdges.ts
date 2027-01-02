@@ -15,7 +15,7 @@ import { newFace, newHalfEdge } from './KernelJournal';
 import { hasRails } from './FaceSurface';
 import { railHostOf } from './RailHostView';
 import { isFlatRuledFace, isFlatTrimmedRail } from './FlatRailPair';
-import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { coordinateFloor, scaleFor } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { tessellateSurfaceTrim } from './EdgeTessellation';
 import { storeSelfLoopSense } from './SelfLoopSense';
@@ -565,10 +565,11 @@ export function makeCircleEdge(
     normal: Vector3,
     seamAxis?: Vector3,
 ): { vertex: Vertex; edge: HalfEdge; face: Face } {
-    // Zero sentinel relative to the center's magnitude: a smaller radius
-    // puts the circle's one vertex within resolution of its center.
+    // Zero sentinel: a radius within the center's rounding puts the circle's
+    // one vertex on its center. Measured against the rounding, not the
+    // distance from the origin (a 1 circle at 1e9 is a circle).
     const centerMag = Math.max(Math.abs(center.x), Math.abs(center.y), Math.abs(center.z));
-    if (radius <= ZERO_LENGTH_REL * centerMag) {
+    if (!(radius > coordinateFloor(centerMag))) {
         throw new Error('makeCircleEdge: radius must be > 0');
     }
 

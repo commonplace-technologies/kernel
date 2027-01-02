@@ -12,7 +12,6 @@
   ],
   "packages/kernel-mcp/src/index.ts": [
     "METERS_PER_UNIT",
-    "McpServer",
     "UNITS"
   ],
   "packages/kernel/src/api/kernel.ts": [
@@ -34,7 +33,6 @@
     "extract",
     "foldMechanism",
     "insert",
-    "mirror",
     "regrain",
     "scaleFor",
     "section",
