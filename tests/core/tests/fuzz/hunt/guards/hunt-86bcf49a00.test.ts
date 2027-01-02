@@ -117,3 +117,19 @@ const CASE: unknown = {
 it("hunt bucket 86bcf49a00: a flat face beside a bent one another face runs through", async () => {
     await expectCleanReplay("draw/sheets", "86bcf49a00", CASE);
 }, 120_000);
+
+// The bucket's second case (2027-01-02): a sheet on an edge of a solid beside a
+// twisted face, which the ring's angles took to leave the edge the opposite way.
+const TWISTED: unknown = {
+    steps: [
+        { op: 'lines', points: [[0, 1, 0], [6, 1, 0], [0, 0, -1], [4, 1, 0]] },
+        { op: 'arc', start: [4, 1, 0], through: [0, 0, 0], end: [5, 1, 0] },
+        { op: 'lines', points: [[0, 0, 0], [0, 1, 0], [0, 0, 0], [0, 0, 0]] },
+        { op: 'lines', points: [[0, 0, 0], [6, 1, 0], [1, 2, 0], [4, 1, 0]] },
+        { op: 'lines', points: [[0, 0, 0], [5, 1, 0], [0, 2, 0], [0, 0, 0]] },
+    ],
+};
+
+it('hunt bucket 86bcf49a00: a sheet on an edge of a solid beside a twisted face', async () => {
+    await expectCleanReplay('draw/sheets', '86bcf49a00', TWISTED);
+}, 120_000);
