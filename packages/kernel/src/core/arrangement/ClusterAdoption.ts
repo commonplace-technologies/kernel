@@ -395,18 +395,20 @@ export function adoptSketchPlane(
     // of its own once the plane is written.)
     const voidCellIds = new Set<string>();
     const undivided = new Map<string, Face>();
-    if (entangled) {
+    const facelessCells = new Set<string>();
+    if (entangled || !emptyCells) {
         for (const rec of beforeStructure.cells) {
             if (cellFace.get(rec.cell.id)) continue;
             const darts = [rec.outerCycle, ...rec.holeCycles].flatMap((c) => beforeStructure.cycles[c]);
             const foreign = darts.some((d) => foreignHalfIds.has(dartHalfEdge(fragToHe, d).id));
             const rep = emptyCells ? null : interiorPoint(rec.cell);
             const over = rep && [...claimed].map((fid) => mesh.faces.get(fid)!).find((f) => faceContainsInFrame(mesh, f, frame, rep));
+            if (over && !entangled) continue;
             if (over) { undivided.set(rec.cell.id, over); continue; }
             // `emptyCells`: a loop with no face on its side, to be filled
             // ({@link fillLoopInPlane}); not a void.
             if (!foreign && emptyCells) continue;
-            voidCellIds.add(rec.cell.id);
+            (entangled ? voidCellIds : facelessCells).add(rec.cell.id);
         }
     }
 
@@ -428,6 +430,7 @@ export function adoptSketchPlane(
         cellFace,
         undivided: undivided.size > 0 ? undivided : undefined,
         voidCellIds,
+        ...(facelessCells.size > 0 ? { facelessCells } : {}),
         beforeStructure,
         anchors: anchors.size > 0 ? anchors : undefined,
     };
