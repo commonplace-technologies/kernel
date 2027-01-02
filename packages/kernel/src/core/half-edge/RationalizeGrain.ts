@@ -38,7 +38,7 @@
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { flipFaceGrain } from './FlipFaceGrain';
+import { flipFaceGrain, railsCanBeRulings } from './FlipFaceGrain';
 import { facesAroundEdge } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import {
@@ -284,7 +284,8 @@ export function grainFramesFromMesh(mesh: HalfEdgeMesh, pinnedFaceIds?: Readonly
         }
     });
     const pinned = new Uint8Array(faces.length);
-    if (pinnedFaceIds) faces.forEach((f, i) => { if (pinnedFaceIds.has(f.id)) pinned[i] = 1; });
+    // A face whose rails are curved has one grain only (`railsCanBeRulings`): held as it is.
+    faces.forEach((f, i) => { if (pinnedFaceIds?.has(f.id) || !railsCanBeRulings(f)) pinned[i] = 1; });
     return {
         faces,
         frames: {

@@ -47,7 +47,7 @@
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isRuledSurface, type RuledFaceSurface } from './FaceSurface';
-import { flipFaceGrain } from './FlipFaceGrain';
+import { flipFaceGrain, railsCanBeRulings } from './FlipFaceGrain';
 import { facesAroundEdge } from './RadialRingCore';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
@@ -301,14 +301,14 @@ function* iterateNeighborFaces(mesh: HalfEdgeMesh, face: Face): Generator<Face> 
 
 /**
  * Eligibility gate shared by the seed check and the per-neighbor
- * check: the face must have a ruled-surface descriptor and an outer
- * loop of exactly four half-edges. Mirrors `flipFaceGrain`'s per-face
+ * check: the face must have a ruled-surface descriptor, an outer loop
+ * of exactly four half-edges, and straight rails. Mirrors `flipFaceGrain`'s per-face
  * eligibility test.
  */
 function isEligibleRuledQuad(mesh: HalfEdgeMesh, face: Face): boolean {
     if (!isRuledSurface(face.surface)) return false;
     const edges = mesh.getFaceHalfEdges(face);
-    return edges.length === 4;
+    return edges.length === 4 && railsCanBeRulings(face);
 }
 
 /**

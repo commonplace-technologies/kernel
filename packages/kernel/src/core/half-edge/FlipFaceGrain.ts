@@ -15,7 +15,8 @@
  * `.twin` indirection needed.
  *
  * Only ruled quads (outer loop of exactly 4 half-edges, `surface.kind
- * === 'ruled'`) are eligible. Everything else in the selection — tris,
+ * === 'ruled'`) whose rails are straight are eligible: a flip makes the
+ * rails rulings, and a ruling is straight. Everything else in the selection — tris,
  * n-gons, planar-descriptor quads, non-face IDs — is silently skipped.
  *
  * Planar-descriptor quads (legacy data: `surface.kind === 'planar'` on
@@ -54,7 +55,18 @@ export function hasGrainFlippableFace(mesh: HalfEdgeMesh, selection: ReadonlySet
  * `getFaceHalfEdges(face)` reads by default.
  */
 function isGrainFlippable(mesh: HalfEdgeMesh, face: Face): boolean {
-    return face.surface.kind === 'ruled' && mesh.getFaceHalfEdges(face).length === 4;
+    return face.surface.kind === 'ruled' && mesh.getFaceHalfEdges(face).length === 4 && railsCanBeRulings(face);
+}
+
+/**
+ * Whether a ruled face's rails could become its rulings: both straight.
+ * A ruling is a straight line (validator rule 7b), so a face whose rails
+ * are arcs or curves, as on a swept circle's wall, has one grain only.
+ * @internal
+ */
+export function railsCanBeRulings(face: Face): boolean {
+    const s = face.surface;
+    return s.kind === 'ruled' && s.railA.curve.type === 'line' && s.railB.curve.type === 'line';
 }
 
 /**
