@@ -42,8 +42,14 @@
  * wedges, the notch's taken out of the outline's by the exact Boolean,
  * and that wedge is joined on (to a solid by the Boolean too). A part
  * with holes sweeps tunnels through its wedge, so what a hole sweeps is
- * neither added nor cut. Not built (refused): a half turn or more, and,
- * where the exact Boolean is needed, a turn before it has loaded.
+ * neither added nor cut. On a solid a turn outward goes on past the half
+ * turn (decision 2027-01-02): where the face passed last decides, solid
+ * behind it and space ahead, as a half turn and then the rest would
+ * leave it (made at once, `turnPastHalf`), and it goes on to
+ * the face beside the hinge, as any turn does. A sheet's stops short of
+ * the half turn, where it would come down onto itself. Not built
+ * (refused): a half turn or more inward, and, where the exact Boolean is needed, a turn before it has
+ * loaded.
  *
  * A loose face with holes ({@link revolveFaceWithHoles}) is built the same
  * way and ends closed: its tunnels' near ends are cut out of the wedge's
@@ -76,7 +82,7 @@ import {
     type Axis, closedShell, cutAlongHinge, hingeSide, lineStretches, loopOf, loopSamples, offAxis, reachesPastHinge,
 } from './HingeLine';
 import { setEdgeCurve } from './RadialRingCore';
-import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
+import { edgeCurveFromJSON, edgeCurveToJSON, type EdgeCurveJSON } from './EdgeCurve';
 import { say, sentences } from '../messages/say';
 
 
@@ -140,7 +146,7 @@ function centroid(mesh: HalfEdgeMesh, face: Face): Vector3 {
 
 const ONE_SIDE = 'a face turns round one of its edges only when all of it lies on one side of that edge\'s line.';
 
-/** A face reaching past its hinge line turned a half turn or more. */
+/** A face reaching past its hinge line turned a half turn or more: inward, or on a sheet. */
 const HALF_TURN = 'a face of a solid turns up to 180° round that edge: further, it would turn back into the solid.';
 
 /** How closely the furthest sweep inside the solid is found, in radians. */
@@ -171,9 +177,9 @@ function inwardRefusal(
  * Why a face reaching past its hinge line, or meeting it along two
  * stretches (beside its hinge edge on the side `t`), may not turn, or
  * null. The part past the line sinks as the part beside the hinge rises
- * ({@link turnSolidFaceOnEdge}); not built: a half turn or more (the
- * part that rose would come down onto where the other part was), and,
- * where the exact Boolean is needed, a turn without it (`carver`): a
+ * ({@link turnSolidFaceOnEdge}); not built: a sheet's half turn or more
+ * (the part that rose would come down onto the sheet itself), and, where
+ * the exact Boolean is needed, a turn without it (`carver`): a
  * solid's sinking part, and a part meeting the line along two stretches
  * (its wedge is its runs' wedges, nested).
  */
@@ -181,12 +187,12 @@ function pastHingeRefusal(
     mesh: HalfEdgeMesh, face: Face, axis: Axis, t: Vector3, sweep: number, tol: number, carver?: () => CarverOrLoading,
 ): string | TooFar | null {
     const crosses = !!face.outerLoop && reachesPastHinge(face.outerLoop, axis, flatFaceNormal(mesh, face)!, tol);
-    if (crosses) {
-        // A solid's half turn builds: the part that rose comes down onto
-        // the plane where the other part was, and the exact Boolean joins
-        // it there. A sheet's would lie on itself, so it stops short.
-        const stop = landsByBoolean(mesh, face, carver) ? Math.PI : Math.PI - STOP_SHORT;
-        if (sweep > stop + TOLERANCES.tangentParallelism) return { why: HALF_TURN, stop };
+    // A solid's face turns on past the half turn (decision 2027-01-02),
+    // where it last passed deciding ({@link turnSolidFaceOnEdge}), up to the
+    // face beside the hinge. A sheet's would come down onto itself, paper
+    // through paper, so it stops just short of the half turn.
+    if (crosses && !landsByBoolean(mesh, face, carver) && sweep > Math.PI - STOP_SHORT + TOLERANCES.tangentParallelism) {
+        return { why: HALF_TURN, stop: Math.PI - STOP_SHORT };
     }
     // The parts are read on a copy.
     const copy = mesh.clone();
@@ -201,6 +207,32 @@ function pastHingeRefusal(
     return drill ? null : ONE_SIDE;
 }
 
+type Triple = readonly [number, number, number];
+
+/**
+ * A turn by `angle` round `axis`: of a point, and of an edge curve's
+ * record (its points and directions; a curve read off a surface has none
+ * of its own to turn, and refuses).
+ */
+function turnedBy(axis: Axis, angle: number): { point: (p: Vector3) => Vector3; curve: (c: EdgeCurveJSON) => EdgeCurveJSON } {
+    const dir = axis.direction.clone().normalize();
+    const point = (p: Vector3) => (angle === 0 ? p.clone() : p.clone().sub(axis.origin).applyAxisAngle(dir, angle).add(axis.origin));
+    const at = (t: Triple) => point(new Vector3(t[0], t[1], t[2])).toArray() as [number, number, number];
+    const way = (t: Triple) => new Vector3(t[0], t[1], t[2]).applyAxisAngle(dir, angle).toArray() as [number, number, number];
+    const curve = (c: EdgeCurveJSON): EdgeCurveJSON => {
+        if (angle === 0) return c;
+        switch (c.type) {
+            case 'line': return c;
+            case 'arc': return { ...c, center: at(c.center), normal: way(c.normal), refAxis: way(c.refAxis) };
+            case 'ellipse': return { ...c, center: at(c.center), axisU: way(c.axisU), axisV: way(c.axisV) };
+            case 'bezier-cubic': case 'rational-bezier-cubic': return { ...c, controls: c.controls.map(at) as unknown as typeof c.controls };
+            case 'bezier-general': case 'rational-bezier-general': return { ...c, controls: c.controls.map(at) };
+            default: throw new HingeTurnRejection(/* internal */ `an edge read off a surface (${c.type}) is not turned before it is swept.`);
+        }
+    };
+    return { point, curve };
+}
+
 /**
  * The closed solid a loose copy of `loop` (an outline, curves and all)
  * sweeps round `axis`, in a mesh of its own. An outline lying along the
@@ -209,18 +241,20 @@ function pastHingeRefusal(
  * out of the outline's.
  */
 function looseWedge(
-    loop: readonly HalfEdge[], axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, drill: ExactCarver | null,
+    loop: readonly HalfEdge[], axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, drill: ExactCarver | null, from = 0,
 ): HalfEdgeMesh {
+    // The outline is first turned `from` round the axis, where its sweep starts, its curves with it.
+    const turn = turnedBy(axis, from);
     const cutter = new HalfEdgeMesh();
-    const vs = [cutter.addVertex(loop[0].vertex.position.clone())];
-    for (let i = 1; i < loop.length; i++) vs.push(cutter.makeEdgeVertex(vs[i - 1], loop[i].vertex.position.clone()).vertex);
+    const vs = [cutter.addVertex(turn.point(loop[0].vertex.position))];
+    for (let i = 1; i < loop.length; i++) vs.push(cutter.makeEdgeVertex(vs[i - 1], turn.point(loop[i].vertex.position)).vertex);
     cutter.makeFaceEdge(vs[loop.length - 1], vs[0]);
     // Edge i of the loop runs from corner i − 1 to corner i.
     loop.forEach((h, i) => {
         if (h.curve.type === 'line') return;
         const a = vs[(i + loop.length - 1) % loop.length], b = vs[i];
         const copy = [...cutter.halfEdges.values()].find((c) => c.vertex === b && c.twin?.vertex === a);
-        if (copy) setEdgeCurve(copy, edgeCurveFromJSON(edgeCurveToJSON(h.curve)));
+        if (copy) setEdgeCurve(copy, edgeCurveFromJSON(turn.curve(edgeCurveToJSON(h.curve))));
     });
     const profile = [...cutter.faces.values()][0];
     if (!profile) throw new Error('the outline has no loose copy to sweep.');
@@ -249,13 +283,13 @@ function looseWedge(
  * mesh of its own, a tunnel cut through it for each hole.
  */
 function partWedge(
-    mesh: HalfEdgeMesh, part: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, drill: ExactCarver | null,
+    mesh: HalfEdgeMesh, part: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, drill: ExactCarver | null, from = 0,
 ): HalfEdgeMesh {
     const bound = mesh.halfEdges.size;
-    const wedge = looseWedge(loopOf(part.outerLoop!, bound), axisEnds, axis, sweep, segments, drill);
+    const wedge = looseWedge(loopOf(part.outerLoop!, bound), axisEnds, axis, sweep, segments, drill, from);
     for (const hole of part.innerLoops) {
         if (!drill) throw new HingeTurnRejection(/* internal */ 'the exact Boolean is not loaded.');
-        const tunnel = looseWedge(loopOf(hole, bound), axisEnds, axis, sweep, segments, drill);
+        const tunnel = looseWedge(loopOf(hole, bound), axisEnds, axis, sweep, segments, drill, from);
         const why = drill.carveCutterExactly(wedge, tunnel);
         if (why) throw new HingeTurnRejection(/* internal */ `the tunnel a hole sweeps could not be cut through the wedge: ${why.detail}`);
     }
@@ -609,6 +643,15 @@ export function turnSolidFaceOnEdge(
     const tol = relativeCoincidenceTolerance(scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position)));
     const crosses = !!face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol);
     const dir = axis.direction.clone().normalize();
+    if (crosses && closedShell(mesh, face) && sweep > Math.PI + TOLERANCES.tangentParallelism) {
+        // Past the half turn: made at once, on a copy.
+        const drill = carver?.();
+        if (!drill || drill === 'loading') throw new HingeTurnRejection(/* internal */ 'the exact Boolean is not loaded.');
+        const trial = mesh.clone();
+        turnPastHalf(trial, trial.faces.get(face.id)!, axisEnds, axis, sweep, segments, n, tol, drill);
+        mesh.fromJSON(withCurveGridsInPlace(trial.toJSON() as { halfEdges: unknown[] } & Record<string, unknown>));
+        return [...mesh.faces.values()];
+    }
     const hinge = hingeEdge(mesh, face, axis.origin, dir, tol)!;
     const t = new Vector3().crossVectors(n, dir).normalize().multiplyScalar(hingeSide(hinge, n, dir));
     const inward = new Vector3().crossVectors(dir, t).dot(n) <= 0;
@@ -620,6 +663,53 @@ export function turnSolidFaceOnEdge(
     turnParts(trial, trial.faces.get(face.id)!, axisEnds, axis, sweep, segments, n, tol, crosses, inward, carver);
     mesh.fromJSON(withCurveGridsInPlace(trial.toJSON() as { halfEdges: unknown[] } & Record<string, unknown>));
     return [...mesh.faces.values()];
+}
+
+/**
+ * A turn past the half turn made at once: where each point ends is where
+ * the face last passed it (decision 2027-01-02). The part beside the hinge
+ * (radius r₁ round the axis) sweeps the whole turn θ, rising; the part
+ * past the line (r₂) sinks. Past the half turn the part past the line
+ * comes up through what the first half raised, so the last pass there is
+ * its own; the part beside the hinge comes down into what the first half
+ * cut, and the last pass there is its own. So: the solid, with what the
+ * part beside the hinge sweeps added, less what the part past the line
+ * sweeps from θ − π to θ, less what it swept before θ − π that the part
+ * beside the hinge did not sweep again after π (nothing where r₁ ≥ r₂).
+ * No step leaves the solid touching itself where a wedge meets it, as the
+ * half turn does where r₁ = r₂ (its raised half cylinder on the rim of
+ * the cut one).
+ */
+function turnPastHalf(
+    mesh: HalfEdgeMesh, face: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, n: Vector3, tol: number, drill: ExactCarver,
+): void {
+    const dir = axis.direction.clone().normalize();
+    const copy = mesh.clone();
+    const twin = copy.faces.get(face.id)!;
+    const hinge = hingeEdge(copy, twin, axis.origin, dir, tol)!;
+    const t = new Vector3().crossVectors(n, dir).normalize().multiplyScalar(hingeSide(hinge, n, dir));
+    const { rising, sinking } = cutAlongHinge(copy, twin, axis, t, tol);
+    // The sense `from` turns in: the sense the sweep lifts the part beside the hinge in.
+    const lifts = new Vector3().crossVectors(dir, t).dot(n) > 0 ? 1 : -1;
+    const wedge = (f: Face, from: number, by: number) => partWedge(copy, f, axisEnds, axis, by, segments, drill, lifts * from);
+    const rest = sweep - Math.PI;
+    const step = (why: ReturnType<ExactCarver['carveCutterExactly']>, what: string) => {
+        if (why) throw new HingeTurnRejection(/* internal */ `${what}: ${why.detail}`);
+    };
+    const late = rising.map((f) => wedge(f, Math.PI, rest));
+    for (const f of rising) step(drill.fuseSolidExactly(mesh, wedge(f, 0, Math.PI)), /* internal */ 'the first half of the rising wedge could not be joined');
+    for (const w of late) step(drill.fuseSolidExactly(mesh, w.clone()), /* internal */ 'the rest of the rising wedge could not be joined');
+    for (const f of sinking) step(drill.carveCutterExactly(mesh, wedge(f, rest, Math.PI)), /* internal */ 'the last half of the sinking wedge could not be cut');
+    for (const f of sinking) {
+        const early = wedge(f, 0, rest);
+        let gone = false;
+        for (const w of late) {
+            const why = drill.carveCutterExactly(early, w.clone());
+            if (why?.emptied) { gone = true; break; }
+            step(why, /* internal */ 'what the rising part sweeps again could not be taken from the sinking wedge');
+        }
+        if (!gone) step(drill.carveCutterExactly(mesh, early), /* internal */ 'the first part of the sinking wedge could not be cut');
+    }
 }
 
 /**
