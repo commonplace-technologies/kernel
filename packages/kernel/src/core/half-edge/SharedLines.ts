@@ -21,6 +21,7 @@
  */
 import { MergeController } from '../controller/MergeController';
 import { joinCircleArcsAt } from './JoinCircleArcs';
+import { makeQuadRuledSurface } from './FaceSurface';
 import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -284,8 +285,17 @@ export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLine
         // the other sheet's side, where only its copy of the line met it.
         const ends = [...freed].filter((v) => !bare.has(v) && mesh.vertices.get(v.id) === v);
         if (ends.length > 0) {
+            // A flat face that gets its fourth edge back re-derives its
+            // quad-ruled descriptor, as in any erase (ADR-003).
+            const healed = new Set<Face>();
+            for (const h of mesh.halfEdges.values()) {
+                if (h.face?.surface.kind === 'planar' && ends.includes(h.vertex)) healed.add(h.face);
+            }
             new MergeController(mesh).mergeCollinearEdges(new Set(ends.map((v) => v.id)));
             joinCircleArcsAt(mesh, ends);
+            for (const f of healed) {
+                if (mesh.faces.has(f.id) && f.surface.kind === 'planar') f.surface = makeQuadRuledSurface(mesh.getFaceEdges(f, 'outer'));
+            }
         }
     }
     return changed;

@@ -24,7 +24,7 @@ const shape = (m: Model) => {
     return {
         edges: q.edgeIds().length,
         curves: q.edgeIds().map((id) => q.edge(id).curve).sort(),
-        faces: q.faceIds().map((id) => q.face(id).area?.toFixed(9) ?? null).sort(),
+        faces: q.faceIds().map((id) => `${q.face(id).area?.toFixed(9) ?? null} ${q.face(id).surface}`).sort(),
     };
 };
 
@@ -155,5 +155,10 @@ describe('erasing a line two sheets share heals where it ended on a side', () =>
         // The flat rectangle's side and the upright rectangle's side are each one edge again.
         expect(cornerAt(m, [2, 0, 0])).toBe(false);
         expect(cornerAt(m, [2, 3, 0])).toBe(false);
+        // Each face is a four-sided face again, as it was drawn.
+        const alone = new Model();
+        await draw.rectangle(alone, { corners: [[0, 0, 0], [6, 0, 0], [6, 6, 0], [0, 6, 0]] });
+        const kinds = (x: Model) => query(x).faceIds().map((id) => query(x).face(id).surface);
+        expect(new Set(kinds(m))).toEqual(new Set(kinds(alone)));
     });
 });

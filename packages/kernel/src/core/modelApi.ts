@@ -17,6 +17,7 @@ import { parseBecame } from './verbs/BecameSince';
 import { say, sentences } from './messages/say';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './half-edge/HalfEdgeMesh';
 import { MergeController } from './controller/MergeController';
+import { planarFacesAt, refreshFlatSurface } from './controller/EraseSurgery';
 import { joinCircleArcsAt } from './half-edge/JoinCircleArcs';
 import { diffSavedModels, type SavedMeshForm } from './verbs/ModelDiff';
 import type { VerbBecame } from './verbs/VerbBecame';
@@ -214,8 +215,13 @@ function healLeftOut(mesh: HalfEdgeMesh, copy: HalfEdgeMesh, drop: ReadonlySet<s
         if (h && copy.vertices.has(h.vertex.id) && !named.has(h.vertex.id)) corners.add(h.vertex.id);
     }
     if (corners.size === 0) return;
+    const ends = [...corners].map((id) => copy.vertices.get(id)).filter((v): v is Vertex => v !== undefined);
+    // A flat face that gets its fourth edge back re-derives its quad-ruled
+    // descriptor, as in any erase (ADR-003).
+    const healed = new Set(ends.flatMap((v) => planarFacesAt(copy, v)));
     new MergeController(copy).mergeCollinearEdges(corners);
-    joinCircleArcsAt(copy, [...corners].map((id) => copy.vertices.get(id)).filter((v): v is Vertex => v !== undefined));
+    joinCircleArcsAt(copy, ends);
+    for (const f of healed) refreshFlatSurface(copy, f);
 }
 
 function sinceOf(version: string, became: VerbBecame, edits: readonly MeshEdit[] | null): MeshSince {
