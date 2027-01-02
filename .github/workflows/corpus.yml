@@ -146,6 +146,10 @@ jobs:
     if: github.event.pull_request.draft != true && (!cancelled())
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # The nightly BSP count goes on the bsp-nightly issue.
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -158,6 +162,13 @@ jobs:
         run: curl -fsSL -o "$RUNNER_TEMP/history.json" "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/corpus/history.json" || echo '[]' > "$RUNNER_TEMP/history.json"
       - run: node scripts/corpus/report.mjs "$RUNNER_TEMP/summaries" corpus-site "$RUNNER_TEMP/history.json"
       - run: cat corpus-site/summary.md >> "$GITHUB_STEP_SUMMARY"
+      # The night's count of Booleans the BSP engine answered (the report printed the same lines above).
+      - name: Log the BSP count on the bsp-nightly issue
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/bsp-count/log-on-issue.sh corpus corpus-site/bsp-count.txt
       - uses: actions/upload-artifact@v4
         with:
           name: corpus-site

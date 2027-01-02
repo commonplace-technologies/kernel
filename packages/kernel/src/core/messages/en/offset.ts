@@ -224,6 +224,12 @@ export const OFFSET_EN = {
         note: 'limit: the distance at which the sides beside the face meet in a line or a point.',
         params: { limit: 'distance' },
     },
+    'offset/past-thread#short': { message: 'Too far: at most {$limit :distance}.', params: { limit: 'distance' } },
+    'offset/past-thread': {
+        message: '.input {$way :string} .match $way out {{That push would take the side of the thread past the groove: it can go at most {$limit :distance} this way, which fills the groove.}} * {{That push would take the side of the thread past the ridge: it can go at most {$limit :distance} this way, which removes the ridge.}}',
+        note: 'limit: the width of the groove, or of the ridge, at its widest; way: out (the groove fills) or in (the ridge goes).',
+        params: { limit: 'distance', way: 'text' },
+    },
     'offset/too-far#short': {
         message: '.input {$what :string} .match $what through {{Too far: that push would go through the solid.}} * {{Too far: that push would remove the whole solid.}}',
         note: 'what: through (only what stands on the face would be left) or emptied.',

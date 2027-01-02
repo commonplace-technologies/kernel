@@ -25,7 +25,7 @@ import { sweepDirection, sweptFaceCutter } from '../half-edge/SweptFaceCutter';
 import { carveCurvedFaceExactly, carveFlatFaceExactly, refusedFoldedCarve, hasCurvedFace, hasCurvedOutline } from '../half-edge/ExactCarve';
 import { carveForwardPart } from '../half-edge/FoldedPush';
 import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/IslandMoat';
-import { partBehind } from './PushToBackFace';
+import { partBehind, partLandedOn } from './PushToBackFace';
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
@@ -187,7 +187,13 @@ export function carvePocketIntoSolid(
     const sweep = span.lift + span.depth;
 
     if (!flat && !(face.surface.kind === 'host-patch' && onCurvedRailWall(host, face))) {
-        const carved = carveCurvedFaceExactly(host, face, nn, Math.sign(distance) * sweep, !beforeHeal && shear.lengthSq() === 0, carver, said);
+        let whole: Set<string> | null = null;
+        const carved = carveCurvedFaceExactly(host, face, nn, Math.sign(distance) * sweep, !beforeHeal && shear.lengthSq() === 0, carver, (code, message, detail) => {
+            // Exactly to the far side of a lone part the push takes the part away, as a flat face's does below.
+            whole = code === 'too-far' && !beforeHeal && distance < 0 ? partLandedOn(host, face, nn, distance) : null;
+            if (!whole) refuse(env, code, message, detail);
+        });
+        if (whole) { host.deleteEntities(whole); return true; }
         if (!carved && beforeHeal) host.fromJSON(beforeHeal);
         return carved;
     }
