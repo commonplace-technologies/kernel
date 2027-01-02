@@ -1,7 +1,8 @@
 /**
  * The check a push of a flat face makes before it builds (does it land on
- * the part's back, or go past it: `pushAtLonePartBack`) reads the model's
- * closed shells once, and
+ * the part's back, or go past it: `pushAtLonePartBack`) reads the pushed
+ * face's own shell outward from the face, not every closed shell of the
+ * model (https://github.com/commonplace-technologies/kernel/issues/1175), and
  * read the outline of a face parallel to the pushed one only when a point
  * of the push's sweep is tested against it, and not at all when the point
  * lies outside the outline's box. On a 10,000-face façade the two checks
@@ -21,7 +22,7 @@ vi.mock('../half-edge/DisjointShells', async (importOriginal) => {
 });
 import { findSolidShells } from '../half-edge/DisjointShells';
 
-describe('the back checks of a push read the model\'s shells once', () => {
+describe('the back checks of a push read only the pushed shell', () => {
     it('a pocket pushed into one of forty slabs', { timeout: 60_000 }, async () => {
         const m = new HalfEdgeMesh();
         // Forty slabs in a row, their fronts and backs all parallel to the face pushed.
@@ -34,7 +35,7 @@ describe('the back checks of a push read the model\'s shells once', () => {
         calls.mockClear();
         const r = await pushFaceVerb(ctx, { faceId: drawn.created.faces[0], distance: -0.4 });
         expect(r.ok).toBe(true);
-        // Once for both checks (it was once each); nothing else in this push reads them.
-        expect(calls).toHaveBeenCalledTimes(1);
+        // Not at all: the pushed slab's shell is read from the face (it was once for both checks, and before that once each).
+        expect(calls).toHaveBeenCalledTimes(0);
     });
 });
