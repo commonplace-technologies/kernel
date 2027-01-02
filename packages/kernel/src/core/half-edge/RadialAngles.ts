@@ -12,7 +12,8 @@ import { Vector3 } from '../math/linear';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateFaceBoundary, tessellateHalfEdge } from './EdgeTessellation';
-import { hasRails } from './FaceSurface';
+import { hasRails, type RuledChainFaceSurface } from './FaceSurface';
+import { ruledChainRails, ruledChainStrips } from './RuledChain';
 import { normalAt } from './RuledSurface';
 import { projectToRailPair, railPairNormal } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -114,11 +115,35 @@ export function memberSign(mesh: HalfEdgeMesh, m: HalfEdge, h: HalfEdge, frame: 
 }
 
 /**
+ * The front normal of a twisted `ruled-chain` face at its point nearest
+ * `p`. Its loop runs up `rulingA`, out along `B`, down `rulingB` and back
+ * along `A`, so its front is `S_v × S_u` everywhere. The Newell normal is
+ * its average only: near one corner of a strongly twisted face it is on the
+ * other side, and the face read as leaving its edge the opposite way.
+ * `null` when the rulings do not fit the loop or the surface is singular there.
+ */
+function ruledChainNormalNear(mesh: HalfEdgeMesh, face: Face, s: RuledChainFaceSurface, p: Vector3): Vector3 | null {
+    const rails = ruledChainRails(mesh, face, s);
+    if (!rails) return null;
+    let best: Vector3 | null = null;
+    let least = Infinity;
+    for (const strip of ruledChainStrips(rails)) {
+        const at = projectToRailPair(strip.rails, p);
+        if (!(at.dist < least)) continue;
+        const n = railPairNormal(strip.rails, at.u, at.v);
+        if (!(n.lengthSq() > 0)) continue;
+        least = at.dist;
+        best = n.negate();
+    }
+    return best;
+}
+
+/**
  * The front normal of `face` near `p` (the side its loops wind about,
  * counter-clockwise): the Newell normal of its densified outline when the
  * outline lies in one plane, else the rail surface's normal at `p`
  * (`RuledSurface.normalAt`; a trimmed rail face's `S_u × S_v`, ADR-108
- * K4), else the Newell normal. `null` when none has a length.
+ * K4; a ruled chain's, {@link ruledChainNormalNear}), else the Newell normal. `null` when none has a length.
  *
  * @internal
  */
@@ -154,6 +179,9 @@ export function frontNormalNear(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vec
             // A trim rim whose evaluator has not loaded: the Newell normal.
             if (!(err instanceof SurfaceTrimUnresolved)) throw err;
         }
+    } else if (face.surface.kind === 'ruled-chain') {
+        const n = ruledChainNormalNear(mesh, face, face.surface, p);
+        if (n) return n;
     } else if (hasRails(face.surface)) {
         const uv = mesh.projectPointToRuledUV(p, face);
         if (uv) {
@@ -226,6 +254,7 @@ export function memberAngles(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): 
         return (turnAt(t, i, step) - turnAt(t, i, -step)) / 2;
     });
     return angles.map((a, i) => {
+        if (i === 0) return 0; // (its own tangent, whatever the rounding)
         const b = a + turn[i] - turn[0];
         return b < 0 ? b + 2 * Math.PI : b;
     });
