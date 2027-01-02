@@ -68,6 +68,46 @@ describe('push and pull', () => {
     });
 });
 
+describe('move and wall', () => {
+    const run = (m: HalfEdgeMesh, mode: 'move' | 'wall', f: Face, distance: number) => offset(meshVerbContext(m), { mode, faceIds: [f.id], edgeIds: [], vertexIds: [], distance });
+
+    for (const d of [0.5, -0.25]) {
+        it(`passes a move of ${d}, and catches one that went 1% further`, async () => {
+            const m = await box([0, 0, 0], [2, 2, 1]);
+            const before = pushBefore(m, faceAt(m, 2, 1), d, 3, 'move')!;
+            expect(before.want).toBeCloseTo(4 + 4 * d, 12);
+            expect((await run(m, 'move', faceAt(m, 2, 1), d)).ok).toBe(true);
+            expect(pushBreaks(before, m)).toEqual([]);
+            const far = await box([0, 0, 0], [2, 2, 1]);
+            expect((await run(far, 'move', faceAt(far, 2, 1), d * 1.01)).ok).toBe(true);
+            expect(pushBreaks(before, far).length).toBeGreaterThan(0);
+        });
+    }
+
+    for (const d of [0.1, -0.1]) {
+        it(`passes a wall of ${d} on a lone sheet, and catches one 1% thicker`, async () => {
+            const sheet = async () => {
+                const m = new HalfEdgeMesh();
+                await draw.rectangle(meshVerbContext(m), { corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] });
+                return m;
+            };
+            const m = await sheet();
+            const before = pushBefore(m, [...m.faces.values()][0], d, 3, 'wall')!;
+            expect(before.want).toBeCloseTo(0.6, 12);
+            expect((await run(m, 'wall', [...m.faces.values()][0], d)).ok).toBe(true);
+            expect(pushBreaks(before, m)).toEqual([]);
+            const thick = await sheet();
+            expect((await run(thick, 'wall', [...thick.faces.values()][0], d * 1.01)).ok).toBe(true);
+            expect(pushBreaks(before, thick).length).toBeGreaterThan(0);
+        });
+    }
+
+    it('judges a wall only on a lone sheet face, not on a solid\'s face', async () => {
+        const m = await box([0, 0, 0], [2, 2, 1]);
+        expect(pushBefore(m, faceAt(m, 2, 1), 0.1, 1, 'wall')).toBeNull();
+    });
+});
+
 describe('drawn sizes', () => {
     it('a box holds width × depth × height, and one a little taller does not', async () => {
         expect(madeVolumeBreaks('box', await box([0, 0, 0], [2, 3, 0.5]), 3)).toEqual([]);
