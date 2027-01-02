@@ -621,13 +621,24 @@ export function turnSolidFaceOnEdge(
         // solid; ahead of it, space (decision 2027-01-02).
         const trial = mesh.clone();
         turnSolidFaceOnEdge(trial, trial.faces.get(face.id)!, axisEnds, axis, Math.PI, segments, carver);
-        const folded = foldedOver(trial, axis, n, tol);
-        if (!folded) throw new HingeTurnRejection(/* internal */ 'the face folded over by the half turn was not found.');
-        try {
-            turnSolidFaceOnEdge(trial, folded, axisEnds, axis, sweep - Math.PI, segments, carver);
-        } catch (e) {
-            if (e instanceof HingeTurnRejection && e.stops) throw new HingeTurnRejection(e.message, e.stops.map((s) => s + Math.PI));
-            throw e;
+        // The face may be left as two, one on each side of the line (the
+        // part past the line reached farther or less far than the part
+        // beside the hinge, so they did not land on each other): each turns
+        // on, the one beside the hinge now rising, the other cutting its way
+        // back through what the first pass raised.
+        const first = foldedOver(trial, axis, n, tol);
+        if (!first) throw new HingeTurnRejection(/* internal */ 'the face folded over by the half turn was not found.');
+        const two = !reachesPastHinge(first.outerLoop!, axis, n, tol) && !!foldedOver(trial, axis, n, tol, first);
+        for (let i = 0; i < (two ? 2 : 1); i++) {
+            // The first pass's Booleans rewrite faces: the other is found again.
+            const f = i === 0 ? first : foldedOver(trial, axis, n, tol);
+            if (!f) throw new HingeTurnRejection(/* internal */ 'the second face folded over by the half turn was not found.');
+            try {
+                turnSolidFaceOnEdge(trial, f, axisEnds, axis, sweep - Math.PI, segments, carver);
+            } catch (e) {
+                if (e instanceof HingeTurnRejection && e.stops) throw new HingeTurnRejection(e.message, e.stops.map((s) => s + Math.PI));
+                throw e;
+            }
         }
         mesh.fromJSON(withCurveGridsInPlace(trial.toJSON() as { halfEdges: unknown[] } & Record<string, unknown>));
         return [...mesh.faces.values()];
@@ -648,12 +659,13 @@ export function turnSolidFaceOnEdge(
 /**
  * The flat face a half turn of a face (normal `n`) round `axis` left
  * folded over: in the face's plane, facing the other way, with an edge on
- * the axis. Null if there is none.
+ * the axis (other than `besides`). Null if there is none.
  */
-function foldedOver(mesh: HalfEdgeMesh, axis: Axis, n: Vector3, tol: number): Face | null {
+function foldedOver(mesh: HalfEdgeMesh, axis: Axis, n: Vector3, tol: number, besides?: Face): Face | null {
     const dir = axis.direction.clone().normalize();
     const back = n.clone().negate();
     return [...mesh.faces.values()].find((f) => {
+        if (f === besides) return false;
         const m = flatFaceNormal(mesh, f);
         if (!m || m.dot(back) < 1 - TOLERANCES.tangentParallelism) return false;
         if (!mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.clone().sub(axis.origin).dot(n)) <= tol)) return false;

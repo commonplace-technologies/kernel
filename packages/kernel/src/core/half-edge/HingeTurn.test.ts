@@ -227,6 +227,30 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         });
     }
 
+    // Where the part beside the hinge reaches less far (½) than the foot
+    // (1), the half turn leaves the top as two faces, one on each side of
+    // the line, and both go on: the part beside the hinge raises a sector
+    // of radius ½ across both slabs, the foot cuts one back through the half
+    // disc the first half raised across its own slab. Past the half turn
+    // the volume grows by (½ · ¼ · 2 − ½ · ¼) per radian.
+    for (const deg of [200, 230, 260]) {
+        it(`past the half turn, ${deg}°, the part beside the hinge shorter than the foot: both parts go on`, () => {
+            const sweep = (deg * Math.PI) / 180;
+            const mesh = new HalfEdgeMesh();
+            addPolygonPrismShell(mesh, [[1.5, 0], [3, 0], [3, 1], [2, 1], [2, 2], [1.5, 2]].map(([x, y]) => new Vector3(x, y, 0)), 1);
+            turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, sweep, 8, carver);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            // The corner the foot's cut leaves beyond the hinge stands apart
+            // (it meets the rest only where the cut touches the bottom).
+            expect(findSolidShells(mesh).solids).toHaveLength(2);
+            // At the half turn: the block (2), the half disc raised across
+            // both slabs (π/4), less the half disc the foot cut, as far as
+            // the block reaches (x ≥ 1.5: π/2 less half the segment past ½).
+            const half = 2 + Math.PI / 4 - (Math.PI / 2 - (Math.acos(0.5) - 0.5 * Math.sqrt(0.75)) / 2);
+            expect(computeSignedVolume(mesh)).toBeCloseTo(half + (sweep - Math.PI) / 8, 9);
+        });
+    }
+
     it('past the wall under the hinge (270°) it is refused at 270°, the model unchanged', () => {
         const mesh = new HalfEdgeMesh();
         addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
