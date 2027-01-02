@@ -171,7 +171,9 @@ export function keepsFaceShapes(
     for (const p of sheet) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a] ?? 0); hi[a] = Math.max(hi[a], p[a] ?? 0); }
     const band = FOLD_FILE_STATE_REL * hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     const length = (c: readonly (readonly number[])[], i: number, j: number) => { const d = sub(at3(c, i), at3(c, j)); return hypot3(d[0], d[1], d[2]); };
-    for (const f of faces) {
+    for (const face of faces) {
+        // Each corner once: a corner a loop names again is the same distance (a run of one named n times would be n² pairs).
+        const f = [...new Set(face)];
         for (let a = 0; a < f.length; a++) for (let b = a + 1; b < f.length; b++) {
             if (Math.abs(length(sheet, f[a], f[b]) - length(frame, f[a], f[b])) > band) return false;
         }
@@ -242,7 +244,8 @@ export function developFaces(coords: readonly (readonly number[])[], faces: read
         }
     }
     if (done.size !== faces.length) return null;
-    return placed.map((p) => p ?? [0, 0]);
+    // Array.from, not map: map skips the holes of a vertex no face names.
+    return Array.from(placed, (p) => p ?? [0, 0]);
 }
 
 /**

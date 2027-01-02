@@ -203,17 +203,27 @@ export function checkCoincidentFaces(mesh: HalfEdgeMesh, opts?: { flatOverlap?: 
         const f = x - c * size;
         return f < reach ? [0, -1] : f > size - reach ? [0, 1] : [0];
     };
+    // A cell lists each component's vertices apart (only one component's
+    // are joined), and a vertex at the very point of one already listed,
+    // in its band, joins that one and is not listed itself: whatever is
+    // near it is near that one. (A ring a file repeats n times puts n
+    // vertices at each corner, n² comparisons.)
+    const standIn = (i: number, j: number): boolean =>
+        verts[i].position.equals(verts[j].position) && (!vtol || vtol[i] === vtol[j]) && comp.find(i) === comp.find(j);
     for (let i = 0; i < verts.length; i++) {
         const p = verts[i].position;
         const cx = Math.floor(p.x / size), cy = Math.floor(p.y / size), cz = Math.floor(p.z / size);
+        const mark = Math.imul(comp.find(i) + 1, 0x9e3779b1);
+        const k = hash(cx, cy, cz) ^ mark;
+        const own = grid.get(k);
+        const same = own?.find((j) => standIn(i, j));
+        if (same !== undefined) { cluster.join(i, same); continue; }
         for (const dx of steps(p.x, cx)) for (const dy of steps(p.y, cy)) for (const dz of steps(p.z, cz)) {
-            const near = grid.get(hash(cx + dx, cy + dy, cz + dz));
+            const near = grid.get(hash(cx + dx, cy + dy, cz + dz) ^ mark);
             if (!near) continue;
             for (const j of near) join(i, j);
         }
-        const k = hash(cx, cy, cz);
-        const list = grid.get(k);
-        if (list) list.push(i); else grid.set(k, [i]);
+        if (own) own.push(i); else grid.set(k, [i]);
     }
     for (const i of wide) for (let j = 0; j < verts.length; j++) if (j !== i) join(i, j);
 
