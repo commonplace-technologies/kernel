@@ -46,6 +46,18 @@ export function laidPairsIfJoined(mesh: HalfEdgeMesh, railA: HalfEdge, railB: Ha
 }
 
 /**
+ * The faces lying on each other now (rule 36b's pairs, as keys), whatever
+ * parts the rails are in; `null` when the reading has not loaded. A skin
+ * whose rulings are both edges already there closes on four edges that
+ * may bound a face already: read before it is built.
+ * @internal
+ */
+export function laidPairs(mesh: HalfEdgeMesh): Set<string> | null {
+    const impl = coincidentFacesImplOrNull();
+    return impl ? new Set(impl.coincidentFacePairs(mesh).map(key)) : null;
+}
+
+/**
  * Whether the mesh now holds a pair of faces lying on each other that
  * `before` ({@link laidPairsIfJoined}) did not.
  * @internal

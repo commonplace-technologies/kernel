@@ -15,7 +15,7 @@ import { chordHasNoBearing } from './DegeneracyErrors';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { checkCoplanarFold } from './CoplanarFold';
 import { faceFoldsBack } from './FoldedBackLoop';
-import { joinsLaidFaces, laidPairsIfJoined } from './LoftJoinsLaidFaces';
+import { joinsLaidFaces, laidPairs, laidPairsIfJoined } from './LoftJoinsLaidFaces';
 
 /**
  * Creates a general ruled surface face between two existing boundary
@@ -245,6 +245,11 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     const kept0 = existingRuling(mesh, railBEdge, railAEdge);
     if (kept1 && !isThreadedRuling(kept1, railAEdge, railBEdge)) return null;
     if (kept0 && !isThreadedRuling(kept0, railBEdge, railAEdge)) return null;
+    // Both rulings already edges: the quad closes on four edges that can
+    // bound a face already, a twisted one the merge of two triangles left
+    // (a flat one is refused below as a fold). The quad would lie on it
+    // (rule 36b; fuzz hunt, ninth cause of the Skin postcondition bucket).
+    const laidBefore = kept1 && kept0 ? laidPairs(mesh) : null;
 
     // Create ruling edges connecting rail endpoints.
     // ruling1: aDest → bOrigin (connects end of railA to start of railB)
@@ -341,6 +346,7 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     // along itself (validator rule 43; fuzz hunt, seventh cause of the
     // Skin postcondition bucket).
     if (faceFoldsBack(mesh, loftFace, undefined, true)) return null;
+    if (laidBefore && joinsLaidFaces(mesh, laidBefore)) return null;
 
     // Spatial-index the new face so picking / raycasting finds it
     // immediately. The face topology is complete at
