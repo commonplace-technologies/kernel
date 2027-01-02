@@ -7,6 +7,7 @@ import type { Command } from '../commands/Command';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { restoreFromSnapshot } from '../half-edge/RestoreInPlace';
 import { OFFSET_MIN_DISTANCE_LINEAR } from '../math/tolerances/scene';
+import { ZERO_LENGTH } from '../math/tolerances/halfEdge';
 import { toleranceContext } from '../ToleranceContext';
 import type { OffsetNotice, OffsetSaid } from './OffsetNotice';
 export type { OffsetNotice, OffsetSaid } from './OffsetNotice';
@@ -160,11 +161,14 @@ export function ladderInPlaneTol(): number {
 /**
  * An offset or frame-inset distance at or under this (local units) is a
  * click without a drag: the model's weld, so it follows the model's size
- * (plan 041 P3, class 7 D1).
+ * (plan 041 P3, class 7 D1). Never under `ZERO_LENGTH`, the shortest
+ * wall `extrudeFace` builds: on a model far smaller than a unit the weld
+ * is smaller still, and a push under that floor threw instead of being
+ * refused.
  * @internal
  */
 export function offsetMinDistance(): number {
-    return toleranceContext.linearTimes(OFFSET_MIN_DISTANCE_LINEAR);
+    return Math.max(toleranceContext.linearTimes(OFFSET_MIN_DISTANCE_LINEAR), ZERO_LENGTH);
 }
 
 /**

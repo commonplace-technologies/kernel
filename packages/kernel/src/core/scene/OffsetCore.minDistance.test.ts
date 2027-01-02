@@ -73,3 +73,25 @@ describe('Offset — a face push at or under the weld is a click, not a zero-thi
         expect(over.faces).toBe(6);
     });
 });
+
+describe('Offset — a push under the shortest wall the kernel builds is a click', () => {
+    afterEach(() => { toleranceContext.resetLinear(); });
+
+    // On a sketch a billionth of a unit across the weld is 1e-15, far under
+    // the 1e-12 `ZERO_LENGTH` floor of `extrudeFace`: a push between the two
+    // threw inside the extrude instead of being refused.
+    it('refuses a push over the weld but under that floor, and builds one over it', () => {
+        const k = 1e-9;
+        toleranceContext.update({ linearTolerance: 1e-6 * k });
+        for (const d of [5e-13, -5e-13]) {
+            const under = pushCodes(k, d);
+            expect(under.codes).toEqual(['zero-distance']);
+            expect(under.applied).toBe(false);
+            expect(under.faces).toBe(1);
+        }
+        const over = pushCodes(k, 3e-12);
+        expect(over.codes).toEqual([]);
+        expect(over.applied).toBe(true);
+        expect(over.faces).toBe(6);
+    });
+});
