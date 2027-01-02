@@ -90,8 +90,8 @@ const FD_STEP = libm.cbrt(FLOAT64_EPSILON);
 const ROOT_BUDGET = 20000;
 /** First Levenberg–Marquardt damping. */
 const DAMPING = TOLERANCES.curveSurfaceDamping;
-/** Box-pair budget of one generic subdivision. */
-const PAIR_BUDGET = 200000;
+/** Box-pair budget of one generic subdivision; past MAX_SPLIT_DEPTH splits no parameter (curve's, surface's two) has a bit left to halve. */
+const PAIR_BUDGET = 200000, MAX_SPLIT_DEPTH = 3 * 64;
 
 // ─── Small helpers ───────────────────────────────────────────────────
 
@@ -1113,18 +1113,18 @@ export interface GenericResult {
  * narrow fillet, NIST CTC 02); keep converged points within `tol` of both.
  */
 function subdivideOnce(curve: CurveEval, surf: SurfaceEval, tol: number, leaf: number, scale: number): { points: CurveSurfacePoint[]; complete: boolean } {
-    const stack: Array<[CurveNode, SurfNode]> = [];
-    for (const c of curve.nodes()) for (const s of surf.nodes()) stack.push([c, s]);
+    const stack: Array<[CurveNode, SurfNode, number]> = [];
+    for (const c of curve.nodes()) for (const s of surf.nodes()) stack.push([c, s, 0]);
     const leaves: Array<[CurveNode, SurfNode]> = [];
     let budget = PAIR_BUDGET;
     while (stack.length > 0) {
         if (--budget < 0) break;
-        const [c, s] = stack.pop()!;
+        const [c, s, depth] = stack.pop()!;
         if (!boxesMeet(c.box, s.box, tol)) continue;
         const cd = boxDiag(c.box), sd = boxDiag(s.box);
-        if (cd <= leaf && sd <= leaf) { leaves.push([c, s]); continue; }
-        if (cd >= sd) for (const ch of c.split()) stack.push([ch, s]);
-        else for (const ch of s.split()) stack.push([c, ch]);
+        // Boxes that no split shrinks mark a jump (a rail end off its vertex): Newton's method starts there, as at a leaf.
+        if ((cd <= leaf && sd <= leaf) || depth >= MAX_SPLIT_DEPTH) { leaves.push([c, s]); continue; }
+        for (const [cc, ss] of cd >= sd ? c.split().map((ch) => [ch, s] as const) : s.split().map((ch) => [c, ch] as const)) stack.push([cc, ss, depth + 1]);
     }
     const points: CurveSurfacePoint[] = [];
     const seed = (t: number, u: number, v: number): ReturnType<typeof newtonCurveSurface> | null => {
