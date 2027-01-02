@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { StrictMeshHistory } from './MeshHistory.testutil';
@@ -57,6 +57,23 @@ describe('AddVerticesCommand', () => {
         expect(mesh.vertices.size).toBe(1);
         expect([...mesh.vertices.keys()]).toEqual(ids);
         expect([...cmd.getCreatedIds()]).toEqual(ids);
+    });
+
+    it('an undo after a run stopped part way removes what the run made', () => {
+        const mesh = new HalfEdgeMesh();
+        const cmd = new AddVerticesCommand(mesh, [
+            { position: new Vector3(0, 0, 0) },
+            { position: new Vector3(1, 0, 0) },
+        ]);
+        const add = mesh.addVertex.bind(mesh);
+        let calls = 0;
+        vi.spyOn(mesh, 'addVertex').mockImplementation((p, o) => {
+            if (++calls === 2) throw new Error('stopped');
+            return add(p, o);
+        });
+        expect(() => cmd.execute()).toThrow('stopped');
+        cmd.undo();
+        expect(mesh.vertices.size).toBe(0);
     });
 
     it('handles empty specs gracefully', () => {

@@ -58,16 +58,25 @@ export class AddVerticesCommand implements Command {
                 this.mesh.vertices.set(v.id, v);
                 this.mesh.spatialIndex.insert({ id: v.id, position: v.position, type: 'vertex' });
             }
-        } else {
-            for (const spec of this.specs) this.made.push(this.mesh.addVertex(spec.position.clone(), { point: spec.point }));
+            this.createdIds = this.made.map((v) => v.id);
+            return;
         }
-        this.createdIds = this.made.map((v) => v.id);
+        // Each id recorded as it is made, so an undo after a run stopped
+        // part way (a work limit trips in `addVertex`) removes what it made.
+        this.createdIds = [];
+        for (const spec of this.specs) {
+            const v = this.mesh.addVertex(spec.position.clone(), { point: spec.point });
+            this.made.push(v);
+            this.createdIds.push(v.id);
+        }
     }
 
     undo(): void {
         if (this.createdIds.length === 0) return;
         this.mesh.deleteEntities(new Set(this.createdIds));
         this.createdIds = [];
+        // A run stopped part way is not redone as a part.
+        if (this.made.length < this.specs.length) this.made = [];
     }
 
     /** Returns the IDs of the vertices created by the most recent execute(). */

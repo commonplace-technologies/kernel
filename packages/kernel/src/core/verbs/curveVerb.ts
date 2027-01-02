@@ -71,13 +71,14 @@ export function drawCurveStep(
 }
 
 /**
- * Whether the curve's ends lie farther apart than the weld the curve is
+ * Whether the curve's ends lie farther apart than the weld (ends at
+ * exactly the weld are joined, as `findVertexAt` reads it) the curve is
  * drawn with, read off its control net (as {@link drawCurveStep} welds):
  * ends closer than that would be welded into one, leaving no edge.
  */
 function endsPastWeld(controls: BezierCurve['controls']): boolean {
     const weld = toleranceContext.withOperand(operandExtentOf(controls), () => toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR));
-    return controls[0].distanceTo(controls[3]) >= weld;
+    return controls[0].distanceTo(controls[3]) > weld;
 }
 
 /**
