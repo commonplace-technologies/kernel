@@ -135,3 +135,22 @@ it.each([
     await line(ctx, square((x, y) => [x, y, 0], -0.25, -0.25, 0.5), true);
     expect(areas(ctx).length - before).toBe(2 * faces);
 });
+
+it('a loop of loose lines on a face is part of the face, not an opening', async () => {
+    const ctx = meshVerbContext(new HalfEdgeMesh());
+    // Two upright sheets, the floor they stand on, and a loop on the floor
+    // that passes through the foot of one: lines alone, until the last line.
+    await line(ctx, [[1, 4, 2], [1, 6, 2], [1, 5, -2]], true);
+    await line(ctx, [[1, 4, 2], [1, 7, 2], [1, 7, 1], [1, 4, 1]], true);
+    await line(ctx, [[1, 4, 2], [3.6328, 5.4382, 2], [1.7152, 8.9486, 2], [-0.9176, 7.5104, 2]], true);
+    await line(ctx, [[1.1788, 5.23715, 2], [2.4952, 5.95625, 2], [1.5364, 7.71145, 2], [0.22, 6.99235, 2]], true);
+    const floor = () => {
+        const mesh = activeMesh(ctx);
+        return [...mesh.faces.values()].filter((f) => mesh.getFaceVertices(f).every((v) => v.position.z === 2))
+            .reduce((sum, f) => sum + computeFaceSurfaceArea(mesh, f), 0);
+    };
+    const before = floor();
+    await line(ctx, [[1, 4, 2], [1.1788, 5.23715, 2]]);
+    expect(areas(ctx)).toHaveLength(7);
+    expect(floor()).toBeCloseTo(before, 9);
+});
