@@ -35,6 +35,8 @@ import { rigidSpan } from './BooleanScale';
 import { isDetachedWire, removeFromRing, spliceRings } from './VertexRing';
 import { collectVertexRing } from './VertexRingWalk';
 import { retargetEnd, setOutgoing } from './LinkSplice';
+import { hasRails } from './FaceSurface';
+import { isEffectivelyPlanar } from './RuledSurface';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -282,10 +284,16 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     const out = keepOut.includes(h) ? h : t;
     const back = out === h ? t : h;
     if (!keepOut.includes(out) || !dropOut.includes(back)) return false;
+    // A face whose rail this edge is would be left naming an edge no longer in the mesh. Between two
+    // straight rails lying in one plane the face is that plane, and is tagged so (kernel issue 1145: a
+    // turned top 2e-6 over the plane of its foot, cut across by a box's side); any other is declined.
+    const railFaces = [h, t].filter((x) => hasRails(x.face!.surface) && (x.face!.surface.railA === x || x.face!.surface.railB === x)).map((x) => x.face!);
+    if (railFaces.some((f) => !isEffectivelyPlanar(mesh, f))) return false;
     const moved: HalfEdge[] = [];
     for (const o of dropOut) if (o !== back && o.twin) moved.push(o, o.twin);
     const outgoing = spliceOutEdge(mesh, out, keepOut, dropOut);
     if (!outgoing) return false;
+    for (const f of railFaces) f.surface = { kind: 'planar' };
     for (const face of [h.face, t.face]) face.isSimpleCache = null;
     absorbTolerance(keep, drop);
     curveEndsOntoVertices(moved, cap);

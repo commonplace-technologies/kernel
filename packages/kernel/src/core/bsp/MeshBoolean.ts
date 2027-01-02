@@ -95,6 +95,7 @@ import { joinCoincidentShells } from '../half-edge/JoinCoincidentShells';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { insideOutOperand, plainlyFacesOut } from './InsideOutOperand';
 import { resultThinnerThanWeld } from './WeldThinShells';
+import { contractSubWeldEdges } from './SubWeldEdges';
 import { foldedBackLoop } from '../half-edge/FoldedBackLoop';
 import {
     tessellateMeshForBsp,
@@ -391,7 +392,9 @@ function tryExact(
         const mended = (m: HalfEdgeMesh, near: Box3): HalfEdgeMesh | null => {
             const split = splitWarpedFlatFaces(m, near);
             const flipped = flipNeedleTriangles(split ?? m, near, toleranceContext.linear);
-            return foldFlatTongues(flipped ?? split ?? m, near, toleranceContext.linear) ?? flipped ?? split;
+            const folded = foldFlatTongues(flipped ?? split ?? m, near, toleranceContext.linear) ?? flipped ?? split;
+            // An edge shorter than the weld: contracted (`SubWeldEdges.ts`).
+            return contractSubWeldEdges(folded ?? m, near, toleranceContext.linear) ?? folded;
         };
         const again = () => { const sa = mended(a, box(b)), sb = mended(b, box(a)); return sa || sb ? engine.exactBoolean(sa ?? a, sb ?? b, op) : null; };
         const r2 = faceLineageListening() ? holdFaceLineage(again, (x) => x !== null && x.kind !== 'refused').value : again();
