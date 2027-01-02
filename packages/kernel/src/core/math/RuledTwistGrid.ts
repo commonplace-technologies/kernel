@@ -208,7 +208,8 @@ function measureTwist(
 
 /**
  * Grid-line indices of the rows of an `n × n` grid that hold the budget:
- * every `step` lines, `U·Δ² + T·Δ·(step·Δ) ≤ deviation` with `Δ = 1/(n − 1)`
+ * every `step` lines, `U·Δ² + T·Δ·(step·Δ) ≤ deviation` with `Δ = 1/(n − 1)`,
+ * in no more cells than the {@link MAX_TWIST_GRID} square grid
  * (every line when the rails leave the twist no room).
  *
  * A row is also no taller (in space) than its column is wide: `step` grid
@@ -222,7 +223,11 @@ function measureTwist(
 function rowLines(n: number, U: number, T: number, deviation: number, aspect: number): number[] {
     const d = 1 / (n - 1);
     const room = Math.min((deviation - U * d * d) / (T * d * d), aspect);
-    const step = Math.min(n - 1, Math.max(1, Math.floor(room)));
+    // No more cells than the capped square grid holds: past it a strip's
+    // columns (its rails' own count, which this does not cap) times its
+    // rows grows as the square of its rails' samples.
+    const fewest = Math.ceil(((n - 1) * (n - 1)) / ((MAX_TWIST_GRID - 1) * (MAX_TWIST_GRID - 1)));
+    const step = Math.min(n - 1, Math.max(1, fewest, Math.floor(room)));
     const rows: number[] = [];
     for (let j = 0; j < n - 1; j += step) rows.push(j);
     rows.push(n - 1);
