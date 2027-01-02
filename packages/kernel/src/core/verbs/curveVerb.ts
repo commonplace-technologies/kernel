@@ -60,7 +60,7 @@ export function drawCurveStep(
         if (v1 === v2) throw new VerbOperandError(say('zero-chord'));
         const preFaceIds = markPresence(mesh, 'faces');
         try {
-            produced = sketchDrawCurve(mesh, v1, v2, curve, true);
+            produced = sketchDrawCurve(mesh, v1, v2, endsOn(curve, v1.position, v2.position), true);
             stampTracedTopology(mesh, produced, preFaceIds, lineage);
         } finally {
             preFaceIds.release();
@@ -68,6 +68,18 @@ export function drawCurveStep(
     }), sentences(say('step.draw-curve')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
+}
+
+/**
+ * `curve` with its ends on the vertices they welded to: each end control
+ * moved to its vertex, and the control beside it moved with it, so the
+ * curve keeps its tangent there. An end welded to a vertex already in the
+ * mesh lies up to a weld from where it was given.
+ */
+function endsOn(curve: BezierCurve, start: Vector3, end: Vector3): BezierCurve {
+    const [p0, p1, p2, p3] = curve.controls;
+    const d0 = start.clone().sub(p0), d3 = end.clone().sub(p3);
+    return { ...curve, controls: [start.clone(), p1.clone().add(d0), p2.clone().add(d3), end.clone()] };
 }
 
 /**

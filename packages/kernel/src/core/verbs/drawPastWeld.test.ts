@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draw } from '../kernelApi';
+import { draw, validate } from '../kernelApi';
 import { Model } from '../Model';
 import { query } from '../modelApi';
 
@@ -28,4 +28,15 @@ describe('a drawn shape whose sides or ends are within its own weld', () => {
         expect((await draw.curve(near, { controls: controls(1e5) })).ok).toBe(true);
         expect(query(near).edgeIds()).toHaveLength(1);
     });
+
+    it('draw.curve from a point a weld from a vertex ends on that vertex', async () => {
+        const m = new Model();
+        const j = 1e-6;
+        const o: [number, number, number] = [0.5 + j, 0.7 * j, 0.3 * j];
+        await draw.cuboid(m, { base: { kind: 'rectangle', corners: [o, [o[0] + 0.5, o[1], o[2]], [o[0] + 0.5, o[1] + 0.5, o[2]], [o[0], o[1] + 0.5, o[2]]] }, height: 0.5 });
+        const r = await draw.curve(m, { controls: [[1, 0, 0], [1.5, 0, 0], [2, 0, 0], [2.5, 0, 0]] });
+        expect(r.ok).toBe(true);
+        expect(validate(m).problems).toEqual([]);
+    });
 });
+
