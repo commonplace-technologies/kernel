@@ -17,7 +17,8 @@ import { SurfaceTrimUnresolved, type ArcCurve } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { OWN_SIZE_DEVIATION } from './RenderDeviation';
 import { bounds2D, pointInBoundedLoop2D, type Point2D } from './PointInLoop2D';
-import { FACE_PLANARITY, ZERO_LENGTH, ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
+import { FACE_PLANARITY, ZERO_LENGTH } from '../math/tolerances/halfEdge';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { conicCaps, inOddCaps } from './ConicCaps';
 import { hypot2 } from '../math/hypot';
 
@@ -181,7 +182,7 @@ export function arcArcCrossing(
     const v = a.normal.clone().cross(u);
     const dx = offset.dot(u), dy = offset.dot(v);
     const d = hypot2(dx, dy);
-    if (d <= ZERO_LENGTH_REL * size && Math.abs(a.radius - b.radius) <= ZERO_LENGTH_REL * size) return undefined; // one circle
+    if (d <= RESOLUTION_REL * size && Math.abs(a.radius - b.radius) <= RESOLUTION_REL * size) return undefined; // one circle
     if (!(d > 0)) return null; // concentric, two radii: nested
     // Distance along the center line to the chord through both crossings, and half that chord.
     const along = (d * d + a.radius * a.radius - b.radius * b.radius) / (2 * d);

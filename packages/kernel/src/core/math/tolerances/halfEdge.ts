@@ -21,6 +21,7 @@
  */
 
 import { TOLERANCES } from '../KernelTolerances';
+import { COORDINATE_ULPS } from '../ScaleRelativeTolerance';
 import { ANGULAR_RESOLUTION, ANGULAR_RESOLUTION_SQ, APPROXIMATION_REL, CENTRAL_DIFFERENCE_STEP, FLOAT64_EPSILON, PARAM_RESOLUTION, REFERENCE_SIZE, RESOLUTION_REL, UNIT_ZERO, decades } from './basis';
 
 // ─── Aliases of TOLERANCES entries ───────────────────────────────────
@@ -75,13 +76,16 @@ export const ZERO_LENGTH = UNIT_ZERO * REFERENCE_SIZE; // 1e-12
  * edge to split), `PointLocation` (a ruling of no length in the ruled
  * inverse), `Revolve` (`isDegenerateAxis`, read by `RevolveCompose`),
  * and `HalfEdgeMesh`'s vertex sort (a zero-length dart).
- * Basis: {@link RESOLUTION_REL} (plan 041 P3, absolute-length class; was
- * `ZERO_LENGTH` 1e-12 in model units, `ZERO_LENGTH_SQ` 1e-12,
+ * Basis: the coordinates' rounding, `COORDINATE_ULPS` ulps (as
+ * `coordinateFloor`). It was {@link RESOLUTION_REL} (plan 041 P3), which
+ * is far above the float noise it stands for: at a millimeter survey site
+ * (4e9) it read a 1 mm revolve axis or loft profile as having no length.
+ * Before that, `ZERO_LENGTH` 1e-12 in model units, `ZERO_LENGTH_SQ` 1e-12,
  * `DIVISION_ZERO_LENGTH_SQ` 1e-20 and `NEGLIGIBLE_LENGTH_SQ` 1e-18 on a
- * squared length).
+ * squared length.
  * @internal
  */
-export const ZERO_LENGTH_REL = RESOLUTION_REL;
+export const ZERO_LENGTH_REL = COORDINATE_ULPS * FLOAT64_EPSILON;
 
 /**
  * A construction vector whose squared length is below this is zero;
