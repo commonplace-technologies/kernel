@@ -171,7 +171,10 @@ export function sweepPastShortRuns(mesh: HalfEdgeMesh, profileFace: Face, path: 
     // moves the profile's rim by more than the linear tolerance, however
     // slight the angle (#1791), so the profile turns and the corner is filled.
     let rim = 0;
-    for (const he of outer) rim = Math.max(rim, he.twin!.vertex.position.distanceTo(basis.centroid));
+    for (const he of outer) {
+        const along = he.curve.type === 'line' ? [he.twin!.vertex.position] : sampleHalfEdgeUniform(he, CURVE_SAMPLES, mesh);
+        for (const p of along) rim = Math.max(rim, p.distanceTo(basis.centroid));
+    }
     const sharp = (k: number) => {
         const j = next(k);
         if (j < 0) return false;
