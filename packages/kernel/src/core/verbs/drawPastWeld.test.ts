@@ -20,7 +20,7 @@ describe('a drawn shape whose sides or ends are within its own weld', () => {
     });
 
     it('draw.curve refuses ends the weld read off its controls would join', async () => {
-        const controls = (h: number): [number, number, number][] => [[-1, -2, -3], [3 * h, 2 * h, 3 * h], [-3 * h, -h, 0], [-1, 0, 1]];
+        const controls = (h: number): [[number, number, number], [number, number, number], [number, number, number], [number, number, number]] => [[-1, -2, -3], [3 * h, 2 * h, 3 * h], [-3 * h, -h, 0], [-1, 0, 1]];
         const far = new Model();
         const r = await draw.curve(far, { controls: controls(1e6) });
         expect(r.ok ? 'ok' : r.error.message).toBe('The two ends are the same point.');
