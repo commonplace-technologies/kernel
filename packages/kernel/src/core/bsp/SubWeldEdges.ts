@@ -15,7 +15,8 @@
  * under it is below what either solid can tell apart. Each such edge whose
  * box meets the other operand is contracted to one end
  * (`SeamStubContract.contractEdge`), a face left with two sides is folded
- * away, and the ends of curves there follow. Nothing moves by more than
+ * away, and the ends of curves there follow. Only straight edges: a curve
+ * whose ends are that close can still bulge far past them. Nothing moves by more than
  * the weld. Only after the exact engine has refused the operands as they
  * are.
  * @internal
@@ -23,10 +24,6 @@
 import { Box3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { contractEdge } from '../half-edge/SeamStubContract';
-import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
-
-/** Points along an edge read to tell that the whole of it lies within the weld of its end. */
-const EDGE_SAMPLES = 3;
 
 /**
  * A copy of `mesh` with each edge no longer than `weld` whose box meets
@@ -36,10 +33,11 @@ const EDGE_SAMPLES = 3;
 export function contractSubWeldEdges(mesh: HalfEdgeMesh, near: Box3, weld: number): HalfEdgeMesh | null {
     const short = [...mesh.halfEdges.values()].filter((h) => {
         const from = h.twin?.vertex;
-        if (!from || !h.face || !h.twin!.face || from.id > h.vertex.id) return false;
+        // A straight edge only: a curve's ends can lie within the weld while it bulges far past it.
+        if (!from || !h.face || !h.twin!.face || from.id > h.vertex.id || h.curve.type !== 'line') return false;
         if (from.position.distanceTo(h.vertex.position) > weld) return false;
         const box = new Box3().setFromPoints([from.position, h.vertex.position]).expandByScalar(weld);
-        return box.intersectsBox(near) && sampleHalfEdgeUniform(h, EDGE_SAMPLES, mesh).every((p) => p.distanceTo(h.vertex.position) <= weld);
+        return box.intersectsBox(near);
     }).map((h) => h.id);
     if (short.length === 0) return null;
     const copy = mesh.clone();
