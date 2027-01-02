@@ -612,7 +612,8 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // gains at most the slab, |distance| times the face's area.
             const slab = findSolidShells(mesh).solids.some((s) => s.has(face.id)) ? 0 : Math.abs(distance) * computeFaceSurfaceArea(mesh, face);
             doc.operandsCross = doc.crossing.has(mesh);
-            const pushed = doc.judge && step.op === 'push' && !doc.operandsCross ? pushBefore(mesh, face, distance, doc.frameSeed++) : null;
+            const judged = step.op === 'push' ? 'push' : step.mode === 'move' || step.mode === 'wall' ? step.mode : null;
+            const pushed = doc.judge && judged && !doc.operandsCross ? pushBefore(mesh, face, distance, doc.frameSeed++, judged) : null;
             doc.markVerb();
             const mode = step.op === 'push' ? 'push' : step.mode;
             const result = mode === 'push'
