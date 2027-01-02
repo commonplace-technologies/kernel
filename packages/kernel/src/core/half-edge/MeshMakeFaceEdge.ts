@@ -15,6 +15,8 @@ import type { Face, HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { splitFaceAlong } from './FlatFaceSplit';
 import { flatFaceNormal } from './FaceRegion';
+import { cornersOnSides } from './CornerOnSide';
+import { tryOnMesh } from './LiveSpeculation';
 
 /**
  * The face the straight segment `v1 → v2` is a chord of, given one face
@@ -218,6 +220,12 @@ export function makeFaceEdge(
             || editLane().wireRunCrossesFlatFaceLoop(mesh, splitHost, v1, v2)
             || editLane().chordMeetsLooseLines(mesh, splitHost, v1, v2)
             || editLane().chordFoldsFlatFace(mesh, splitHost, v1, v2))) {
+            // Unless a loose vertex on a side is all that stands in the way: the face gets a corner there, and the line splits it.
+            const chord = tryOnMesh(mesh, [v1, v2], (m, [a, b]) => {
+                const host = m.faces.get(splitHost.id);
+                return host && cornersOnSides(m, host, a, b) ? makeFaceEdge(m, a, b, skipFaceDetection, allowDigon) : null;
+            });
+            if (chord) return chord;
             throw new NonManifoldRejection({
                 ok: false,
                 tag: 'unspecified-non-manifold',

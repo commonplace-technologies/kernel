@@ -11,7 +11,7 @@
  * it and the closing line was refused ("leaves face …, which the two share
  * only through a line threaded into it"). "On" is now coincidence, at the
  * kernel's linear tolerance. A point that is truly on a side, with no
- * vertex there, is still refused (the control).
+ * vertex there, becomes a corner of the face (`CornerOnSide.ts`).
  *
  * Pinned in an axis-aligned and a rotated, off-origin frame at building
  * scale.
@@ -21,7 +21,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { loadKernel } from '../kernelLoad';
 import { validateMesh } from './MeshValidator';
-import { NonManifoldRejection } from './NonManifoldSanitizer';
+import { computeFaceSurfaceArea } from './FaceArea';
 
 interface Frame { name: string; o: Vector3; u: Vector3; v: Vector3; s: number }
 function frame(name: string, o: Vector3, uDir: Vector3, w: Vector3, s: number): Frame {
@@ -60,11 +60,13 @@ describe('closing a wire whose tip is near a side of a flat face', () => {
                 expect(validateMesh(mesh)).toEqual([]);
             });
 
-            it('still refuses a tip on a side with no vertex there (control)', () => {
+            it('splits the face at a tip on a side with no vertex there, which becomes a corner', () => {
                 const { mesh, corner, tip } = sheetWithWire(f, [1, 0.5]);
-                const before = JSON.stringify(mesh.toJSON());
-                expect(() => mesh.makeFaceEdge(tip, corner)).toThrow(NonManifoldRejection);
-                expect(JSON.stringify(mesh.toJSON())).toBe(before);
+                const h = mesh.makeFaceEdge(tip, corner);
+                expect([h.twin!.vertex, h.vertex]).toEqual([tip, corner]);
+                expect([...mesh.faces.values()].map((x) => computeFaceSurfaceArea(mesh, x) / f.s ** 2).sort()).toEqual([expect.closeTo(0.25, 9), expect.closeTo(0.75, 9)]);
+                expect(mesh.vertices.size).toBe(5);
+                expect(validateMesh(mesh)).toEqual([]);
             });
         });
     }
