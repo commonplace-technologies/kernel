@@ -1,0 +1,45 @@
+# Cancels merge-queue runs whose group no longer exists
+# (scripts/merge-queue/cancel-leftover-runs.mjs says which, and why it is
+# safe). When a group passes the queue's time limit, GitHub drops it and
+# rebuilds every group behind it, but leaves the old groups' runs going.
+# They hold the machines the new groups wait for, so those time out too.
+#
+# ci.yml's concurrency group cannot do this: it is keyed on the branch, and
+# a rebuilt group has a new one.
+#
+# Runs when a group is built (a rebuild is when there is something to
+# cancel), when a queue branch is deleted, and by hand. It is not a required
+# check.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Merge queue cleanup
+
+on:
+  merge_group:
+  delete:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cancel-leftover-runs:
+    if: github.event_name != 'delete' || startsWith(github.event.ref, 'gh-readonly-queue/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To cancel the runs.
+      actions: write
+    # One at a time, and one waiting: each looks at every run there is.
+    concurrency:
+      group: queue-cleanup
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/merge-queue
+          persist-credentials: false
+      - run: node scripts/merge-queue/cancel-leftover-runs.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
