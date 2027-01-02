@@ -49,6 +49,7 @@ import { unlinkDeadUses } from '../half-edge/DeadUseRings';
 import { faceLoops2D, faceHasCurvedEdge, planePointToWorld, type PlaneFrame } from './PlanarClusters';
 import { refuse } from './ArrangementRejection';
 import { cycleStart, dartKey, reverseDartKey } from './DartCycle';
+import { cellsLeftOpen } from './FacelessCells';
 import { takenInLoops, threadTakenIn, type AbsorbedFace } from './OpeningsTakenIn';
 import { applyConstraintSplit } from './ConstraintSplitApply';
 import { newFace } from '../half-edge/KernelJournal';
@@ -150,6 +151,8 @@ export interface Adoption {
      * empty in sketch mode.
      */
     voidCellIds: Set<string>;
+    /** Sketch mode: cells no face has (an erased face's loop). They stay open unless the change divides or joins them ({@link cellsLeftOpen}). */
+    facelessCells?: ReadonlySet<string>;
     beforeStructure: ArrangementStructure;
     /**
      * ADR-080 Phase 3 ("every plane", step 2): the plane's vertices that
@@ -315,12 +318,15 @@ export function curvedStructureOk(arr: Arrangement2D, st: ArrangementStructure):
     return true;
 }
 
-/** The sketch-mode validate step: none on a line-only plane; the curved check otherwise. 
+/** The sketch-mode validate step: the curved check, and the cells that stay open (`drawn`: the segment or curve inserted). 
  * @internal
  */
-export function sketchValidate(ctx: Adoption): ((after: ArrangementStructure) => SyncPlan | null) | undefined {
-    const arr = ctx.arr;
-    return (after) => (curvedStructureOk(arr, after) ? SKETCH_PLAN : null);
+export function sketchValidate(ctx: Adoption, drawn: () => number = () => -1): (after: ArrangementStructure, diff: CellDiff) => SyncPlan | null {
+    const { arr, facelessCells } = ctx;
+    return (after, diff) => {
+        if (!curvedStructureOk(arr, after)) return null;
+        return facelessCells ? { ...SKETCH_PLAN, voidAfter: cellsLeftOpen(ctx.beforeStructure, after, diff, facelessCells, new Set(arr.fragmentsOwnedBy(drawn()).map((f) => f.id))) } : SKETCH_PLAN;
+    };
 }
 
 /**
