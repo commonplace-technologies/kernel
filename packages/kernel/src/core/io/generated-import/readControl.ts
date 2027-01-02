@@ -9,6 +9,7 @@ import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from './ImportI
 import { boxDiagonal, keptUnlessHollow } from './importShellMeasure';
 import { hypot3 } from '../../math/hypot';
 import type { ReadWorkers } from './readWorker';
+import { maxOf } from '../../lists';
 
 /**
  * Where a read stands: `stage` names the step (`'parse'`; `'fit'`, an
@@ -139,7 +140,7 @@ export async function buildDefinitionsStreamed(
         if (b.status === 'built' && b.mesh && keptUnlessHollow(b, bound) === b) { sent.add(b); emit(b); }
     }
     ticker.progress('build', total, total);
-    const largest = Math.max(0, ...built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0)));
+    const largest = Math.max(0, maxOf(built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0))));
     const size = share ? await share.largest(largest) : largest;
     const final = built.map((b) => (sent.has(b) ? b : keptUnlessHollow(b, size)));
     for (const b of final) if (!sent.has(b) && b.status === 'built' && b.mesh) emit(b);

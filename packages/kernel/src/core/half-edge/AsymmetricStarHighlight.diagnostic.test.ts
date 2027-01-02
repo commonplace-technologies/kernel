@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateFaceBoundaryAllLoops } from './EdgeTessellation';
 import meshJson from './AsymmetricStarHighlight.fixture.json' with { type: 'json' };

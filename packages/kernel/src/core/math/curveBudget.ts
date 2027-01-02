@@ -1,3 +1,5 @@
+import { spendWork } from '../WorkBudget';
+
 /**
  * The most segments one curve is drawn with. A chord deviation below a
  * float's resolution of the radius, or a sweep a document stored as any
@@ -15,5 +17,8 @@ export const MAX_CURVE_SEGMENTS = 1 << 20;
  * @internal
  */
 export function boundedSegments(n: number): number {
-    return Number.isFinite(n) ? Math.min(MAX_CURVE_SEGMENTS, Math.max(1, n)) : MAX_CURVE_SEGMENTS;
+    const segments = Number.isFinite(n) ? Math.min(MAX_CURVE_SEGMENTS, Math.max(1, n)) : MAX_CURVE_SEGMENTS;
+    // What a curve is drawn with is spent from the work in force (one face drawn, one file read).
+    spendWork(segments);
+    return segments;
 }

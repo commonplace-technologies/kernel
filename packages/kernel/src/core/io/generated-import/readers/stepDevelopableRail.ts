@@ -24,6 +24,7 @@ import { LANG_ROSCHEL_TOLERANCE } from '../../../math/LangRoschel';
 import type { ImportNurbsSurface, ImportShellBezierRail, ImportShellTangent, Vec3 } from '../ImportIR';
 import { toClampedBicubic } from '../importNurbs';
 import { RESOLUTION_REL } from '../../../math/tolerances/basis';
+import { maxOf } from '../../../lists';
 
 type Cubic = [Vec3, Vec3, Vec3, Vec3];
 
@@ -62,7 +63,7 @@ export function developableRailsOf(raw: ImportNurbsSurface, reversed: boolean, t
     // Its rails are `c + s·c′` to the writer's rounding (around 1e-16 of the patch), not to the fit tolerance: a
     // patch only near one (a slightly twisted quad of straight rails, 3e-3 of its size off, ABC 00062894) built on
     // the fitted directrix is another surface, and the part's measures and later Booleans move with it.
-    const size = Math.max(...a.concat(b).flatMap((p) => a.concat(b).map((q) => gap(p, q))));
+    const size = maxOf(a.concat(b).flatMap((p) => a.concat(b).map((q) => gap(p, q))));
     const exact = RESOLUTION_REL * size;
     const tangent = tangentOf(a, b, exact) ?? tangentOf(b, a, exact);
     return { a: { bezier: a.map((p) => [...p] as Vec3) as Cubic }, b: { bezier: b.map((p) => [...p] as Vec3) as Cubic }, ...(tangent ? { tangent } : {}) };

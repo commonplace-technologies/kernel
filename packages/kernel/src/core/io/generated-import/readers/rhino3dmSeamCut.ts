@@ -23,6 +23,7 @@ import { bezierPoint, splitBezier, type ImportBezier } from '../importNurbs';
 import type { TrimChain } from './rhino3dmTrims';
 import { SEAM_CUT_CLEARANCE_REL } from '../../../math/tolerances/io';
 import { hypot2 } from '../../../math/hypot';
+import { pushAll } from '../../../lists';
 
 /** A point of `(u, v)`. */
 type UV = [number, number];
@@ -237,7 +238,7 @@ function poleRuns(parts: SeamPart[], poleYs: readonly number[], dir: SeamDir, cl
         let j = i;
         while (j < rot.length && onPole(rot[j])) j++;
         const run = rot.slice(i, j), pole = run.find((p) => p.kind === 'pole');
-        if (!pole || pole.kind !== 'pole') out.push(...run);
+        if (!pole || pole.kind !== 'pole') pushAll(out, run);
         else {
             const a = run[0].chain[0].controls[0], last = run[run.length - 1].chain, zl = last[last.length - 1];
             const b = zl.controls[zl.controls.length - 1];
@@ -452,7 +453,7 @@ export function cutTrimLoops(
         for (let guard = 0; a && !used.has(a) && guard <= arcs.length; guard++) {
             if (a.side !== a0.side) return null;
             used.add(a);
-            parts.push(...a.parts);
+            pushAll(parts, a.parts);
             const p = partner.get(a.to);
             if (p === undefined && !touch.has(a.to)) return null;
             if (p !== undefined) parts.push({ kind: 'cut', from: a.to, to: p, chain: lineChain(pointOn(a.to, a.side), pointOn(p, a.side)) });

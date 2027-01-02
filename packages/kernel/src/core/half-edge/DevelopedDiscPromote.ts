@@ -50,7 +50,7 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, IntrinsicCircleTrim } from './EdgeCurve';
 import { isGeodesicCircleTrim, isIntrinsicCircleTrim } from './EdgeCurve';
-import earcut from 'earcut';
+import { earcut } from '../math/earcut';
 import type { ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';
 import { railHostOf } from './RailHostView';

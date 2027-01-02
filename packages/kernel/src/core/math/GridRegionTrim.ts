@@ -22,7 +22,7 @@
  * `(u, v)`. Pure `(u, v)` geometry.
  * @internal
  */
-import earcut from 'earcut';
+import { earcut } from './earcut';
 import { TOLERANCES } from './KernelTolerances';
 import {
     crossingAtU, isRepairableSliver, samePoint, signedArea, splitCoarseAtRingVertices, UV_SAME_POINT, UV_SLIVER_AREA,

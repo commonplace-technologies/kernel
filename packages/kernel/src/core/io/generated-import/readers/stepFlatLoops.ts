@@ -4,6 +4,7 @@
  */
 import type { Vec3 } from '../ImportIR';
 import { vec } from './stepGeometry';
+import { maxOf } from '../../../lists';
 
 /**
  * Which of a flat face's loops is its outer one. The loops run with the
@@ -21,7 +22,7 @@ export function flatOuterLoop(marked: readonly boolean[], signedAreas: readonly 
     if (positive.length === 1) return positive[0];
     if (at >= 0) return at;
     const sizes = signedAreas.map(Math.abs);
-    return sizes.indexOf(Math.max(...sizes));
+    return sizes.indexOf(maxOf(sizes));
 }
 
 /**

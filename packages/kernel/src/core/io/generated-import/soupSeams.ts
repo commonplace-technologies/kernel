@@ -12,6 +12,7 @@
  * @module
  */
 import { hypot3 } from '../../math/hypot';
+import { pushAll } from '../../lists';
 
 /**
  * Positions (x, y, z in a row) and triangles (three point indices in a row), changed in place.
@@ -166,7 +167,7 @@ function fanSplit(soup: SeamSoup, t: number, a: number, b: number, mids: readonl
     for (let i = 1; i + 1 < chain.length; i++) {
         soup.tris.push(chain[i], chain[i + 1], c);
         soup.triFace.push(face);
-        soup.triPlane.push(...plane);
+        pushAll(soup.triPlane, plane);
     }
 }
 

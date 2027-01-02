@@ -14,7 +14,7 @@
  * @see ../bsp/TessellationGateway.ts
  */
 
-import earcut from 'earcut';
+import { earcut } from './earcut';
 import {
     triangulateTrimmedUnitSquare,
     signedArea,
